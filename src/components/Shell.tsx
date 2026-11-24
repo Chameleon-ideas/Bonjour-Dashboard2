@@ -16,6 +16,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     { href: "/placements", label: t.nav.placements },
     { href: "/inventory", label: t.nav.inventory },
     { href: "/advertisers", label: t.nav.advertisers },
+    { href: "/outbox", label: t.nav.outbox },
   ];
   const active = (href: string) => (href === "/" ? path === "/" || path.startsWith("/campaigns/") : path === href || path.startsWith(href + "/"));
 

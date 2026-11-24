@@ -2,7 +2,7 @@
 import { surface, type Campaign } from "@/lib/data";
 import { DICTS, fmtNum, fmtPct, type Lang } from "@/lib/i18n";
 
-function whereLine(c: Campaign, lang: Lang) {
+export function whereLine(c: Campaign, lang: Lang) {
   const r = DICTS[lang].reports;
   const web = c.surfaces.filter((s) => s !== "app").map((s) => surface(s).name);
   const noun = web.length > 1 ? r.websites : r.website;

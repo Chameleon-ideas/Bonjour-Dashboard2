@@ -1,15 +1,13 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { advertiserName } from "@/lib/data";
-import { DICTS, errText, type Lang } from "@/lib/i18n";
+import { errText, type Lang } from "@/lib/i18n";
 import { api, useHub } from "@/lib/store";
 import { btnGhost, btnPrimary, Card, inputCls, PageTitle, useData } from "@/components/ui";
 import { ReportCard } from "@/components/ReportCard";
-
-const slug = (s: string) =>
-  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 function ReportsInner() {
   const { t, lang, refresh } = useHub();
@@ -22,6 +20,8 @@ function ReportsInner() {
   const [link, setLink] = useState<{ url: string; expiresAt: string; key: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
 
   const c = campaigns.find((x) => x.id === cid) ?? campaigns[0];
   if (!c) return <p className="text-secondary">{t.overview.none}</p>;
@@ -32,7 +32,6 @@ function ReportsInner() {
   const m = months.includes(month) ? month : (full[full.length - 1] ?? months[months.length - 1] ?? null);
   const adv = advertisers.find((a) => a.id === c.advertiserId);
   const rl: Lang = adv?.reportLang ?? "fr";
-  const R = DICTS[rl];
   const linkKey = `${c.id}:${m}`;
 
   async function patchAdvertiser(patch: Record<string, unknown>) {
@@ -49,19 +48,14 @@ function ReportsInner() {
     setLink({ url: `${window.location.origin}/r/${r.token}`, expiresAt: r.expiresAt, key: linkKey });
   }
 
-  function exportCsv() {
-    const header = [R.reports.month, R.overview.impressions, R.overview.clicks, R.overview.ctr];
-    const rows = months.map((x) => {
-      const d = c.monthly[x];
-      return [x, d.impressions, d.clicks, d.impressions ? (d.clicks / d.impressions).toFixed(4) : "0"];
-    });
-    const sep = rl === "fr" ? ";" : ",";
-    const csv = "﻿" + [header, ...rows].map((r) => r.join(sep)).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `${slug(adv?.name ?? "report")}-${slug(c.name)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  async function sendNow() {
+    if (!m) return;
+    setSending(true);
+    setSent(null);
+    const r = await api("POST", "/api/emails/send", { campaignId: c.id, month: m });
+    setSending(false);
+    if (r.error) return setError(r.error);
+    setSent(adv?.contactEmail ?? "");
   }
 
   async function copy(url: string) {
@@ -118,12 +112,21 @@ function ReportsInner() {
         <Card className="no-print space-y-5 lg:col-span-2">
           <h2 className="font-display text-2xl">{t.reports.howSend}</h2>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => window.print()} disabled={!m} className={btnPrimary}>
-              {t.reports.pdf}
-            </button>
-            <button onClick={exportCsv} disabled={!months.length} className={btnGhost}>
-              {t.reports.excel}
-            </button>
+            {m ? (
+              <>
+                <a href={`/api/reports/${c.id}?month=${m}&format=pdf`} download className={btnPrimary}>
+                  {t.reports.pdf}
+                </a>
+                <a href={`/api/reports/${c.id}?month=${m}&format=xlsx`} download className={btnGhost}>
+                  {t.reports.excel}
+                </a>
+              </>
+            ) : (
+              <>
+                <button disabled className={btnPrimary}>{t.reports.pdf}</button>
+                <button disabled className={btnGhost}>{t.reports.excel}</button>
+              </>
+            )}
           </div>
 
           <div>
@@ -158,7 +161,19 @@ function ReportsInner() {
                   <span className="text-sm font-semibold">{t.reports.monthly}</span>
                 </label>
                 <p className="mt-1.5 text-sm text-secondary">{adv.contactEmail ? t.reports.monthlyNote(adv.contactEmail) : t.reports.noEmail}</p>
-                <p className="mt-1 text-xs text-faint">{t.reports.monthlyNotSent}</p>
+                <p className="mt-1 text-xs text-faint">{t.reports.monthlyWhen}</p>
+                {adv.contactEmail && m && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <button onClick={() => void sendNow()} disabled={sending} className={btnGhost}>
+                      {sending ? t.reports.sending : t.reports.sendNow}
+                    </button>
+                    {sent && (
+                      <Link href="/outbox" className="text-sm text-secondary underline">
+                        {t.reports.sentTo(sent)}
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
 
               <label className="block text-sm">

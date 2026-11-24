@@ -66,11 +66,21 @@ export default function PlaceAd() {
     }
   }
 
+  const [dragOver, setDragOver] = useState(false);
+
+  // Says why a file was refused instead of silently doing nothing.
   function onFile(f: File | undefined) {
     if (!f) return;
+    setError(null);
+    if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type)) return setError("fileType");
+    if (f.size > 2 * 1024 * 1024) return setError("fileSize");
     const url = URL.createObjectURL(f);
     const i = new Image();
     i.onload = () => setImg({ file: f, url, w: i.naturalWidth, h: i.naturalHeight });
+    i.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError("fileType");
+    };
     i.src = url;
   }
 
@@ -177,7 +187,31 @@ export default function PlaceAd() {
               />
             ) : (
               <div className="mt-3 flex flex-wrap items-center gap-4">
-                <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={(e) => onFile(e.target.files?.[0])} className="text-sm" />
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOver(true);
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOver(false);
+                    onFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className={`flex min-w-56 cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed px-5 py-4 text-center text-sm ${dragOver ? "border-ink bg-panel" : "border-chip hover:border-ink"}`}
+                >
+                  <span className="rounded-full bg-ink px-4 py-2 font-semibold text-paper">{t.place.chooseImage}</span>
+                  <span className="text-xs text-secondary">{img ? img.file.name : t.place.dropHint}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    onChange={(e) => {
+                      onFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                    className="sr-only"
+                  />
+                </label>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {img && <img src={img.url} alt="" className="max-h-24 max-w-full rounded border border-rule" />}
               </div>

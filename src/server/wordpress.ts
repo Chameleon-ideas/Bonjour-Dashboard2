@@ -1,0 +1,325 @@
+import "server-only";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { SURFACES, type Campaign, type PaperId } from "@/lib/data";
+import { db, UPLOAD_DIR } from "./db";
+
+// Publishing campaigns into the papers' WordPress sites.
+//
+// Each site runs `alto-hub-ads.php` (bonjour-ontario-app/wordpress). The Hub
+// sends one signed request per site; WordPress stores the image in its own
+// Media Library and shows the ad in the booked sidebar — on the website, and in
+// the app through the app's existing `alto/v1/ads` route. The app needs no
+// change and holds no credential.
+//
+// Sites are configured by env, one JSON value:
+//   HUB_WP_SITES='{"bonjour":{"url":"http://127.0.0.1:9400","secret":"<hex>"}}'
+// A paper that is not listed is "not connected" and is never contacted. With
+// the variable unset (the Vercel demo), publishing does nothing at all.
+
+interface Site {
+  url: string;
+  secret: string;
+}
+
+/** Hub slot id → WordPress sidebar. Slots not listed here cannot be published yet. */
+const WEB_SIDEBAR: Record<string, string> = {
+  header: "alto-ad-header",
+  inArticle: "alto-ad-block-1",
+  sidebar: "alto-ad-block-2",
+};
+// The app renders alto-ad-header at the TOP of an article (moved from the home
+// feed 2026-08-26) and alto-ad-block-1 at the end of an article.
+const APP_SIDEBAR: Record<string, string> = {
+  appFeed: "alto-ad-header",
+  appArticle: "alto-ad-block-1",
+};
+
+export type PublishState = "published" | "removed" | "skipped" | "error";
+export interface PublishRow {
+  site: PaperId;
+  state: PublishState;
+  message: string;
+  at: string;
+}
+
+const PAPERS = SURFACES.filter((s) => s.kind === "web").map((s) => s.id as PaperId);
+
+export function configuredSites(): Partial<Record<PaperId, Site>> {
+  const raw = process.env.HUB_WP_SITES;
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    console.error("HUB_WP_SITES is not valid JSON; publishing disabled");
+    return {};
+  }
+  const out: Partial<Record<PaperId, Site>> = {};
+  for (const p of PAPERS) {
+    const s = (parsed as Record<string, unknown>)?.[p] as Partial<Site> | undefined;
+    if (s && typeof s.url === "string" && typeof s.secret === "string" && s.secret.length >= 32) {
+      out[p] = { url: s.url.replace(/\/+$/, ""), secret: s.secret };
+    }
+  }
+  return out;
+}
+
+export function publishEnabled() {
+  return Object.keys(configuredSites()).length > 0;
+}
+
+async function call(site: Site, method: "GET" | "PUT" | "DELETE", route: string, body = "", query = ""): Promise<string> {
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = crypto.createHmac("sha256", site.secret).update(`${ts}\n${method}\n${route}\n${body}`).digest("hex");
+  // ?rest_route= works whether or not the site has pretty permalinks.
+  const r = await fetch(`${site.url}/?rest_route=${encodeURIComponent(route)}${query}`, {
+    method,
+    headers: { "content-type": "application/json", "x-alto-timestamp": ts, "x-alto-signature": sig },
+    body: body || undefined,
+    redirect: "manual",
+    signal: AbortSignal.timeout(30_000),
+  });
+  const text = await r.text();
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try {
+      msg += `: ${JSON.parse(text).message}`;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  return text;
+}
+
+function record(campaignId: string, site: PaperId, state: PublishState, message: string) {
+  db()
+    .prepare(
+      `INSERT INTO wp_publish (campaign_id, site, state, message, at) VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT (campaign_id, site) DO UPDATE SET state = excluded.state, message = excluded.message, at = excluded.at`,
+    )
+    .run(campaignId, site, state, message);
+}
+
+export function publishStatus(campaignId: string): PublishRow[] {
+  return db()
+    .prepare("SELECT site, state, message, at FROM wp_publish WHERE campaign_id = ? ORDER BY site")
+    .all(campaignId) as unknown as PublishRow[];
+}
+
+/**
+ * Makes every connected site match the campaign as it now stands: publish
+ * where it is booked, remove where it is not. Safe to repeat.
+ */
+export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
+  const sites = configuredSites();
+  const route = `/alto/v1/hub/ads/${c.id}`;
+  const web = c.slots.map((s) => WEB_SIDEBAR[s]).filter(Boolean);
+  const app = c.surfaces.includes("app") ? c.slots.map((s) => APP_SIDEBAR[s]).filter(Boolean) : [];
+
+  let image: Buffer | null = null;
+  if (c.creative.type === "image" && c.creative.file) {
+    try {
+      image = fs.readFileSync(path.join(UPLOAD_DIR, c.creative.file));
+    } catch {
+      image = null;
+    }
+  }
+
+  await Promise.all(
+    (Object.entries(sites) as [PaperId, Site][]).map(async ([paper, site]) => {
+      const webHere = c.surfaces.includes(paper) ? web : [];
+      try {
+        if (!webHere.length && !app.length) {
+          await call(site, "DELETE", route);
+          return record(c.id, paper, "removed", "Not booked on this paper.");
+        }
+        if (c.creative.type === "tag") {
+          // Third-party tags would mean posting HTML into a live site. Not supported.
+          await call(site, "DELETE", route);
+          return record(c.id, paper, "skipped", "Ad tags are not published to WordPress; image ads only.");
+        }
+        if (!image) return record(c.id, paper, "error", "The campaign has no image file.");
+        const body = JSON.stringify({
+          image_base64: image.toString("base64"),
+          image_sha256: crypto.createHash("sha256").update(image).digest("hex"),
+          filename: c.creative.file,
+          link: c.linkUrl,
+          alt: c.name,
+          start: c.start,
+          end: c.end,
+          web: webHere,
+          app,
+        });
+        await call(site, "PUT", route, body);
+        const where = [webHere.length ? `website (${webHere.join(", ")})` : "", app.length ? `app (${app.join(", ")})` : ""]
+          .filter(Boolean)
+          .join(" + ");
+        record(c.id, paper, "published", where);
+      } catch (e) {
+        record(c.id, paper, "error", e instanceof Error ? e.message : String(e));
+      }
+    }),
+  );
+  return publishStatus(c.id);
+}
+
+/** Removes the campaign from every connected site. Call before deleting it. */
+export async function unpublishCampaign(campaignId: string) {
+  const sites = configuredSites();
+  const route = `/alto/v1/hub/ads/${campaignId}`;
+  const failures: string[] = [];
+  await Promise.all(
+    (Object.entries(sites) as [PaperId, Site][]).map(async ([paper, site]) => {
+      try {
+        await call(site, "DELETE", route);
+      } catch (e) {
+        failures.push(`${paper}: ${e instanceof Error ? e.message : e}`);
+      }
+    }),
+  );
+  return failures;
+}
+
+// ---------------------------------------------------------------------------
+// Counts: pulling the sites' anonymous daily totals into `stats`
+// ---------------------------------------------------------------------------
+//
+// Each site counts its own clicks (web and app) and website views. The Hub reads
+// them with one signed GET per site and writes them into `stats`:
+//   website rows → surface = that paper;  app rows → surface "app", summed over sites.
+// The sites' totals are the truth, so each row is SET, not added to. Rows the
+// sites do not report are left alone (sample data on the demo campaigns).
+
+interface SiteRow {
+  day: string;
+  campaign: string;
+  audience: "web" | "app";
+  kind: "view" | "click";
+  n: number;
+}
+
+export interface SyncResult {
+  at: string;
+  sites: { site: PaperId; ok: boolean; rows: number; message: string }[];
+  written: number;
+}
+
+export async function syncStats(days = 90): Promise<SyncResult> {
+  const sites = configuredSites();
+  const from = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const totals = new Map<string, { campaign: string; surface: string; day: string; impressions: number; clicks: number }>();
+  const add = (campaign: string, surface: string, day: string, kind: SiteRow["kind"], n: number) => {
+    const k = `${campaign}|${surface}|${day}`;
+    const t = totals.get(k) ?? { campaign, surface, day, impressions: 0, clicks: 0 };
+    if (kind === "click") t.clicks += n;
+    else t.impressions += n;
+    totals.set(k, t);
+  };
+
+  const report: SyncResult["sites"] = [];
+  await Promise.all(
+    (Object.entries(sites) as [PaperId, Site][]).map(async ([paper, site]) => {
+      try {
+        const text = await call(site, "GET", "/alto/v1/hub/stats", "", `&from=${from}`);
+        const rows = (JSON.parse(text) as { rows?: SiteRow[] }).rows ?? [];
+        for (const r of rows) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day) || !Number.isFinite(r.n)) continue;
+          add(r.campaign, r.audience === "app" ? "app" : paper, r.day, r.kind, r.n);
+        }
+        report.push({ site: paper, ok: true, rows: rows.length, message: "" });
+      } catch (e) {
+        report.push({ site: paper, ok: false, rows: 0, message: e instanceof Error ? e.message : String(e) });
+      }
+    }),
+  );
+
+  // An app total is a sum over every site; with a site missing it would be too low.
+  const allOk = report.every((r) => r.ok);
+  const d = db();
+  const known = new Set((d.prepare("SELECT campaign_id || '|' || surface AS k FROM campaign_surfaces").all() as { k: string }[]).map((r) => r.k));
+  const up = d.prepare(
+    `INSERT INTO stats (campaign_id, surface, day, impressions, clicks) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (campaign_id, surface, day) DO UPDATE SET impressions = excluded.impressions, clicks = excluded.clicks`,
+  );
+  let written = 0;
+  d.exec("BEGIN");
+  try {
+    for (const t of totals.values()) {
+      if (t.surface === "app" && !allOk) continue;
+      // Counts for a campaign or surface the Hub no longer books are ignored.
+      if (!known.has(`${t.campaign}|${t.surface}`)) continue;
+      up.run(t.campaign, t.surface, t.day, t.impressions, t.clicks);
+      written++;
+    }
+    const at = new Date().toISOString();
+    d.prepare(
+      `INSERT INTO meta (key, value) VALUES ('stats_sync', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    ).run(JSON.stringify({ at, sites: report, written }));
+    d.exec("COMMIT");
+    return { at, sites: report, written };
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+export function lastSync(): SyncResult | null {
+  const r = db().prepare("SELECT value FROM meta WHERE key = 'stats_sync'").get() as { value: string } | undefined;
+  return r ? (JSON.parse(r.value) as SyncResult) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Google Ad Manager backfill (websites only)
+// ---------------------------------------------------------------------------
+//
+// One Ad Manager network for Altomédia; switched on per paper. Each site shows
+// an Ad Manager slot only where an ad spot would otherwise be empty, and never
+// in the app (SOW §9). The ad units to create in Ad Manager are named
+// /<network>/<paper>_<sidebar>, e.g. /12345678/bonjour_alto_ad_header.
+
+export interface AdManagerConfig {
+  network: string;
+  papers: Partial<Record<PaperId, boolean>>;
+}
+
+export function adManagerConfig(): AdManagerConfig {
+  const r = db().prepare("SELECT value FROM meta WHERE key = 'admanager'").get() as { value: string } | undefined;
+  return r ? (JSON.parse(r.value) as AdManagerConfig) : { network: "", papers: {} };
+}
+
+/** The sidebars Ad Manager may fill, with the size of the Hub slot each one is. */
+function backfillUnits() {
+  const slots = db().prepare("SELECT id, width, height FROM slots WHERE kind = 'web'").all() as { id: string; width: number; height: number }[];
+  const units: Record<string, { width: number; height: number }> = {};
+  for (const s of slots) if (WEB_SIDEBAR[s.id]) units[WEB_SIDEBAR[s.id]] = { width: s.width, height: s.height };
+  return units;
+}
+
+export function adManagerUnits(network: string, paper: PaperId) {
+  return Object.keys(backfillUnits()).map((sb) => `/${network}/${paper}_${sb.replace(/-/g, "_")}`);
+}
+
+/** Saves the setting and sends it to every connected site. Returns per-site results. */
+export async function setAdManager(cfg: AdManagerConfig) {
+  if (cfg.network && !/^\d{1,20}$/.test(cfg.network)) throw new Error("network");
+  db()
+    .prepare(`INSERT INTO meta (key, value) VALUES ('admanager', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+    .run(JSON.stringify(cfg));
+  const units = backfillUnits();
+  const out: { site: PaperId; ok: boolean; message: string }[] = [];
+  await Promise.all(
+    (Object.entries(configuredSites()) as [PaperId, Site][]).map(async ([paper, site]) => {
+      const body = JSON.stringify({ enabled: !!cfg.papers[paper], network: cfg.network, site: paper, units });
+      try {
+        await call(site, "PUT", "/alto/v1/hub/backfill", body);
+        out.push({ site: paper, ok: true, message: "" });
+      } catch (e) {
+        out.push({ site: paper, ok: false, message: e instanceof Error ? e.message : String(e) });
+      }
+    }),
+  );
+  return out;
+}

@@ -66,6 +66,28 @@ CREATE TABLE IF NOT EXISTS stats (
   clicks INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (campaign_id, surface, day)
 );
+CREATE TABLE IF NOT EXISTS wp_publish (
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+  site TEXT NOT NULL,
+  state TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL,
+  PRIMARY KEY (campaign_id, site)
+);
+CREATE TABLE IF NOT EXISTS email_log (
+  key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT '',
+  file TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS report_links (
   token TEXT PRIMARY KEY,
   campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,

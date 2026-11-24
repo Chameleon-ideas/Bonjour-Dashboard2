@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { slotName, statusOf, SURFACES, type Slot } from "@/lib/data";
 import { errText } from "@/lib/i18n";
 import { api, useHub } from "@/lib/store";
@@ -168,6 +168,90 @@ export default function Placements() {
           {error && <span className="text-sm text-warn">{errText(t, error)}</span>}
         </div>
       </Card>
+
+      <AdManagerCard />
     </>
+  );
+}
+
+interface AdManagerView {
+  network: string;
+  papers: Partial<Record<string, boolean>>;
+  connected: string[];
+  units: Record<string, string[]>;
+  sites?: { site: string; ok: boolean; message: string }[];
+}
+
+/** Google Ad Manager fills empty website ad spots. Never the app (SOW §9). */
+function AdManagerCard() {
+  const { t } = useHub();
+  const A = t.admanager;
+  const [v, setV] = useState<AdManagerView | null>(null);
+  const [network, setNetwork] = useState("");
+  const [papers, setPapers] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void api<AdManagerView>("GET", "/api/admanager").then((r) => {
+      if (!live || r.error) return;
+      setV(r);
+      setNetwork(r.network);
+      setPapers(r.papers as Record<string, boolean>);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const r = await api<AdManagerView>("PUT", "/api/admanager", { network, papers });
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    setV(r);
+  }
+
+  const webPapers = SURFACES.filter((s) => s.kind === "web");
+  return (
+    <Card className="mt-4 space-y-3">
+      <h2 className="font-semibold">{A.title}</h2>
+      <p className="text-sm text-secondary">{A.intro}</p>
+      <label className="block text-sm">
+        <span className="font-semibold">{A.network}</span>
+        <input value={network} onChange={(e) => setNetwork(e.target.value.trim())} inputMode="numeric" placeholder="12345678" className={`mt-1.5 block max-w-xs ${inputCls}`} />
+      </label>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {webPapers.map((p) => (
+          <label key={p.id} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!papers[p.id]} onChange={(e) => setPapers({ ...papers, [p.id]: e.target.checked })} />
+            {p.name}
+            {v && !v.connected.includes(p.id) && <span className="text-xs text-faint">({A.notConnected})</span>}
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={() => void save()} disabled={busy} className={btnPrimary}>
+          {busy ? A.saving : A.save}
+        </button>
+        {error && <span className="text-sm text-warn">{errText(t, error)}</span>}
+      </div>
+      {v?.sites?.map((s) => (
+        <p key={s.site} className={`text-sm ${s.ok ? "text-good" : "text-warn"}`}>
+          {s.site}: {s.ok ? A.sent : s.message}
+        </p>
+      ))}
+      {v?.network && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-secondary">{A.units}</summary>
+          <ul className="mt-2 space-y-0.5 font-mono text-xs">
+            {Object.values(v.units).flatMap((us) => us.map((u) => <li key={u}>{u}</li>))}
+          </ul>
+        </details>
+      )}
+      <p className="text-xs text-faint">{A.note}</p>
+    </Card>
   );
 }

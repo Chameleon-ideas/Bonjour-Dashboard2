@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { advertiserName, slotName, statusOf, SURFACES, totalsOf, type Campaign, type SurfaceId } from "@/lib/data";
 import { errText, fmtDate, fmtNum, fmtPct } from "@/lib/i18n";
 import { api, useHub } from "@/lib/store";
@@ -209,6 +209,7 @@ function CampaignView({ c }: { c: Campaign }) {
         </Card>
 
         <div className="space-y-4 lg:col-span-2">
+          <PublishCard id={c.id} />
           <Card>
             <h2 className="font-semibold">
               {t.campaign.creative} · {c.creative.width} × {c.creative.height}
@@ -250,5 +251,72 @@ function CampaignView({ c }: { c: Campaign }) {
         </div>
       </div>
     </>
+  );
+}
+
+interface PublishRow {
+  site: SurfaceId;
+  state: string;
+  message: string;
+  at: string;
+}
+
+/** Where this campaign stands on each connected WordPress site. */
+function PublishCard({ id }: { id: string }) {
+  const { t } = useHub();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [rows, setRows] = useState<PublishRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (method: "GET" | "POST") => {
+    setError(null);
+    const r = await api<{ enabled: boolean; rows: PublishRow[] }>(method, `/api/campaigns/${id}/publish`);
+    if (r.error) return setError(r.error);
+    setEnabled(r.enabled);
+    setRows(r.rows);
+  }, [id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load("GET");
+  }, [load]);
+
+  async function republish() {
+    setBusy(true);
+    await load("POST");
+    setBusy(false);
+  }
+
+  const tone = (s: string) => (s === "published" ? "text-ink" : s === "error" ? "text-warn" : "text-secondary");
+
+  return (
+    <Card>
+      <h2 className="font-semibold">{t.campaign.wp}</h2>
+      {enabled === false ? (
+        <p className="mt-2 text-sm text-secondary">{t.campaign.wpNone}</p>
+      ) : (
+        <>
+          {rows.length === 0 ? (
+            <p className="mt-2 text-sm text-secondary">{t.campaign.wpNever}</p>
+          ) : (
+            <ul className="mt-3 space-y-2 text-sm">
+              {rows.map((r) => (
+                <li key={r.site}>
+                  <span className="font-semibold">{SURFACES.find((s) => s.id === r.site)?.name ?? r.site}</span>
+                  {" · "}
+                  <span className={tone(r.state)}>{t.campaign.wpStates[r.state] ?? r.state}</span>
+                  {r.message && <span className="block text-xs text-secondary break-words">{r.message}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button onClick={republish} disabled={busy || enabled === null} className={`mt-4 ${btnGhost}`}>
+            {busy ? t.campaign.wpPublishing : t.campaign.wpRepublish}
+          </button>
+        </>
+      )}
+      {error && <p className="mt-2 text-sm text-warn">{errText(t, error)}</p>}
+    </Card>
   );
 }

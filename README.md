@@ -42,6 +42,9 @@ from daily impression and click rows in the database.
 | `/placements` | Slots per paper with sizes and live campaign counts | Not in the deck |
 | `/inventory` | Week-by-week bookings per paper and slot | Not in the deck |
 | `/advertisers` | Contacts, report language, monthly email setting | Not in the deck |
+| `/outbox` | Every monthly report and end-of-campaign reminder written; local `.eml` unless live sending is on | Deck p. 10 |
+
+Placements also holds the **Google Ad Manager** setting (websites only, empty spots only).
 
 The header filter switches between all papers + app, one paper, or the app. FR/EN toggle top right.
 
@@ -51,11 +54,17 @@ The header filter switches between all papers + app, one paper, or the app. FR/E
   app would load an ad network, which the app's contract excludes (SOW §9).
 - **Slot sizes are placeholders** until Altomédia confirms each site's real sizes.
 
+## Real numbers, files and email (2026-11-24, local)
+
+With `HUB_WP_SITES` set, the Hub publishes to WordPress and reads each site's anonymous counts into
+`stats` (hourly, or "Update now"). Reports download as a real PDF and .xlsx. Monthly reports and
+end reminders are written to `data/outbox/`; **nothing is emailed unless both `HUB_SMTP_URL` and
+`HUB_EMAIL_LIVE=1` are set**. Optional: `HUB_STAFF_EMAIL`, `HUB_EMAIL_FROM`, `HUB_PUBLIC_URL`.
+Details and the go-live checklist: `bonjour-ontario-app/Docs/current/11-ADVERTISING.md`.
+
 ## Not built yet (needs the backend and a signed change request)
 
 Staff sign-in (company SSO, in a project separate from the app's Firebase project), a hosted
-database, the sites and the app actually calling `/api/serve` and `/api/track`, real .xlsx files
-(Excel export is CSV; PDF is the browser's print-to-PDF), sending the monthly emails,
-campaign-end reminders, Google Ad Manager backfill on the websites.
+database, counting ad views in the app (needs an app release), reading Ad Manager's own numbers.
 
 Fonts are the app's bundled Archivo and Libre Caslon Display (OFL, licences in `src/fonts/`).

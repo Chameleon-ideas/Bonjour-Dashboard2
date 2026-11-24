@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { advertiserName, statusOf, surface, totalsOf, type Campaign } from "@/lib/data";
 import { fmtDate, fmtNum, fmtPct } from "@/lib/i18n";
 import { api, useHub, type Scope } from "@/lib/store";
@@ -123,6 +123,7 @@ export default function Overview() {
               {t.overview.simulate}
             </button>
             {sim && <p className="mt-1 text-xs text-secondary">{sim}</p>}
+            <SiteCounts />
           </div>
         </Card>
 
@@ -181,5 +182,54 @@ export default function Overview() {
         </Card>
       </div>
     </>
+  );
+}
+
+interface SyncInfo {
+  enabled: boolean;
+  last: { at: string; sites: { site: string; ok: boolean; message: string }[] } | null;
+}
+
+/** Where the numbers come from, when they were last read from the sites, and a button to read them now. */
+function SiteCounts() {
+  const { t, lang, refresh } = useHub();
+  const [info, setInfo] = useState<SyncInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void api<SyncInfo>("GET", "/api/stats/sync").then((r) => {
+      if (live && !r.error) setInfo(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function syncNow() {
+    setBusy(true);
+    const r = await api<SyncInfo>("POST", "/api/stats/sync");
+    if (!r.error) setInfo(r);
+    await refresh();
+    setBusy(false);
+  }
+
+  if (!info) return null;
+  if (!info.enabled) return <p className="mt-3 text-xs text-faint">{t.overview.countsSample}</p>;
+  const failed = info.last?.sites.filter((s) => !s.ok) ?? [];
+  const when = info.last
+    ? new Date(info.last.at).toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "medium", timeStyle: "short" })
+    : null;
+  return (
+    <div className="mt-3 text-xs text-secondary">
+      <p>{when ? t.overview.countsUpdated(when) : t.overview.countsNever}</p>
+      {failed.map((f) => (
+        <p key={f.site} className="text-warn">
+          {f.site}: {f.message}
+        </p>
+      ))}
+      <button onClick={syncNow} disabled={busy} className="mt-1 font-medium text-brand-2 hover:underline disabled:opacity-50">
+        {busy ? t.overview.countsBusy : t.overview.countsNow}
+      </button>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
-import { createCampaign, InputError, MAX_UPLOAD } from "@/server/repo";
+import { campaignById, createCampaign, InputError, MAX_UPLOAD } from "@/server/repo";
+import { publishCampaign } from "@/server/wordpress";
 import { handle } from "@/server/http";
 
 // Multipart, because an image creative travels with the booking.
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
       file: upload,
       linkUrl: s("linkUrl"),
     });
-    return { id };
+    // Saved first; publishing failures show on the campaign page and can be retried.
+    const publish = await publishCampaign(campaignById(id)!);
+    return { id, publish };
   });
 }
