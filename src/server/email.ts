@@ -21,7 +21,7 @@ import { reportFileName, reportPdf, reportXlsx } from "./reportFiles";
 // Other settings: HUB_EMAIL_FROM, HUB_STAFF_EMAIL (copied on reports, receives
 // reminders), HUB_PUBLIC_URL (base of links in emails).
 
-const REMIND_DAYS = 7;
+export const REMIND_DAYS = 7;
 
 const cfg = () => ({
   live: process.env.HUB_EMAIL_LIVE === "1" && !!process.env.HUB_SMTP_URL,

@@ -1,5 +1,6 @@
 /* Bonjour Ontario · Audience & Advertising Dashboard (demo)
-   Every number below is invented sample data, scaled by the filters so the demo feels live. */
+   Every number in this file is invented sample data, scaled by the filters so the demo feels live.
+   Inventory & ads and Advertiser reports show the Hub's real records instead: see live.js. */
 (() => {
   "use strict";
 
@@ -50,7 +51,7 @@
   };
 
   // ---------- State ----------
-  const state = { page: "overview", range: "90", paper: "all", platform: "all", channel: "all", advertiser: 0, reportLang: "en" };
+  const state = { page: "overview", range: "90", paper: "all", platform: "all", channel: "all" };
   const $ = (s, el = document) => el.querySelector(s);
 
   // ---------- Helpers ----------
@@ -219,40 +220,6 @@
         ${hbars(sections.map(s => ({ label: s[0], value: s[1], color: "#1e3a2e" })), { valueFmt: v => pct(v, 0), max: 0.35 })}</div>`;
   }
 
-  const SLOTS = [
-    ["Feed banner (300×250)", "Banner", 0.78, 0.96],
-    ["Article banner (300×250)", "Banner", 0.64, 0.94],
-    ["Header banner (320×50)", "Banner", 0.42, 0.91],
-    ["Sponsored audio, before narration", "Audio", 0.5, null],
-    ["Section sponsorship", "Sponsorship", 0.33, null],
-    ["Sponsored edition alert", "Alert", 0.25, null],
-  ];
-  const CAMPAIGNS = [
-    { adv: "Pharmacie Lacroix", paper: "Le Régional", product: "Feed banner + sponsored audio", end: "Dec 15", status: "soon" },
-    { adv: "Caisse populaire des Grands Lacs", paper: "Le Rempart", product: "Section sponsorship · Sports", end: "Dec 31", status: "soon" },
-    { adv: "Collège des Rivières", paper: "Network-wide", product: "Sponsored edition alerts", end: "Jan 31", status: "ok" },
-    { adv: "Boulangerie Saint-Jean", paper: "L'Action", product: "Article banner", end: "Feb 14", status: "ok" },
-    { adv: "Théâtre du Lac", paper: "Le Métropolitain", product: "Feed banner", end: "Mar 31", status: "ok" },
-  ];
-  function inventory() {
-    const rows = papersOnly();
-    return `
-      ${kpi("Slots sold this month", "61%", delta(0.08, "vs last month"), "span-3")}
-      ${kpi("Unsold, showing house ads", "39%", `<p class="delta flat">No empty slots <span>in the period</span></p>`, "span-3")}
-      ${kpi("Active campaigns", fmt(CAMPAIGNS.length + 9), delta(0.29, "vs last month"), "span-3")}
-      ${kpi("Ending in 14 days", "2", `<p class="delta flat">Reminder sent <span>to sales</span></p>`, "span-3")}
-      <div class="card span-7"><h2>Slots by type</h2><p class="sub">Sold share · ${paper().name} · unsold slots show your house ads</p>
-        <table><thead><tr><th>Placement</th><th>Type</th><th class="num">Sold</th><th class="num">Unsold</th></tr></thead><tbody>
-        ${SLOTS.map(s => `<tr><td>${s[0]}</td><td><span class="tag">${s[1]}</span></td><td class="num"><span class="bar-cell"><i style="width:${s[2] * 70}px"></i>${pct(s[2], 0)}</span></td><td class="num">${pct(1 - s[2], 0)}</td></tr>`).join("")}
-        </tbody></table></div>
-      <div class="card span-5"><h2>Sold share by paper</h2><p class="sub">Banner and sponsorship slots, next 30 days</p>
-        ${hbars(rows.map(p => ({ label: p.name, value: { bonjour: 0.48, laction: 0.55, metro: 0.62, regional: 0.66, rempart: 0.74 }[p.id], color: p.color })), { valueFmt: v => pct(v, 0), max: 1 })}</div>
-      <div class="card span-12"><h2>Booked campaigns</h2><p class="sub">From the sales team's booking sheet · reminders go out 14 days before a campaign ends</p>
-        <table><thead><tr><th>Advertiser</th><th>Paper</th><th>Product</th><th>Ends</th><th>Status</th></tr></thead><tbody>
-        ${CAMPAIGNS.filter(c => state.paper === "all" || c.paper === paper().name || c.paper === "Network-wide").map(c => `<tr><td>${c.adv}</td><td>${c.paper}</td><td>${c.product}</td><td>${c.end}</td><td>${c.status === "soon" ? `<span class="tag soon">Ends soon · renewal reminder sent</span>` : `<span class="tag ok">Running</span>`}</td></tr>`).join("")}
-        </tbody></table></div>`;
-  }
-
   function insights() {
     const items = [
       ["Region", "Windsor readers listen the longest: 8.3 minutes a week, 37% above the network average.", "Le Rempart listening time vs network, last 90 days", "Lead with Windsor when selling sponsored audio. Its slots sell first."],
@@ -266,42 +233,7 @@
       `<div class="card span-12"><p class="muted">Insights are short findings written from the dashboard data each month. They are suggestions for your sales team, and every number links back to the module it came from.</p></div>`;
   }
 
-  const ADVERTISERS = [
-    { name: "Pharmacie Lacroix", campaign: "Fall campaign", paper: "Le Régional", logo: "/logos/leregional.png", where: "Le Régional website and the Bonjour Ontario app", imp: 86400, clicks: 1210, trend: [640, 890, 1210], contact: "marketing@lacroix.example" },
-    { name: "Caisse populaire des Grands Lacs", campaign: "Sports section sponsorship", paper: "Le Rempart", logo: "/logos/lerempart.png", where: "Le Rempart Sports section in the app", imp: 54200, clicks: 690, trend: [410, 560, 690], contact: "communications@grandslacs.example" },
-    { name: "Théâtre du Lac", campaign: "Winter season", paper: "Le Métropolitain", logo: "/logos/lemetropolitan.png", where: "Le Métropolitain website and the app feed", imp: 41800, clicks: 530, trend: [300, 420, 530], contact: "info@theatredulac.example" },
-  ];
-  function reports() {
-    const a = ADVERTISERS[state.advertiser]; const fr = state.reportLang === "fr";
-    const ctr = a.clicks / a.imp;
-    const L = fr ? { title: "Rapport de campagne", period: "1er au 31 octobre 2026", imp: "Impressions", clicks: "Clics", ctr: "Taux de clics", trend: "Clics sur trois mois", note: "Données agrégées. Aucune donnée personnelle de lecteur n'est partagée.", months: ["Août", "Septembre", "Octobre"] }
-      : { title: "Campaign report", period: "October 1–31, 2026", imp: "Impressions", clicks: "Clicks", ctr: "Click-through", trend: "Clicks over three months", note: "Aggregated totals only. No personal reader data is shared.", months: ["August", "September", "October"] };
-    const slug = a.name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 18);
-    return `
-      <div class="card span-3 adv-list"><h2>Advertisers</h2><p class="sub">Each gets only their own campaign</p>
-        ${ADVERTISERS.map((x, i) => `<button class="row" data-adv="${i}" aria-pressed="${i === state.advertiser}"><span class="n">${x.name}</span><span class="m">${x.campaign}</span></button>`).join("")}
-      </div>
-      <div class="span-6"><div class="report">
-        <div class="report-head"><img src="/logos/bonjourontario.png" alt="Bonjour Ontario"><span class="tag">${L.title}</span></div>
-        <h3>${a.name} · ${a.campaign}</h3>
-        <p class="period">${L.period} · ${a.where}</p>
-        <div class="kpis"><div><p>${L.imp}</p><p>${fmt(a.imp)}</p></div><div><p>${L.clicks}</p><p>${fmt(a.clicks)}</p></div><div><p>${L.ctr}</p><p>${pct(ctr, 2)}</p></div></div>
-        <h2 style="font-size:13.5px;margin-bottom:6px">${L.trend}</h2>
-        ${lineChart([{ name: L.clicks, color: "#00683d", values: a.trend, fill: true }], L.months, { h: 190, w: 480 })}
-        <p class="note">${L.note}</p>
-      </div></div>
-      <div class="card span-3 send"><h2>How you send it</h2>
-        <div class="seg" role="group" aria-label="Report language"><button data-lang="en" aria-pressed="${!fr}">English</button><button data-lang="fr" aria-pressed="${fr}">Français</button></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn dark" data-act="pdf">Download PDF</button><button class="btn ghost" data-act="xlsx">Export to Excel</button></div>
-        <div><p style="font-size:13px;font-weight:600;margin-bottom:6px">Secure link</p>
-          <div class="link-box"><code>altomedia.ca/r/${slug}-oct</code><button data-act="copy">Copy</button></div>
-          <p class="muted" style="margin-top:6px">Shows only this advertiser's campaign. Expires in 30 days.</p></div>
-        <label class="toggle"><input type="checkbox" checked data-act="email"> Email it every month</label>
-        <p class="muted">To ${a.contact}, with you copied.</p>
-      </div>`;
-  }
-
-  const RENDER = { overview, acquisition, search, engagement, inventory, insights, reports, production: () => window.BOProd.production(), builder: () => window.BOEditor.render(), learned: () => window.BOProd.learned() };
+  const RENDER = { overview, acquisition, search, engagement, inventory: () => window.BOLive.inventory(), insights, reports: () => window.BOLive.reports(), production: () => window.BOProd.production(), builder: () => window.BOEditor.render(), learned: () => window.BOProd.learned() };
 
   // ---------- Wiring ----------
   function renderNav() {
@@ -317,26 +249,24 @@
     $("#page").innerHTML = RENDER[state.page]();
     if (state.page === "builder") window.BOEditor.mount();
     renderNav();
+    window.BOLive.frame(state.page);
     window.BOTour && window.BOTour.afterRender(state.page);
     document.title = `${meta.label} · Bonjour Ontario dashboard (demo)`;
   }
   $("#f-paper").innerHTML = PAPERS.map(p => `<option value="${p.id}">${p.id === "all" ? p.name : `${p.name} · ${p.region}`}</option>`).join("");
-  ["range", "paper", "platform", "channel"].forEach(k => $(`#f-${k}`).addEventListener("change", e => { state[k] = e.target.value; render(); }));
-  $("#nav").addEventListener("click", e => { const b = e.target.closest("button[data-page]"); if (!b) return; state.page = b.dataset.page; history.replaceState(null, "", "#" + state.page); render(); window.scrollTo({ top: 0 }); });
+  ["range", "paper", "platform", "channel"].forEach(k => $(`#f-${k}`).addEventListener("change", e => { state[k] = e.target.value; render(); window.BOLive.open(state.page); }));
+  $("#nav").addEventListener("click", e => { const b = e.target.closest("button[data-page]"); if (!b) return; go(b.dataset.page); });
   window.BOToast = toast;
   window.BOGo = id => go(id);
-  const go = id => { state.page = id; history.replaceState(null, "", "#" + id); render(); window.scrollTo({ top: 0 }); };
+  const go = id => { state.page = id; history.replaceState(null, "", "#" + id); render(); window.BOLive.open(id); window.scrollTo({ top: 0 }); };
   $("#page").addEventListener("click", e => {
-    if (window.BOProd.onClick(e, render, go)) return;
-    const adv = e.target.closest("[data-adv]"); if (adv) { state.advertiser = +adv.dataset.adv; render(); return; }
-    const lang = e.target.closest("[data-lang]"); if (lang) { state.reportLang = lang.dataset.lang; render(); return; }
-    const act = e.target.closest("[data-act]"); if (!act) return;
-    const msg = { pdf: "In the live dashboard this downloads a branded PDF.", xlsx: "In the live dashboard this downloads an Excel file.", copy: "Link copied (demo link, not live).", email: "Monthly email setting saved (demo)." }[act.dataset.act];
-    if (act.dataset.act === "copy") navigator.clipboard?.writeText(act.previousElementSibling.textContent).catch(() => {});
-    toast(msg);
+    if (window.BOLive.onClick(e)) return;
+    window.BOProd.onClick(e, render, go);
   });
   const fromHash = () => { const h = location.hash.slice(1); if (RENDER[h]) state.page = h; };
-  window.addEventListener("hashchange", () => { fromHash(); render(); });
+  window.addEventListener("hashchange", () => { fromHash(); render(); window.BOLive.open(state.page); });
+  window.BOLive.init({ state, render, kpi, fmt, pct, hbars, lineChart, paper, toast });
   fromHash();
   render();
+  window.BOLive.open(state.page);
 })();

@@ -12,7 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Copied unchanged from bonjour-ontario-dashboard-demo.
+    // Browser scripts copied from bonjour-ontario-dashboard-demo, plus live.js in the same style.
     "public/**",
   ]),
 ]);

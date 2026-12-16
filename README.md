@@ -52,7 +52,7 @@ from daily impression and click rows in the database.
 
 | Route | What it shows | Source |
 |---|---|---|
-| `/` | The dashboard: `bonjour-ontario-dashboard-demo`, its files copied unchanged into `public/`. **All figures invented, nothing saved** | Dashboard demo |
+| `/` | The dashboard, in the design of `bonjour-ontario-dashboard-demo` (static files in `public/`). **Inventory & ads** and **Advertiser reports** show the Hub's own records (`public/live.js`, `/api/dashboard`). **Every other page still shows invented figures** | Dashboard demo |
 | `/campaigns` | Monthly impressions, clicks, CTR, live campaigns; impressions by week (web vs app); campaign table | Deck p. 11 |
 | `/place` | Book an ad: image or ad tag, papers + app, slot, dates, fit check with suggested slot, availability | Deck p. 13 |
 | `/reports` | Branded campaign report in the advertiser's language; PDF (print), Excel (CSV), secure link, monthly email | Deck p. 12 |

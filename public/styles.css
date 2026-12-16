@@ -422,3 +422,11 @@ body.editor-mode .page{display:block;height:100vh}
 .ed-status .sample{color:#ffd58a}
 .ed .st{font-size:10.5px}
 @media (max-width:1100px){.ed-body{grid-template-columns:170px 1fr 260px}.tb-lab,.tb-paper span{display:none}}
+
+/* ---------- Pages with the Hub's own records (live.js) ---------- */
+[hidden]{display:none!important}
+a.btn,a.mini{text-decoration:none;color:var(--ink);display:inline-block}
+a.btn.dark,a.mini.primary{color:var(--paper)}
+td a,.muted a{color:inherit;text-underline-offset:2px}
+td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
+.filters select:disabled{opacity:.45;cursor:not-allowed}

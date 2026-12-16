@@ -1,0 +1,176 @@
+/* Dashboard pages that show the Hub's own records: Inventory & ads, Advertiser reports.
+   Figures come from /api/dashboard. Every other page still shows the demo's sample figures. */
+window.BOLive = (() => {
+  "use strict";
+  const PAGES = ["inventory", "reports"];
+  const HUB_ID = { metro: "metropolitain" }; // the demo's short id for Le Métropolitain
+  const REPORT = {
+    en: { locale: "en-CA", title: "Campaign report", imp: "Impressions", clicks: "Clicks", ctr: "Click-through", trend: "Clicks by month", note: "Aggregated totals only. No personal reader data is shared." },
+    fr: { locale: "fr-CA", title: "Rapport de campagne", imp: "Impressions", clicks: "Clics", ctr: "Taux de clics", trend: "Clics par mois", note: "Données agrégées. Aucune donnée personnelle de lecteur n'est partagée." },
+  };
+
+  let ui, data = null, dataKey = "", failed = false, loadedAt = null, turn = 0;
+  let campaignId = "", month = "", busy = false;
+  const links = {}; // "campaign:month" -> secure link made on this visit
+
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const whole = n => Math.round(n * 100) / 100; // round once, so sold + unsold is always 100%
+  const day = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const monthName = (m, locale = "en-CA", year = true) => new Date(m + "-15T12:00:00Z").toLocaleDateString(locale, { month: "long", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+  const key = () => `paper=${HUB_ID[ui.state.paper] || ui.state.paper}&platform=${ui.state.platform}`;
+
+  async function load() {
+    const mine = ++turn, k = key();
+    failed = false;
+    try {
+      const r = await fetch("/api/dashboard?" + k, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      if (mine !== turn) return; // a newer request took over
+      data = d; dataKey = k; loadedAt = new Date();
+    } catch {
+      if (mine !== turn) return;
+      failed = true;
+    }
+    if (PAGES.includes(ui.state.page)) ui.render();
+  }
+
+  async function send(method, url, body) {
+    try {
+      const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const out = await r.json().catch(() => ({}));
+      return r.ok ? out : { error: out.error || "server" };
+    } catch { return { error: "network" }; }
+  }
+
+  function waiting() {
+    if (failed) return `<div class="card span-12"><h2>The figures could not be loaded</h2><p class="sub">The Hub's database did not answer.</p><button class="mini" data-live="retry">Try again</button></div>`;
+    return data && dataKey === key() ? "" : `<div class="card span-12"><p class="muted">Loading figures…</p></div>`;
+  }
+
+  function inventory() {
+    const wait = waiting(); if (wait) return wait;
+    const { kpi, fmt, pct, hbars } = ui, I = data.inventory, flat = t => `<p class="delta flat">${t}</p>`;
+    if (!I.surfaces) return `<div class="card span-12"><h2>Nothing to show for these filters</h2><p class="sub">App ads are sold for the whole network, not paper by paper. Choose "All papers" to see them.</p></div>`;
+    const sold = whole(I.sold), pts = Math.round((sold - whole(I.soldLastMonth)) * 100);
+    const change = `<p class="delta ${pts > 0 ? "up" : pts < 0 ? "down" : "flat"}">${pts > 0 ? "▲" : pts < 0 ? "▼" : "■"} ${Math.abs(pts)} pts <span>vs last month</span></p>`;
+    const tag = c => c.status === "booked" ? `<span class="tag">Starts ${day(c.start)}</span>`
+      : c.status === "renewSoon" ? `<span class="tag soon">Ends soon${c.reminderSent ? " · renewal reminder sent" : ""}</span>` : `<span class="tag ok">Running</span>`;
+    return `
+      ${kpi("Slots sold this month", pct(sold, 0), change, "span-3")}
+      ${kpi("Unsold this month", pct(1 - sold, 0), flat("Open to sell"), "span-3")}
+      ${kpi("Active campaigns", fmt(I.running), flat(`${fmt(I.upcoming)} more booked`), "span-3")}
+      ${kpi("Ending in 14 days", fmt(I.endingSoon), flat("Time to offer a renewal"), "span-3")}
+      <div class="card span-7"><h2>Slots by type</h2><p class="sub">Sold share this month · ${esc(ui.paper().name)}</p>
+        <table><thead><tr><th>Placement</th><th>Type</th><th class="num">Sold</th><th class="num">Unsold</th></tr></thead><tbody>
+        ${I.slots.map(s => `<tr><td>${esc(s.name)} (${s.width}×${s.height})</td><td><span class="tag">Banner</span></td><td class="num"><span class="bar-cell"><i style="width:${whole(s.sold) * 70}px"></i>${pct(whole(s.sold), 0)}</span></td><td class="num">${pct(1 - whole(s.sold), 0)}</td></tr>`).join("")}
+        </tbody></table></div>
+      <div class="card span-5"><h2>Sold share by paper</h2><p class="sub">Banner slots, next 30 days</p>
+        ${hbars(I.papers.map(p => ({ label: esc(p.name), value: whole(p.sold), color: p.color })), { valueFmt: v => pct(v, 0), max: 1 })}</div>
+      <div class="card span-12"><div class="card-head"><div><h2>Booked campaigns</h2><p class="sub">From the Hub's bookings · the team is reminded ${data.remindDays} days before a campaign ends</p></div>
+        <div class="btns"><a class="mini" href="/campaigns">All campaigns</a><a class="mini primary" href="/place">Place an ad</a></div></div>
+        ${I.booked.length ? `<table><thead><tr><th>Advertiser</th><th>Paper</th><th>Product</th><th>Ends</th><th>Status</th></tr></thead><tbody>
+        ${I.booked.map(c => `<tr><td><a href="/campaigns/${encodeURIComponent(c.id)}">${esc(c.advertiser)}</a></td><td>${esc(c.where)}</td><td>${esc(c.slots.join(" + "))}</td><td>${day(c.end)}</td><td>${tag(c)}</td></tr>`).join("")}
+        </tbody></table>` : `<p class="muted">No campaign is running or booked for these filters.</p>`}</div>`;
+  }
+
+  /** The campaign and month on screen. By default the last complete month; the current one is still running. */
+  function picked() {
+    const list = data.reports.campaigns;
+    const c = list.find(x => x.id === campaignId) || list.find(x => x.months.length) || list[0];
+    if (!c) return {};
+    const done = c.months.filter(m => m.month < data.today.slice(0, 7));
+    return { c, m: c.months.find(m => m.month === month) || done.at(-1) || c.months.at(-1) };
+  }
+
+  function reports() {
+    const wait = waiting(); if (wait) return wait;
+    const { fmt, lineChart } = ui, R = data.reports, { c, m } = picked();
+    if (!c) return `<div class="card span-12"><h2>No campaigns yet</h2><p class="sub">Place an ad first. Its report appears here.</p><a class="mini primary" href="/place">Place an ad</a></div>`;
+    const L = REPORT[c.lang], num = (n, o) => Number(n).toLocaleString(L.locale, o);
+    const trend = m ? c.months.filter(x => x.month <= m.month).slice(-3) : [];
+    const link = m && links[`${c.id}:${m.month}`], file = f => `/api/reports/${encodeURIComponent(c.id)}?month=${m.month}&format=${f}`;
+    return `
+      <div class="card span-3 adv-list"><h2>Advertisers</h2><p class="sub">Each gets only their own campaign</p>
+        ${R.campaigns.map(x => `<button class="row" data-live="pick" data-id="${esc(x.id)}" aria-pressed="${x.id === c.id}"><span class="n">${esc(x.advertiser)}</span><span class="m">${esc(x.name)}</span></button>`).join("")}
+      </div>
+      <div class="span-6"><div class="report" lang="${c.lang}">
+        <div class="report-head"><img src="/logos/bonjourontario.png" alt="Bonjour Ontario"><span class="tag">${L.title}</span></div>
+        <h3>${esc(c.advertiser)} · ${esc(c.name)}</h3>
+        <p class="period">${m ? esc(m.period) + " · " : ""}${esc(c.where)}</p>
+        ${m ? `<div class="kpis"><div><p>${L.imp}</p><p>${num(m.impressions)}</p></div><div><p>${L.clicks}</p><p>${num(m.clicks)}</p></div><div><p>${L.ctr}</p><p>${num(m.impressions ? m.clicks / m.impressions : 0, { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div></div>
+        ${trend.length > 1 ? `<h2 style="font-size:13.5px;margin-bottom:6px">${L.trend}</h2>${lineChart([{ name: L.clicks, color: "#00683d", values: trend.map(x => x.clicks), fill: true }], trend.map(x => monthName(x.month, L.locale, false)), { h: 190, w: 480 })}` : ""}`
+        : `<p class="muted" lang="en">No views counted yet. The report fills in once the ad is running.</p>`}
+        <p class="note">${L.note}</p>
+      </div></div>
+      <div class="card span-3 send"><h2>How you send it</h2>
+        ${m ? `<select class="mini" id="live-month" aria-label="Report month">${c.months.map(x => `<option value="${x.month}" ${x === m ? "selected" : ""}>${monthName(x.month)}${x.month === data.today.slice(0, 7) ? " (so far)" : ""}</option>`).join("")}</select>` : ""}
+        <div class="seg" role="group" aria-label="Report language" style="align-self:flex-start">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button data-live="lang" data-value="${l}" aria-pressed="${c.lang === l}">${n}</button>`).join("")}</div>
+        ${m ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn dark" href="${file("pdf")}" download>Download PDF</a><a class="btn ghost" href="${file("xlsx")}" download>Export to Excel</a></div>
+        <div><p style="font-size:13px;font-weight:600;margin-bottom:6px">Secure link</p>
+          ${link ? `<div class="link-box"><code title="${esc(link)}">${esc(link)}</code><button data-live="copy">Copy</button></div>` : `<button class="mini" data-live="link">Create link</button>`}
+          <p class="muted" style="margin-top:6px">Shows only this advertiser's campaign. Expires in 30 days.</p></div>` : ""}
+        <label class="toggle"><input type="checkbox" id="live-monthly" ${c.monthlyEmail ? "checked" : ""}> Email it every month</label>
+        <p class="muted">${c.email ? `To ${esc(c.email)}${R.teamCopied ? ", with you copied" : ""}.` : `No email address yet. <a href="/advertisers">Add one</a>.`}${R.emailLive ? "" : ` Sending is switched off: emails wait in the <a href="/outbox">outbox</a>.`}</p>
+      </div>`;
+  }
+
+  async function saveAdvertiser(patch, done) {
+    if (busy) return;
+    busy = true;
+    const r = await send("PATCH", `/api/advertisers/${encodeURIComponent(picked().c.advertiserId)}`, patch);
+    busy = false;
+    ui.toast(r.error ? "Not saved. Please try again." : done);
+    await load(); // always redraw from what was really stored
+  }
+
+  async function makeLink() {
+    if (busy) return;
+    busy = true;
+    const { c, m } = picked();
+    const r = await send("POST", "/api/report-links", { campaignId: c.id, month: m.month });
+    busy = false;
+    if (r.error) return ui.toast("The link could not be created. Please try again.");
+    links[`${c.id}:${m.month}`] = `${location.origin}/r/${r.token}`;
+    ui.render();
+  }
+
+  function onClick(e) {
+    const b = e.target.closest("[data-live]"); if (!b) return false;
+    const act = b.dataset.live;
+    if (act === "retry") { data = null; load(); ui.render(); }
+    if (act === "pick") { campaignId = b.dataset.id; month = ""; ui.render(); }
+    if (act === "lang" && b.getAttribute("aria-pressed") !== "true") saveAdvertiser({ reportLang: b.dataset.value }, "Report language saved for this advertiser.");
+    if (act === "link") makeLink();
+    if (act === "copy") {
+      const { c, m } = picked();
+      Promise.resolve(navigator.clipboard?.writeText(links[`${c.id}:${m.month}`]) ?? Promise.reject()).then(() => ui.toast("Link copied."), () => ui.toast("Copy was blocked. Select the link and copy it."));
+    }
+    return true;
+  }
+  function onChange(e) {
+    if (e.target.id === "live-month") { month = e.target.value; ui.render(); }
+    if (e.target.id === "live-monthly") saveAdvertiser({ monthlyEmail: e.target.checked }, e.target.checked ? "Monthly email is on." : "Monthly email is off.");
+  }
+
+  /** After every render: say honestly where this page's figures come from, and switch off filters that do nothing here. */
+  function frame(page) {
+    const live = PAGES.includes(page), sample = document.querySelector(".pill.sample"), foot = document.querySelector(".foot");
+    foot.dataset.demo ??= foot.textContent;
+    sample.hidden = live;
+    if (live) document.querySelector(".refresh").textContent = loadedAt ? `From the Hub · ${loadedAt.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}` : "From the Hub";
+    foot.textContent = live ? "Inventory and reports come from the Hub's database. The other dashboard pages still show invented sample figures." : foot.dataset.demo;
+    for (const id of ["f-range", "f-channel"]) { const s = document.getElementById(id); s.disabled = live; s.title = live ? "Does not apply to this page" : ""; }
+    document.querySelector(".compare").hidden = live;
+  }
+
+  function init(api) {
+    ui = api;
+    document.getElementById("page").addEventListener("change", onChange);
+    // Coming back with the browser's Back button can restore an old copy of the page.
+    addEventListener("pageshow", e => { if (e.persisted && PAGES.includes(ui.state.page)) load(); });
+  }
+  /** Called when a page is opened or a filter changes. */
+  const open = page => { if (PAGES.includes(page)) load(); };
+  return { init, open, frame, onClick, inventory, reports };
+})();
