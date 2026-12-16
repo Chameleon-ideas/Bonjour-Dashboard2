@@ -1,0 +1,11 @@
+# Docs index
+
+Trust in this order:
+1. `README.md` — how to run the Hub and connect Firebase
+2. Latest `Docs/SESSION_*.md` — what changed last, and where to resume
+3. `bonjour-ontario-app/Docs/current/11-ADVERTISING.md` (app repo) — how ads work end to end, go-live checklist
+
+Dashboard (scope 2.1):
+- `01-DASHBOARD-DATA-PLAN.md`: where every number comes from, blockers, order of work
+- `02-EVENT-DICTIONARY.md`: every tracked event
+- `03-CLIENT-ACCESS-REQUEST.md`: draft email to the client, not sent

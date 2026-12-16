@@ -6,13 +6,13 @@ import { SURFACES, type PaperId } from "@/lib/data";
 export const dynamic = "force-dynamic";
 const PAPERS = SURFACES.filter((s) => s.kind === "web").map((s) => s.id as PaperId);
 
-function view(sites?: unknown) {
-  const cfg = adManagerConfig();
+async function view(sites?: unknown) {
+  const cfg = await adManagerConfig();
   const connected = Object.keys(configuredSites());
   return {
     ...cfg,
     connected,
-    units: cfg.network ? Object.fromEntries(PAPERS.map((p) => [p, adManagerUnits(cfg.network, p)])) : {},
+    units: cfg.network ? Object.fromEntries(await Promise.all(PAPERS.map(async (p) => [p, await adManagerUnits(cfg.network, p)]))) : {},
     sites,
   };
 }

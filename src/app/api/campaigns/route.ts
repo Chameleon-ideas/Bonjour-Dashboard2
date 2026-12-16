@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       if (file.size > MAX_UPLOAD) throw new InputError("fileSize");
       upload = { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type };
     }
-    const id = createCampaign({
+    const id = await createCampaign({
       advertiserId: s("advertiserId"),
       name: s("name"),
       surfaces: f.getAll("surfaces").map(String),
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       linkUrl: s("linkUrl"),
     });
     // Saved first; publishing failures show on the campaign page and can be retried.
-    const publish = await publishCampaign(campaignById(id)!);
+    const publish = await publishCampaign((await campaignById(id))!);
     return { id, publish };
   });
 }

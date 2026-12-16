@@ -10,11 +10,11 @@ export const metadata: Metadata = { title: "Campaign report", robots: { index: f
 
 export default async function SharedReport({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const link = /^[A-Za-z0-9_-]{8,64}$/.test(token) ? reportLink(token) : null;
+  const link = /^[A-Za-z0-9_-]{8,64}$/.test(token) ? await reportLink(token) : null;
   if (!link) notFound();
-  const c = campaignById(link.campaignId);
+  const c = await campaignById(link.campaignId);
   if (!c) notFound();
-  const adv = advertiserById(c.advertiserId);
+  const adv = await advertiserById(c.advertiserId);
   const lang = adv?.reportLang ?? "fr";
   const R = DICTS[lang];
 

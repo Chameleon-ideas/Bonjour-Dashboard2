@@ -1,11 +1,9 @@
 import "server-only";
-import fs from "node:fs";
-import path from "node:path";
 import nodemailer from "nodemailer";
 import { addDays, todayIso, type Campaign } from "@/lib/data";
 import type { Lang } from "@/lib/i18n";
 import { periodLabel } from "@/components/ReportCard";
-import { DATA_DIR, db } from "./db";
+import { db, getMeta, saveFile, setMeta, stamp } from "./db";
 import { advertiserById, createReportLink, hubData } from "./repo";
 import { reportFileName, reportPdf, reportXlsx } from "./reportFiles";
 
@@ -16,14 +14,13 @@ import { reportFileName, reportPdf, reportXlsx } from "./reportFiles";
 //
 // SAFE BY DEFAULT. Nothing leaves this machine unless BOTH are set:
 //   HUB_SMTP_URL=smtps://user:pass@host:465   and   HUB_EMAIL_LIVE=1
-// Otherwise every email is written to data/outbox/ as an .eml file (opens in
-// Mail or Outlook) and listed on the Outbox page. Advertisers are real people:
+// Otherwise every email is kept in Firebase Storage under outbox/ as an .eml file (opens
+// in Mail or Outlook) and listed on the Outbox page. Advertisers are real people:
 // switching HUB_EMAIL_LIVE on is an outward-facing action — ask first.
 //
 // Other settings: HUB_EMAIL_FROM, HUB_STAFF_EMAIL (copied on reports, receives
 // reminders), HUB_PUBLIC_URL (base of links in emails).
 
-export const OUTBOX_DIR = path.join(DATA_DIR, "outbox");
 const REMIND_DAYS = 7;
 
 const cfg = () => ({
@@ -73,21 +70,32 @@ export interface EmailLog {
   at: string;
 }
 
-const logged = (key: string) => !!db().prepare("SELECT 1 FROM email_log WHERE key = ?").get(key);
+const logs = async () => (await db()).collection("emailLog");
 
-function log(e: Omit<EmailLog, "at">) {
-  db()
-    .prepare(
-      `INSERT INTO email_log (key, kind, recipient, subject, mode, message, file, at) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
-       ON CONFLICT (key) DO UPDATE SET mode = excluded.mode, message = excluded.message, file = excluded.file, at = excluded.at`,
-    )
-    .run(e.key, e.kind, e.to, e.subject, e.mode, e.message, e.file);
+const logged = async (key: string) => (await (await logs()).doc(key).get()).exists;
+
+/**
+ * Takes the right to send this email. False if it was already taken: several copies of
+ * the Hub can run at once, and an advertiser must never get the same report twice.
+ * The entry reads as an error until deliver() finishes, so an interrupted send is visible.
+ */
+async function claim(m: Mail) {
+  try {
+    const entry: EmailLog = { key: m.key, kind: m.kind, to: m.to, subject: m.subject, mode: "error", message: "Interrupted before sending.", file: "", at: stamp() };
+    await (await logs()).doc(m.key).create(entry);
+    return true;
+  } catch (e) {
+    if ((e as { code?: number }).code === 6) return false; // ALREADY_EXISTS
+    throw e;
+  }
 }
 
-export function emailLog(): EmailLog[] {
-  return db()
-    .prepare("SELECT key, kind, recipient AS \"to\", subject, mode, message, file, at FROM email_log ORDER BY at DESC LIMIT 200")
-    .all() as unknown as EmailLog[];
+async function log(m: Mail, mode: EmailLog["mode"], message: string, file: string) {
+  await (await logs()).doc(m.key).update({ mode, message, file, at: stamp() });
+}
+
+export async function emailLog(): Promise<EmailLog[]> {
+  return (await (await logs()).orderBy("at", "desc").limit(200).get()).docs.map((d) => d.data() as EmailLog);
 }
 
 interface Mail {
@@ -100,22 +108,28 @@ interface Mail {
   attachments?: { filename: string; content: Buffer; contentType: string }[];
 }
 
-async function deliver(m: Mail) {
+/** Returns false if another run already has this email. */
+async function deliver(m: Mail): Promise<boolean> {
+  if (!(await claim(m))) return false;
   const c = cfg();
   const msg = { from: c.from, to: m.to, cc: m.cc || undefined, subject: m.subject, text: m.text, attachments: m.attachments };
   // The outbox copy is always written, live or not, so the team can see what went out.
   const built = await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "unix" }).sendMail(msg);
-  fs.mkdirSync(OUTBOX_DIR, { recursive: true });
   const file = `${new Date().toISOString().replace(/[:.]/g, "-")}-${m.key.replace(/[^A-Za-z0-9_-]/g, "_")}.eml`;
-  fs.writeFileSync(path.join(OUTBOX_DIR, file), built.message as Buffer);
+  await saveFile("outbox", file, built.message as Buffer, "message/rfc822");
 
-  if (!c.live) return log({ key: m.key, kind: m.kind, to: m.to, subject: m.subject, mode: "outbox", message: "", file });
+  if (!c.live) {
+    await log(m, "outbox", "", file);
+    return true;
+  }
   try {
     await nodemailer.createTransport(c.smtp).sendMail(msg);
-    log({ key: m.key, kind: m.kind, to: m.to, subject: m.subject, mode: "sent", message: "", file });
   } catch (e) {
-    log({ key: m.key, kind: m.kind, to: m.to, subject: m.subject, mode: "error", message: e instanceof Error ? e.message : String(e), file });
+    await log(m, "error", e instanceof Error ? e.message : String(e), file);
+    return true;
   }
+  await log(m, "sent", "", file);
+  return true;
 }
 
 const longDate = (iso: string, lang: Lang) =>
@@ -123,14 +137,14 @@ const longDate = (iso: string, lang: Lang) =>
 
 /** One campaign-month report to the advertiser's contact. Returns false when it cannot be sent. */
 export async function sendReport(c: Campaign, month: string, key = `report:${c.id}:${month}`) {
-  const adv = advertiserById(c.advertiserId);
+  const adv = await advertiserById(c.advertiserId);
   if (!adv?.contactEmail) return false;
   const lang = adv.reportLang;
   const T = COPY[lang];
   const input = { campaign: c, advertiserName: adv.name, lang, month };
-  const link = createReportLink(c.id, month);
+  const link = await createReportLink(c.id, month);
   const period = periodLabel(month, lang);
-  await deliver({
+  return deliver({
     key,
     kind: "report",
     to: adv.contactName ? `"${adv.contactName.replace(/"/g, "")}" <${adv.contactEmail}>` : adv.contactEmail,
@@ -146,7 +160,6 @@ export async function sendReport(c: Campaign, month: string, key = `report:${c.i
       },
     ],
   });
-  return true;
 }
 
 /**
@@ -156,14 +169,14 @@ export async function sendReport(c: Campaign, month: string, key = `report:${c.i
  *  - from REMIND_DAYS before a campaign's end date, one reminder to the team.
  */
 export async function runEmailJobs(today = todayIso()) {
-  const { campaigns, advertisers } = hubData();
+  const { campaigns, advertisers } = await hubData();
   const [y, m] = today.split("-").map(Number);
   const last = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   let queued = 0;
 
   for (const c of campaigns) {
     const adv = advertisers.find((a) => a.id === c.advertiserId);
-    if (adv?.monthlyEmail && adv.contactEmail && c.monthly[last] && !logged(`report:${c.id}:${last}`)) {
+    if (adv?.monthlyEmail && adv.contactEmail && c.monthly[last] && !(await logged(`report:${c.id}:${last}`))) {
       if (await sendReport(c, last)) queued++;
     }
   }
@@ -172,29 +185,24 @@ export async function runEmailJobs(today = todayIso()) {
   if (staff) {
     for (const c of campaigns) {
       const key = `reminder:${c.id}:${c.end}`;
-      if (today < addDays(c.end, -REMIND_DAYS) || today > c.end || logged(key)) continue;
+      if (today < addDays(c.end, -REMIND_DAYS) || today > c.end || (await logged(key))) continue;
       const adv = advertisers.find((a) => a.id === c.advertiserId);
       const lang: Lang = "fr"; // the team's language
       const T = COPY[lang];
       const end = longDate(c.end, lang);
-      await deliver({
+      const sent = await deliver({
         key,
         kind: "reminder",
         to: staff,
         subject: T.remindSubject(adv?.name ?? "—", c.name, end),
         text: T.remindBody(adv?.name ?? "—", c.name, end, `${cfg().base}/campaigns/${c.id}`),
       });
-      queued++;
+      if (sent) queued++;
     }
   }
 
-  db()
-    .prepare(`INSERT INTO meta (key, value) VALUES ('email_jobs', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
-    .run(new Date().toISOString());
+  await setMeta("email_jobs", new Date().toISOString());
   return { queued, live: cfg().live };
 }
 
-export function lastEmailRun(): string | null {
-  const r = db().prepare("SELECT value FROM meta WHERE key = 'email_jobs'").get() as { value: string } | undefined;
-  return r?.value ?? null;
-}
+export const lastEmailRun = () => getMeta<string>("email_jobs");

@@ -3,18 +3,34 @@
 Front-end prototype of the Advertiser Hub described in the *Bonjour Ontario — App Growth Plan*
 (Nov 2026, pages 10–13). For the Altomédia team only; advertisers receive reports, not a login.
 
-**Local only.** Records live in a SQLite file at `data/hub.db` (gitignored), filled with invented
-sample data on first run. Nothing reads from or writes to the five WordPress sites, Firebase, or
-Google Ad Manager. Delete the `data/` folder to start over.
+Records live in **Firestore**; ad images and outbox emails in **Firebase Storage**. On your machine
+that is the Firebase emulator, filled with invented sample data on first run and kept in
+`data/emulator/` (gitignored). No Firebase account is needed.
 
 ## Run
 
-Needs Node 22.5+ (uses the built-in `node:sqlite`; it prints an "experimental" warning, which is expected).
+Needs Node 22.13+, Java, and the Firebase CLI (`npm install -g firebase-tools`).
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run emulator   # terminal 1: local Firestore + Storage; stop with Ctrl+C so it saves
+npm run dev        # terminal 2: http://localhost:3000
 ```
+
+### Connecting a real Firebase project
+
+Use a **separate** project from the reader app's. The Hub refuses to start on `alto-media-9ba4f`.
+
+| Variable | Value |
+|---|---|
+| `HUB_FIREBASE_SERVICE_ACCOUNT` | The service-account key, as one line of JSON (secret) |
+| `HUB_FIREBASE_BUCKET` | The project's Storage bucket name |
+
+A real project starts with the five ad slots and no sample advertisers. With neither variable set,
+a hosted deploy returns an error, so **do not deploy this before the project exists**.
+Security rules (`firestore.rules`, `storage.rules`) deny all browser access; only the server reads and writes.
+
+Deleting a record in the Hub hides it (`deletedAt`); the data stays in Firestore.
 
 ## What works
 
@@ -58,13 +74,12 @@ The header filter switches between all papers + app, one paper, or the app. FR/E
 
 With `HUB_WP_SITES` set, the Hub publishes to WordPress and reads each site's anonymous counts into
 `stats` (hourly, or "Update now"). Reports download as a real PDF and .xlsx. Monthly reports and
-end reminders are written to `data/outbox/`; **nothing is emailed unless both `HUB_SMTP_URL` and
+end reminders are kept in Storage under `outbox/`; **nothing is emailed unless both `HUB_SMTP_URL` and
 `HUB_EMAIL_LIVE=1` are set**. Optional: `HUB_STAFF_EMAIL`, `HUB_EMAIL_FROM`, `HUB_PUBLIC_URL`.
 Details and the go-live checklist: `bonjour-ontario-app/Docs/current/11-ADVERTISING.md`.
 
 ## Not built yet (needs the backend and a signed change request)
 
-Staff sign-in (company SSO, in a project separate from the app's Firebase project), a hosted
-database, counting ad views in the app (needs an app release), reading Ad Manager's own numbers.
+The real Firebase project, staff sign-in (company SSO, in that same separate project), counting ad views in the app (needs an app release), reading Ad Manager's own numbers.
 
 Fonts are the app's bundled Archivo and Libre Caslon Display (OFL, licences in `src/fonts/`).

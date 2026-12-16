@@ -8,9 +8,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
   const b = await body(req);
   return handle(async () => {
-    updateCampaign(id, b);
+    await updateCampaign(id, b);
     // Re-sync every connected site: new dates, link, papers or slots take effect there too.
-    return { publish: await publishCampaign(campaignById(id)!) };
+    return { publish: await publishCampaign((await campaignById(id))!) };
   });
 }
 
@@ -24,6 +24,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
       console.error("unpublish failed", id, failures);
       throw new InputError("unpublish");
     }
-    deleteCampaign(id);
+    await deleteCampaign(id);
   });
 }

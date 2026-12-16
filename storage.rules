@@ -1,0 +1,7 @@
+rules_version = '2';
+// Only the Hub's server reads and writes, through the Admin SDK, which bypasses these rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

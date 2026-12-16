@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 /** The outbox: every email written, and whether it was really sent. */
 export async function GET() {
-  return handle(() => ({ mode: emailMode(), lastRun: lastEmailRun(), emails: emailLog() }));
+  return handle(async () => ({ mode: emailMode(), lastRun: await lastEmailRun(), emails: await emailLog() }));
 }
 
 /** Run the due jobs now (monthly reports, end reminders). Each email still goes once. */

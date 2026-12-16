@@ -1,8 +1,9 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Firestore } from "firebase-admin/firestore";
 import { addDays, todayIso } from "@/lib/data";
 
-// SAMPLE DATA ONLY: invented advertisers, campaigns and traffic so the prototype
-// has something to show on first run. Delete data/hub.db to start over.
+// First-run records. The ad slots go into every new database: publishing to WordPress
+// relies on their ids. Everything else is SAMPLE DATA (invented advertisers, campaigns
+// and traffic) and is written to the local emulator only.
 
 const SLOTS = [
   ["header", "web", 728, 90, "Bannière d'en-tête", "Header banner"],
@@ -62,47 +63,58 @@ const daysInMonth = (ym: string) => {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
 
-export function seed(d: DatabaseSync) {
+export async function seed(fs: Firestore, sample: boolean) {
+  const done = fs.collection("meta").doc("setup");
+  if ((await done.get()).exists) return;
   const today = todayIso();
-  d.exec("BEGIN");
-  try {
-    const slot = d.prepare("INSERT INTO slots (id, kind, width, height, name_fr, name_en, position) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    SLOTS.forEach((s, i) => slot.run(...s, i));
+  const w = fs.batch();
 
-    const adv = d.prepare("INSERT INTO advertisers (id, name, contact_name, contact_email, report_lang, monthly_email) VALUES (?, ?, ?, ?, ?, ?)");
-    ADVERTISERS.forEach((a) => adv.run(...a));
+  SLOTS.forEach(([id, kind, width, height, nameFr, nameEn], position) =>
+    w.set(fs.collection("slots").doc(id), { kind, width, height, nameFr, nameEn, position }),
+  );
 
-    const camp = d.prepare(
-      "INSERT INTO campaigns (id, advertiser_id, name, start_date, end_date, creative_type, creative_width, creative_height, creative_tag, link_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    );
-    const cs = d.prepare("INSERT INTO campaign_surfaces (campaign_id, surface) VALUES (?, ?)");
-    const cl = d.prepare("INSERT INTO campaign_slots (campaign_id, slot_id) VALUES (?, ?)");
-    const st = d.prepare("INSERT INTO stats (campaign_id, surface, day, impressions, clicks) VALUES (?, ?, ?, ?, ?)");
+  if (sample) {
+    for (const [id, name, contactName, contactEmail, reportLang, monthly] of ADVERTISERS) {
+      w.set(fs.collection("advertisers").doc(id), { name, contactName, contactEmail, reportLang, monthlyEmail: !!monthly });
+    }
 
-    for (const c of CAMPAIGNS) {
+    CAMPAIGNS.forEach((c, n) => {
       const tag = c.type === "tag" ? `<ins class="dcmads" data-dcm-placement="N0000.SAMPLE/${c.id}" sz=${c.w}x${c.h}></ins>` : null;
-      camp.run(c.id, c.adv, c.name, c.start, c.end, c.type, c.w, c.h, tag, `https://${c.adv}.example`);
-      c.surfaces.forEach((s) => cs.run(c.id, s));
-      c.slots.forEach((s) => cl.run(c.id, s));
+      w.set(fs.collection("campaigns").doc(c.id), {
+        advertiserId: c.adv,
+        name: c.name,
+        surfaces: c.surfaces,
+        slots: c.slots,
+        start: c.start,
+        end: c.end,
+        creative: { type: c.type, width: c.w, height: c.h, tag, file: null },
+        linkUrl: `https://${c.adv}.example`,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(),
+      });
 
       // Daily traffic up to yesterday. App traffic grows week on week, like a new app should.
       const rand = rng(c.id);
+      const months = new Map<string, { campaignId: string; surface: string; month: string; days: Record<string, { i: number; c: number }> }>();
       for (let day = c.start; day <= c.end && day < today; day = addDays(day, 1)) {
-        const perMonth = c.monthly[day.slice(0, 7)] ?? 0;
-        const perDay = perMonth / daysInMonth(day.slice(0, 7));
+        const month = day.slice(0, 7);
+        const perDay = (c.monthly[month] ?? 0) / daysInMonth(month);
         const weeksSinceLaunch = Math.max(0, (Date.parse(day) - Date.parse("2026-09-07")) / (7 * 86_400_000));
         const weights = c.surfaces.map((s) => (s === "app" ? 0.3 + 0.08 * weeksSinceLaunch : 1));
         const total = weights.reduce((a, b) => a + b, 0);
-        c.surfaces.forEach((s, i) => {
-          const imp = Math.round((perDay * weights[i]) / total * (0.85 + rand() * 0.3));
+        c.surfaces.forEach((surface, i) => {
+          const imp = Math.round(((perDay * weights[i]) / total) * (0.85 + rand() * 0.3));
           const clk = Math.round(imp * c.ctr * (0.8 + rand() * 0.4));
-          if (imp > 0) st.run(c.id, s, day, imp, clk);
+          if (imp <= 0) return;
+          const key = `${c.id}_${surface}_${month}`;
+          const doc = months.get(key) ?? { campaignId: c.id, surface, month, days: {} };
+          doc.days[day.slice(8)] = { i: imp, c: clk };
+          months.set(key, doc);
         });
       }
-    }
-    d.exec("COMMIT");
-  } catch (e) {
-    d.exec("ROLLBACK");
-    throw e;
+      for (const [key, doc] of months) w.set(fs.collection("stats").doc(key), doc);
+    });
   }
+
+  w.set(done, { at: new Date().toISOString(), sample });
+  await w.commit(); // all or nothing
 }

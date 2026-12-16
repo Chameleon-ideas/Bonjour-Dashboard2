@@ -1,9 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { SURFACES, type Campaign, type PaperId } from "@/lib/data";
-import { db, UPLOAD_DIR } from "./db";
+import { db, getMeta, readFile, setMeta, stamp } from "./db";
 
 // Publishing campaigns into the papers' WordPress sites.
 //
@@ -94,19 +92,16 @@ async function call(site: Site, method: "GET" | "PUT" | "DELETE", route: string,
   return text;
 }
 
-function record(campaignId: string, site: PaperId, state: PublishState, message: string) {
-  db()
-    .prepare(
-      `INSERT INTO wp_publish (campaign_id, site, state, message, at) VALUES (?, ?, ?, ?, datetime('now'))
-       ON CONFLICT (campaign_id, site) DO UPDATE SET state = excluded.state, message = excluded.message, at = excluded.at`,
-    )
-    .run(campaignId, site, state, message);
+async function record(campaignId: string, site: PaperId, state: PublishState, message: string) {
+  await (await db()).collection("wpPublish").doc(`${campaignId}_${site}`).set({ campaignId, site, state, message, at: stamp() });
 }
 
-export function publishStatus(campaignId: string): PublishRow[] {
-  return db()
-    .prepare("SELECT site, state, message, at FROM wp_publish WHERE campaign_id = ? ORDER BY site")
-    .all(campaignId) as unknown as PublishRow[];
+export async function publishStatus(campaignId: string): Promise<PublishRow[]> {
+  const s = await (await db()).collection("wpPublish").where("campaignId", "==", campaignId).get();
+  return s.docs
+    .map((d) => d.data())
+    .map(({ site, state, message, at }) => ({ site, state, message, at }) as PublishRow)
+    .sort((a, b) => a.site.localeCompare(b.site));
 }
 
 /**
@@ -121,11 +116,7 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
 
   let image: Buffer | null = null;
   if (c.creative.type === "image" && c.creative.file) {
-    try {
-      image = fs.readFileSync(path.join(UPLOAD_DIR, c.creative.file));
-    } catch {
-      image = null;
-    }
+    image = await readFile("uploads", c.creative.file);
   }
 
   await Promise.all(
@@ -134,14 +125,14 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
       try {
         if (!webHere.length && !app.length) {
           await call(site, "DELETE", route);
-          return record(c.id, paper, "removed", "Not booked on this paper.");
+          return await record(c.id, paper, "removed", "Not booked on this paper.");
         }
         if (c.creative.type === "tag") {
           // Third-party tags would mean posting HTML into a live site. Not supported.
           await call(site, "DELETE", route);
-          return record(c.id, paper, "skipped", "Ad tags are not published to WordPress; image ads only.");
+          return await record(c.id, paper, "skipped", "Ad tags are not published to WordPress; image ads only.");
         }
-        if (!image) return record(c.id, paper, "error", "The campaign has no image file.");
+        if (!image) return await record(c.id, paper, "error", "The campaign has no image file.");
         const body = JSON.stringify({
           image_base64: image.toString("base64"),
           image_sha256: crypto.createHash("sha256").update(image).digest("hex"),
@@ -157,9 +148,9 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
         const where = [webHere.length ? `website (${webHere.join(", ")})` : "", app.length ? `app (${app.join(", ")})` : ""]
           .filter(Boolean)
           .join(" + ");
-        record(c.id, paper, "published", where);
+        await record(c.id, paper, "published", where);
       } catch (e) {
-        record(c.id, paper, "error", e instanceof Error ? e.message : String(e));
+        await record(c.id, paper, "error", e instanceof Error ? e.message : String(e));
       }
     }),
   );
@@ -238,38 +229,35 @@ export async function syncStats(days = 90): Promise<SyncResult> {
 
   // An app total is a sum over every site; with a site missing it would be too low.
   const allOk = report.every((r) => r.ok);
-  const d = db();
-  const known = new Set((d.prepare("SELECT campaign_id || '|' || surface AS k FROM campaign_surfaces").all() as { k: string }[]).map((r) => r.k));
-  const up = d.prepare(
-    `INSERT INTO stats (campaign_id, surface, day, impressions, clicks) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (campaign_id, surface, day) DO UPDATE SET impressions = excluded.impressions, clicks = excluded.clicks`,
-  );
+  const fs = await db();
+  const booked = new Map((await fs.collection("campaigns").get()).docs.filter((d) => !d.get("deletedAt")).map((d) => [d.id, d.get("surfaces") as string[]]));
+  // Days group into one record per campaign, surface and month. Merging sets the days
+  // the sites reported and leaves the others alone.
+  const docs = new Map<string, { campaignId: string; surface: string; month: string; days: Record<string, { i: number; c: number }> }>();
   let written = 0;
-  d.exec("BEGIN");
-  try {
-    for (const t of totals.values()) {
-      if (t.surface === "app" && !allOk) continue;
-      // Counts for a campaign or surface the Hub no longer books are ignored.
-      if (!known.has(`${t.campaign}|${t.surface}`)) continue;
-      up.run(t.campaign, t.surface, t.day, t.impressions, t.clicks);
-      written++;
-    }
-    const at = new Date().toISOString();
-    d.prepare(
-      `INSERT INTO meta (key, value) VALUES ('stats_sync', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-    ).run(JSON.stringify({ at, sites: report, written }));
-    d.exec("COMMIT");
-    return { at, sites: report, written };
-  } catch (e) {
-    d.exec("ROLLBACK");
-    throw e;
+  for (const t of totals.values()) {
+    if (t.surface === "app" && !allOk) continue;
+    // Counts for a campaign or surface the Hub no longer books are ignored.
+    if (!booked.get(t.campaign)?.includes(t.surface)) continue;
+    const month = t.day.slice(0, 7);
+    const key = `${t.campaign}_${t.surface}_${month}`;
+    const doc = docs.get(key) ?? { campaignId: t.campaign, surface: t.surface, month, days: {} };
+    doc.days[t.day.slice(8)] = { i: t.impressions, c: t.clicks };
+    docs.set(key, doc);
+    written++;
   }
+  const entries = [...docs];
+  for (let i = 0; i < entries.length; i += 400) {
+    const w = fs.batch();
+    for (const [key, doc] of entries.slice(i, i + 400)) w.set(fs.collection("stats").doc(key), doc, { merge: true });
+    await w.commit();
+  }
+  const result: SyncResult = { at: new Date().toISOString(), sites: report, written };
+  await setMeta("stats_sync", result);
+  return result;
 }
 
-export function lastSync(): SyncResult | null {
-  const r = db().prepare("SELECT value FROM meta WHERE key = 'stats_sync'").get() as { value: string } | undefined;
-  return r ? (JSON.parse(r.value) as SyncResult) : null;
-}
+export const lastSync = () => getMeta<SyncResult>("stats_sync");
 
 // ---------------------------------------------------------------------------
 // Google Ad Manager backfill (websites only)
@@ -285,30 +273,28 @@ export interface AdManagerConfig {
   papers: Partial<Record<PaperId, boolean>>;
 }
 
-export function adManagerConfig(): AdManagerConfig {
-  const r = db().prepare("SELECT value FROM meta WHERE key = 'admanager'").get() as { value: string } | undefined;
-  return r ? (JSON.parse(r.value) as AdManagerConfig) : { network: "", papers: {} };
+export async function adManagerConfig(): Promise<AdManagerConfig> {
+  return (await getMeta<AdManagerConfig>("admanager")) ?? { network: "", papers: {} };
 }
 
 /** The sidebars Ad Manager may fill, with the size of the Hub slot each one is. */
-function backfillUnits() {
-  const slots = db().prepare("SELECT id, width, height FROM slots WHERE kind = 'web'").all() as { id: string; width: number; height: number }[];
+async function backfillUnits() {
   const units: Record<string, { width: number; height: number }> = {};
-  for (const s of slots) if (WEB_SIDEBAR[s.id]) units[WEB_SIDEBAR[s.id]] = { width: s.width, height: s.height };
+  for (const d of (await (await db()).collection("slots").where("kind", "==", "web").get()).docs) {
+    if (WEB_SIDEBAR[d.id] && !d.get("deletedAt")) units[WEB_SIDEBAR[d.id]] = { width: d.get("width"), height: d.get("height") };
+  }
   return units;
 }
 
-export function adManagerUnits(network: string, paper: PaperId) {
-  return Object.keys(backfillUnits()).map((sb) => `/${network}/${paper}_${sb.replace(/-/g, "_")}`);
+export async function adManagerUnits(network: string, paper: PaperId) {
+  return Object.keys(await backfillUnits()).map((sb) => `/${network}/${paper}_${sb.replace(/-/g, "_")}`);
 }
 
 /** Saves the setting and sends it to every connected site. Returns per-site results. */
 export async function setAdManager(cfg: AdManagerConfig) {
   if (cfg.network && !/^\d{1,20}$/.test(cfg.network)) throw new Error("network");
-  db()
-    .prepare(`INSERT INTO meta (key, value) VALUES ('admanager', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
-    .run(JSON.stringify(cfg));
-  const units = backfillUnits();
+  await setMeta("admanager", cfg);
+  const units = await backfillUnits();
   const out: { site: PaperId; ok: boolean; message: string }[] = [];
   await Promise.all(
     (Object.entries(configuredSites()) as [PaperId, Site][]).map(async ([paper, site]) => {

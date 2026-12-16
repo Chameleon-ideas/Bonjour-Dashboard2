@@ -6,7 +6,7 @@ import { sendReport } from "@/server/email";
 export async function POST(req: Request) {
   const b = await body(req);
   return handle(async () => {
-    const c = campaignById(String(b.campaignId ?? ""));
+    const c = await campaignById(String(b.campaignId ?? ""));
     const month = String(b.month ?? "");
     if (!c || !/^\d{4}-\d{2}$/.test(month)) throw new InputError("notFound");
     if (!(await sendReport(c, month, `report-manual:${c.id}:${month}:${Date.now()}`))) throw new InputError("noEmail");

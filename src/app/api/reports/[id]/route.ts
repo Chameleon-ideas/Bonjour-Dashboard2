@@ -11,9 +11,9 @@ export async function GET(req: Request, { params }: Ctx) {
   const q = new URL(req.url).searchParams;
   const month = q.get("month") ?? "";
   const format = q.get("format") === "xlsx" ? "xlsx" : "pdf";
-  const c = campaignById(id);
+  const c = await campaignById(id);
   if (!c || !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: "notFound" }, { status: 404 });
-  const adv = advertiserById(c.advertiserId);
+  const adv = await advertiserById(c.advertiserId);
   const input = { campaign: c, advertiserName: adv?.name ?? "", lang: adv?.reportLang ?? "fr", month } as const;
 
   const bytes = format === "pdf" ? await reportPdf(input) : await reportXlsx(input);
