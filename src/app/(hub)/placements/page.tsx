@@ -65,9 +65,9 @@ function SlotRow({ s, liveCount }: { s: Slot; liveCount: (surface: string) => nu
             </td>
           );
         })}
-        <td className="whitespace-nowrap py-3 text-right">
+        <td className="py-3 text-right">
           {editing ? (
-            <span className="inline-flex gap-3">
+            <span className="inline-flex flex-col items-end gap-1">
               <button onClick={save} className="text-sm font-semibold text-good hover:underline">
                 {t.common.save}
               </button>
@@ -76,7 +76,7 @@ function SlotRow({ s, liveCount }: { s: Slot; liveCount: (surface: string) => nu
               </button>
             </span>
           ) : (
-            <span className="inline-flex gap-3">
+            <span className="inline-flex flex-col items-end gap-1">
               <button onClick={() => setEditing(true)} className="text-sm font-medium hover:underline">
                 {t.common.edit}
               </button>
@@ -118,7 +118,7 @@ export default function Placements() {
 
       <Card>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-sm">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
               <tr className="border-b border-divider text-secondary">
                 <th className="py-2 pr-3 font-medium">{t.place.slotLabel}</th>

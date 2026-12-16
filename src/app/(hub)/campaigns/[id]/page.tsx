@@ -17,7 +17,7 @@ export default function CampaignPage() {
     return (
       <Card>
         <p className="text-secondary">{t.errors.notFound}</p>
-        <Link href="/" className="mt-3 inline-block text-sm underline">
+        <Link href="/campaigns" className="mt-3 inline-block text-sm underline">
           ← {t.common.back}
         </Link>
       </Card>
@@ -75,7 +75,7 @@ function CampaignView({ c }: { c: Campaign }) {
     const r = await api("DELETE", `/api/campaigns/${c.id}`);
     if (r.error) return setError(r.error);
     await refresh();
-    router.push("/");
+    router.push("/campaigns");
   }
 
   return (
@@ -89,8 +89,8 @@ function CampaignView({ c }: { c: Campaign }) {
         </div>
       </PageTitle>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Card className="space-y-5 lg:col-span-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <Card className="space-y-5 xl:col-span-3">
           {!editing ? (
             <>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
@@ -218,7 +218,7 @@ function CampaignView({ c }: { c: Campaign }) {
           {error && <p className="text-sm text-warn">{errText(t, error)}</p>}
         </Card>
 
-        <div className="space-y-4 lg:col-span-2">
+        <div className="space-y-4 xl:col-span-2">
           <PublishCard id={c.id} />
           <Card>
             <h2 className="font-semibold">

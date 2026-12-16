@@ -41,7 +41,7 @@ function writePref(key: string, v: string) {
 const SCOPES = ["all", "laction", "metropolitain", "regional", "rempart", "bonjour", "app"] as const;
 
 export function HubProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("fr");
+  const [lang, setLangState] = useState<Lang>("en");
   const [scope, setScopeState] = useState<Scope>("all");
   const [data, setData] = useState<HubData | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -60,7 +60,7 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Restore saved preferences after hydration so server and client render the same first frame.
     /* eslint-disable react-hooks/set-state-in-effect */
-    setLangState(readPref<Lang>("hub.lang", "fr", ["fr", "en"]));
+    setLangState(readPref<Lang>("hub.lang", "en", ["fr", "en"]));
     setScopeState(readPref<Scope>("hub.scope", "all", SCOPES));
     /* eslint-enable react-hooks/set-state-in-effect */
     void refresh();

@@ -18,14 +18,14 @@ const caslon = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Advertiser Hub",
+  title: "Bonjour Ontario · Audience & Advertising",
   description: "Altomédia Advertiser Hub prototype, with sample data.",
   robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr-CA">
+    <html lang="en-CA">
       <body className={`${archivo.variable} ${caslon.variable} antialiased`}>
         {children}
       </body>

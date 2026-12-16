@@ -8,6 +8,7 @@
   --color-brand: #1e3a2e;
   --color-brand-2: #00683d;
   --color-leaf: #4f9e3f;
+  --color-mint: #99d4bf;
   --color-ink: #14130f;
   --color-secondary: #57544c;
   --color-faint: #9a968c;
@@ -39,6 +40,15 @@ body {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Table headings as in the dashboard design. Printed reports keep their own. */
+@layer base {
+  .hub :not(.print-page *) > th {
+    font-size: 11.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
 }
 
 @media print {

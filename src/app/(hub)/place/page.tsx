@@ -145,8 +145,8 @@ export default function PlaceAd() {
     <>
       <PageTitle kicker={t.nav.place} title={t.place.title} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Card className="space-y-6 lg:col-span-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <Card className="space-y-6 xl:col-span-3">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="font-semibold">{t.place.advertiser}</span>
@@ -298,7 +298,7 @@ export default function PlaceAd() {
           </div>
         </Card>
 
-        <div className="space-y-4 lg:col-span-2">
+        <div className="space-y-4 xl:col-span-2">
           {checks.map((c) =>
             c.ok ? (
               <Card key={c.kind} className="border border-good/40 bg-ok-tint">

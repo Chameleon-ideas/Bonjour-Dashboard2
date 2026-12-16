@@ -1,0 +1,525 @@
+/* Bonjour Ontario · Page editor (demo)
+   Fine-tuning after the automatic layout: select, move and resize stories on the real grid
+   (5 text columns of 2 in, ads on the 10-column rate-card grid, 200 agate lines), live copy fit,
+   threaded text frames, an inbox of unplaced stories and ads, undo/redo and page issues.
+   Sample data only. */
+window.BOEditor = (() => {
+  "use strict";
+  const P = () => window.BOProd._x;
+  let K, tx, tw, ay;
+  const FILLER = "Le projet, présenté devant une salle comble, a suscité de nombreuses questions de la part des résidents du quartier. Plusieurs organismes communautaires ont salué l’initiative, rappelant que les services en français demeurent essentiels pour les familles de la région. « C’est une étape importante pour notre communauté », a déclaré la présidente du conseil d’administration, qui souhaite que les partenaires poursuivent leur engagement au cours des prochaines années. Les détails du financement seront annoncés au début de l’année, selon les responsables, qui disent avoir reçu un appui favorable des différents paliers de gouvernement. Les bénévoles, nombreux à s’être mobilisés, ont été remerciés pour leur travail tout au long de l’automne. ";
+  const TEXT = FILLER.repeat(12);
+
+  // ---------- Document ----------
+  const docs = {};
+  let D = null, sel = null, pageN = 3, zoom = 0, guides = true, baseline = false, preview = false, leftTab = "pages";
+  let undo = [], redo = [];
+  let uid = 1;
+
+  function keyOf() { const S = P().S; return `${S.paper}|${S.version}|${S.plate}`; }
+  function makeDoc() {
+    const X = P(), S = X.S, issue = X.issueFor(S.paper), L = X.layout(issue, S);
+    const doc = { key: keyOf(), issue, pages: [], params: {}, inbox: { stories: [], ads: [] }, seq: 1 };
+    L.pages.forEach(pg => {
+      const items = [];
+      pg.items.forEach(it => {
+        if (it.type === "story") {
+          items.push({ id: "f" + uid++, kind: "frame", sid: it.story.id, seq: doc.seq++, t: it.t, w: it.w, y: it.y, h: it.h });
+          it.extra.forEach(g => items.push({ id: "f" + uid++, kind: "frame", sid: it.story.id, seq: doc.seq++, t: g.t, w: g.w, y: g.y, h: g.h }));
+        } else if (it.type === "ad") items.push({ id: "a" + uid++, kind: "ad", aid: it.ad.id, x: it.x, w: it.w, y: it.y, h: it.h });
+        else if (it.type !== "gap") items.push({ id: "x" + uid++, kind: it.type, x: it.x, w: it.w, y: it.y, h: it.h, label: it.label });
+      });
+      doc.pages.push({ n: pg.n, colour: pg.colour, approved: false, items });
+    });
+    const placedS = new Set(doc.pages.flatMap(p => p.items.filter(i => i.kind === "frame").map(i => i.sid)));
+    doc.inbox.stories = issue.stories.filter(s => !placedS.has(s.id)).map(s => s.id);
+    const placedA = new Set(doc.pages.flatMap(p => p.items.filter(i => i.kind === "ad").map(i => i.aid)));
+    doc.inbox.ads = issue.ads.filter(a => !placedA.has(a.id)).map(a => a.id);
+    return doc;
+  }
+  function ensureDoc() {
+    const k = keyOf();
+    if (!docs[k]) docs[k] = makeDoc();
+    if (D !== docs[k]) { D = docs[k]; undo = []; redo = []; sel = null; }
+    pageN = Math.min(pageN, D.pages.length);
+  }
+  const story = id => D.issue.stories.find(s => s.id === id);
+  const adOf = id => D.issue.ads.find(a => a.id === id);
+  const page = () => D.pages[pageN - 1];
+  const itemById = id => { for (const p of D.pages) { const i = p.items.find(x => x.id === id); if (i) return [p, i]; } return [null, null]; };
+  const framesOf = sid => D.pages.flatMap(p => p.items.filter(i => i.kind === "frame" && i.sid === sid).map(i => ({ p, i }))).sort((a, b) => a.i.seq - b.i.seq);
+  const snapshot = () => JSON.stringify({ pages: D.pages, params: D.params, inbox: D.inbox });
+  function commit() { undo.push(snapshot()); if (undo.length > 80) undo.shift(); redo = []; }
+  function restore(json) { const o = JSON.parse(json); D.pages = o.pages; D.params = o.params; D.inbox = o.inbox; }
+
+  // Geometry in ad columns (x, w) and agate rows (y, h). Frames use text columns: x = 2t, w = 2w.
+  const box = i => (i.kind === "frame" ? { x: i.t * 2, w: i.w * 2, y: i.y, h: i.h } : { x: i.x, w: i.w, y: i.y, h: i.h });
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  function fits(pg, cand, exceptId) {
+    const b = box(cand);
+    if (b.x < 0 || b.y < 0 || b.x + b.w > K.COLS || b.y + b.h > K.LINES || b.w <= 0 || b.h < 12) return false;
+    return !pg.items.some(o => o.id !== exceptId && overlaps(b, box(o)));
+  }
+
+  // ---------- Copy fit with editor overrides ----------
+  function fitStory(sid) {
+    const st = story(sid), fr = framesOf(sid);
+    if (!fr.length) return null;
+    const pr = D.params[sid] || {};
+    const head = fr[0].i, front = fr[0].p.n === 1;
+    const size = pr.head || (front ? K.FRONT_PT : K.HEAD_PT), lead = size * (front ? 0.92 : 0.99);
+    const cols = head.w, wpt = tw(cols);
+    const hl = Math.min(4, Math.max(1, Math.ceil(st.title.length * size * 0.53 / wpt)));
+    const headH = hl * lead + 12, byline = 18;
+    const defPc = st.photos ? (front ? cols : cols <= 2 ? cols : Math.min(cols, st.photos > 1 ? 3 : 2)) : 0;
+    const pc = pr.noPhoto ? 0 : Math.min(cols, pr.pc || defPc);
+    const pw = pc ? tw(pc) : 0, caption = pc ? 26 : 0;
+    const Hpt = head.h * K.AGATE;
+    const minH = pc ? pw * 0.4 : 0, maxH = pc ? Math.max(minH, Math.min(pw * 1.2, Hpt - headH - byline - 60)) : 0;
+    const extra = fr.slice(1).reduce((s, f) => s + f.i.w * f.i.h * K.AGATE, 0);
+    const base = cols * Hpt + extra - cols * headH - byline;
+    const textNeed = st.words / K.WPL * K.LEAD;
+    let photoH = 0;
+    if (pc) photoH = pr.ph != null ? Math.max(minH, Math.min(maxH, pr.ph)) : Math.max(minH, Math.min(maxH, (base - textNeed) / pc - caption));
+    const cap = Math.max(0, Math.round((base - pc * (photoH + caption)) / K.LEAD * K.WPL));
+    const diff = st.words - cap;
+    const fit = Math.abs(diff) <= Math.max(30, cap * 0.06) ? "fits" : diff > 0 ? "over" : "short";
+    return { st, fr, front, size, lead, hl, headH, pc, pw, photoH, caption, cap, diff, fit, minH, maxH, auto: pr.ph == null };
+  }
+
+  // ---------- Issues ----------
+  function freeAreas(pg) {
+    const g = Array.from({ length: K.COLS }, () => new Uint8Array(K.LINES));
+    pg.items.forEach(i => { const b = box(i); for (let c = b.x; c < b.x + b.w; c++) g[c].fill(1, Math.max(0, b.y), b.y + b.h); });
+    const out = [];
+    for (let t = 0; t < K.TCOLS; t++) {
+      let r = 0;
+      while (r < K.LINES) {
+        while (r < K.LINES && (g[2 * t][r] || g[2 * t + 1][r])) r++;
+        let e = r; while (e < K.LINES && !g[2 * t][e] && !g[2 * t + 1][e]) e++;
+        if (e - r >= 20) out.push({ t, y: r, h: e - r });
+        r = e;
+      }
+    }
+    return out;
+  }
+  function pageIssues(pg) {
+    const iss = [];
+    const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
+    sids.forEach(sid => {
+      const f = fitStory(sid); if (!f || f.fr[f.fr.length - 1].p !== pg) return;
+      if (f.fit === "over") iss.push({ sev: "bad", id: f.fr[f.fr.length - 1].i.id, text: `“${f.st.title}” is ${f.diff} words over` });
+      if (f.fit === "short") iss.push({ sev: "warn", id: f.fr[0].i.id, text: `“${f.st.title}” is ${-f.diff} words short` });
+    });
+    pg.items.filter(i => i.kind === "ad").forEach(i => { const a = adOf(i.aid); if (a.colour && !pg.colour) iss.push({ sev: "bad", id: i.id, text: `${a.name}: colour ad on a black & white page` }); });
+    const fa = freeAreas(pg);
+    if (fa.length) iss.push({ sev: "warn", id: null, text: `${fa.length} empty area${fa.length > 1 ? "s" : ""} on the page` });
+    return iss;
+  }
+  const allIssues = () => D.pages.reduce((s, p) => s + pageIssues(p).length, 0) + D.inbox.stories.length;
+
+  // ---------- Rendering ----------
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  function frameHTML(pg, i, f) {
+    const left = tx(i.t), top = K.LIVE_Y + i.y * K.AGATE, W = tw(i.w), H = i.h * K.AGATE - 6;
+    const idx = f.fr.findIndex(x => x.i === i), isHead = idx === 0, isLast = idx === f.fr.length - 1;
+    let inner = "", colTop = Array(i.w).fill(0);
+    if (isHead) {
+      let y = 0;
+      const photo = () => {
+        if (!f.pc) return;
+        inner += `<div class="ph${pg.colour ? " c" : ""}" style="left:0;top:${y}px;width:${f.pw}px;height:${f.photoH}px"><span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span></div>
+          <div class="cap" style="left:0;top:${y + f.photoH + 4}px;width:${f.pw}px">Légende de la photo. (Photo : ${esc(f.st.author)})</div>`;
+        for (let c = 0; c < f.pc; c++) colTop[c] = y + f.photoH + f.caption;
+      };
+      const headline = () => {
+        inner += `<div class="hl${f.front ? " front" : ""}" style="top:${y}px;width:${W}px;font-size:${f.size}px;line-height:${f.lead}px">${esc(f.st.title)}</div>`;
+        y += f.headH; for (let c = 0; c < i.w; c++) colTop[c] = Math.max(colTop[c], y);
+        inner += `<div class="by" style="top:${y - 6}px">${esc(f.st.author)}</div>`; colTop[0] = Math.max(colTop[0], y + 12); y += 12;
+      };
+      if (f.front) { photo(); y += f.pc ? f.photoH + f.caption : 0; headline(); }
+      else { headline(); const y0 = y; photo(); for (let c = f.pc; c < i.w; c++) colTop[c] = Math.max(colTop[c], y0); }
+    }
+    for (let c = 0; c < i.w; c++) {
+      const off = ((idx * 5 + c) * 211) % 900;
+      inner += `<div class="col" style="left:${c * (K.TCOL_W + K.TGUT)}px;top:${colTop[c]}px;width:${K.TCOL_W}px;height:${Math.max(0, H - colTop[c])}px">${!isHead || c ? "" : "<span class=\"lead\"></span>"}${TEXT.slice(off, off + 2400)}</div>`;
+    }
+    const tag = f.fr.length > 1 ? `<span class="thread">${idx + 1}/${f.fr.length}</span>` : "";
+    const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="${-f.diff} words of space left">−${-f.diff}</span>` : "";
+    return `<div class="it frame ${f.fit}${sel === i.id ? " sel" : ""}${sel && itemById(sel)[1]?.sid === i.sid && sel !== i.id ? " sib" : ""}" data-id="${i.id}" style="left:${left}px;top:${top}px;width:${W}px;height:${H}px"><div class="clip">${inner}</div>${tag}${port}${handles(i)}</div>`;
+  }
+  const handles = i => (sel === i.id && i.kind === "frame" ? ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map(h => `<i class="hd ${h}" data-h="${h}"></i>`).join("") : "");
+  function pageHTML(pg) {
+    const X = P(), paper = D.issue.paper;
+    let h = "";
+    if (guides && !preview) {
+      h += `<div class="g-margin" style="left:${K.LIVE_X}px;top:${K.LIVE_Y}px;width:${K.LIVE_W}px;height:${K.LIVE_H}px"></div>`;
+      for (let t = 0; t < K.TCOLS; t++) h += `<div class="g-col" style="left:${tx(t)}px;top:${K.LIVE_Y}px;width:${K.TCOL_W}px;height:${K.LIVE_H}px"></div>`;
+    }
+    if (baseline && !preview) h += `<div class="g-base" style="left:${K.LIVE_X}px;top:${K.LIVE_Y}px;width:${K.LIVE_W}px;height:${K.LIVE_H}px"></div>`;
+    pg.items.forEach(i => {
+      if (i.kind === "header") {
+        const even = pg.n % 2 === 0, date = "le 17 décembre 2026";
+        h += even ? `<div class="run" style="left:${K.LIVE_X}px"><b>${pg.n}</b> ${esc(paper.name.toUpperCase())} • <i>${paper.url}</i> | ${date}</div>`
+          : `<div class="run r" style="right:${K.PAGE_W - K.LIVE_X - K.LIVE_W}px">${date} | <i>${paper.url}</i> • ${esc(paper.name.toUpperCase())} <b>${pg.n}</b></div>`;
+      } else if (i.kind === "mast") {
+        h += `<div class="mast" style="left:${K.LIVE_X}px;top:${K.LIVE_Y - 8}px;width:${K.LIVE_W}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt=""><span>Le jeudi 17 décembre 2026 • Vol. 34 no 40</span></div>`;
+      } else if (i.kind === "fixed") {
+        h += `<div class="it fixed${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(i.label)}</b><span>Weekly feature · filled from this week's file</span></div>`;
+      } else if (i.kind === "ad") {
+        const a = adOf(i.aid), bad = a.colour && !pg.colour;
+        h += `<div class="it ad${a.colour && pg.colour ? " c" : ""}${bad ? " bad" : ""}${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(a.name)}</b><span>${a.size} · ${i.w} col × ${X.inch(i.h)} in</span><em>PUBLICITÉ</em></div>`;
+      }
+    });
+    const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
+    sids.forEach(sid => { const f = fitStory(sid); pg.items.filter(i => i.kind === "frame" && i.sid === sid).forEach(i => (h += frameHTML(pg, i, f))); });
+    if (!preview) freeAreas(pg).forEach(a => (h += `<div class="free" style="left:${tx(a.t)}px;top:${K.LIVE_Y + a.y * K.AGATE}px;width:${K.TCOL_W}px;height:${a.h * K.AGATE - 6}px"></div>`));
+    return `<div class="sheet${pg.colour ? " colour" : ""}${preview ? " preview" : ""}" style="width:${K.PAGE_W}px;height:${K.PAGE_H}px;transform:scale(${zoom})">${h}</div>`;
+  }
+
+  // Thumbnail via the production renderer
+  function thumbPage(pg) {
+    const items = [];
+    pg.items.forEach(i => {
+      if (i.kind === "frame") return;
+      if (i.kind === "ad") items.push({ type: "ad", x: i.x, w: i.w, y: i.y, h: i.h, ad: adOf(i.aid), printsBW: adOf(i.aid).colour && !pg.colour });
+      else items.push({ type: i.kind, x: i.x, w: i.w, y: i.y, h: i.h, label: i.label });
+    });
+    const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
+    sids.forEach(sid => {
+      const f = fitStory(sid), here = f.fr.filter(x => x.p === pg);
+      const first = here[0].i, isHead = f.fr[0].p === pg;
+      items.push({ type: "story", t: first.t, w: first.w, y: first.y, h: first.h, story: f.st, extra: here.slice(1).map(x => x.i), fit: f.fit, hl: isHead ? f.hl : 0, headH: isHead ? f.headH : 0, pc: isHead ? f.pc : 0, pw: f.pw, photoH: f.photoH, caption: f.caption });
+    });
+    return P().pageSVG({ n: pg.n, colour: pg.colour, items }, { paper: D.issue.paper });
+  }
+
+  function leftPanel() {
+    const tabs = `<div class="ed-tabs"><button data-tab="pages" ${leftTab === "pages" ? 'aria-selected="true"' : ""}>Pages</button><button data-tab="inbox" ${leftTab === "inbox" ? 'aria-selected="true"' : ""}>Inbox <b>${D.inbox.stories.length + D.inbox.ads.length}</b></button></div>`;
+    if (leftTab === "pages") {
+      const list = D.pages.map(pg => {
+        const n = pageIssues(pg).length;
+        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}">${thumbPage(pg)}</span><span class="th-n">${pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
+      });
+      const spreads = [`<div class="spread single">${list[0]}</div>`];
+      for (let k = 1; k < list.length - 1; k += 2) spreads.push(`<div class="spread">${list[k]}${list[k + 1] || ""}</div>`);
+      if (D.pages.length % 2 === 0) spreads.push(`<div class="spread single">${list[list.length - 1]}</div>`);
+      return `${tabs}<div class="ed-pages">${spreads.join("")}</div>`;
+    }
+    const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" draggable="true" data-drag="s:${id}"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || `<p class="empty">Every ready story is on a page.</p>`;
+    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : 'draggable="true"'} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || `<p class="empty">All booked ads are placed.</p>`;
+    return `${tabs}<div class="ed-inbox"><p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Drag onto an empty area of the page.</p></div>`;
+  }
+
+  function inspector() {
+    const [pg, i] = sel ? itemById(sel) : [null, null];
+    if (!i) {
+      const p = page(), iss = pageIssues(p);
+      const stories = new Set(p.items.filter(x => x.kind === "frame").map(x => x.sid)).size, ads = p.items.filter(x => x.kind === "ad").length;
+      return `<div class="in-h"><p class="in-k">Page</p><h3>Page ${p.n}</h3><p class="in-s">${p.colour ? "Colour (plate page)" : "Black & white"} · ${stories} stor${stories === 1 ? "y" : "ies"} · ${ads} ad${ads === 1 ? "" : "s"}</p></div>
+        <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
+        <div class="in-sec"><p class="in-t">Page</p><div class="row2"><span>Format</span><b>11 × 15 in</b></div><div class="row2"><span>Grid</span><b>5 text cols · 10 ad cols</b></div><div class="row2"><span>Body</span><b>Calisto 10.5/12</b></div></div>
+        <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
+        <p class="in-tip">Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
+    }
+    if (i.kind === "frame") {
+      const f = fitStory(i.sid), pr = D.params[i.sid] || {};
+      const pct = Math.min(130, Math.round((f.st.words / Math.max(1, f.cap)) * 100));
+      const sizes = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48];
+      const pages = D.pages.filter(p => p.n !== pg.n && freeAreas(p).length).map(p => `<option value="${p.n}">Page ${p.n}</option>`).join("");
+      return `<div class="in-h"><p class="in-k">Story${f.fr.length > 1 ? ` · frame ${f.fr.findIndex(x => x.i === i) + 1} of ${f.fr.length}` : ""}</p><h3>${esc(f.st.title)}</h3><p class="in-s">${f.st.author} · ${f.st.words} words · ${f.st.photos} photo${f.st.photos > 1 ? "s" : ""}</p></div>
+        <div class="in-sec"><p class="in-t">Copy fit</p>
+          <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i>${pct > 100 ? `<i class="over" style="left:100%;width:0"></i>` : ""}</div>
+          <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words over` : `${-f.diff} words short`}<span>${f.st.words} / ~${f.cap} words</span></p>
+          ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Shrink photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Enlarge photo</button><button class="mini" data-a="head+">Bigger headline</button><button class="mini" data-a="fill">Fill gap with a brief</button></div>` : ""}
+        </div>
+        <div class="in-sec"><p class="in-t">Frame</p>
+          <div class="row2"><span>Columns</span><span class="step"><button data-a="w-">−</button><b>${i.w}</b><button data-a="w+">+</button></span></div>
+          <div class="row2"><span>Height</span><span class="step"><button data-a="h-">−</button><b>${(i.h / 14).toFixed(1)} in</b><button data-a="h+">+</button></span></div>
+          <div class="row2"><span>Position</span><b>col ${i.t + 1} · ${(i.y / 14).toFixed(1)} in from top</b></div></div>
+        <div class="in-sec"><p class="in-t">Headline</p><div class="seg">${sizes.map(z => `<button data-a="head=${z}" ${Math.abs(f.size - z) < 0.1 ? 'aria-pressed="true"' : ""}>${Math.round(z)} pt</button>`).join("")}</div><p class="in-s">Bookman Bold · ${f.hl} line${f.hl > 1 ? "s" : ""}</p></div>
+        ${f.st.photos ? `<div class="in-sec"><p class="in-t">Photo <label class="sw"><input type="checkbox" data-a="nophoto" ${pr.noPhoto ? "" : "checked"}> Show</label></p>
+          ${pr.noPhoto ? "" : `<div class="row2"><span>Width</span><div class="seg sm">${[1, 2, 3, 5].filter(n => n <= f.fr[0].i.w).map(n => `<button data-a="pc=${n}" ${f.pc === n ? 'aria-pressed="true"' : ""}>${n} col</button>`).join("")}</div></div>
+          <div class="row2"><span>Height</span><input type="range" data-a="ph" min="${Math.round(f.minH)}" max="${Math.round(f.maxH)}" value="${Math.round(f.photoH)}"></div>
+          <div class="row2"><span></span><button class="link" data-a="phauto" ${f.auto ? "disabled" : ""}>${f.auto ? "Auto-fitting to text" : "Back to auto-fit"}</button></div>
+          <p class="in-s">${pg.colour ? "Colour page: CMYK copy made automatically" : "B&W page: grayscale copy made automatically"}</p>`}</div>` : ""}
+        <div class="in-sec"><p class="in-t">Text flow</p>
+          <div class="row2"><span>Continue on</span><select data-a="contpage"><option value="">Choose a page…</option>${pages}</select></div>
+          ${f.fr.length > 1 && f.fr.findIndex(x => x.i === i) > 0 ? '<button class="mini" data-a="unthread">Remove this frame</button>' : ""}</div>
+        <div class="in-act"><button class="mini" data-a="inbox">Send back to inbox</button></div>`;
+    }
+    if (i.kind === "ad") {
+      const a = adOf(i.aid), X = P(), shapes = X.SIZES[a.size];
+      return `<div class="in-h"><p class="in-k">Ad · locked to its booked size</p><h3>${esc(a.name)}</h3><p class="in-s">${a.size} · ${a.colour ? "colour" : "black & white"}</p></div>
+        <div class="in-sec"><p class="in-t">Booking</p><div class="row2"><span>Size</span><b>${i.w} col × ${X.inch(i.h)} in</b></div><div class="row2"><span>Ink</span><b>${a.colour ? "Colour" : "B&W"}</b></div><div class="row2"><span>File</span><b>${{ ok: "Ready", rgb: "Converted RGB → CMYK", colourfile: "Converted to grayscale", size: "Wrong size · flagged", missing: "Missing" }[a.file]}</b></div>
+        ${a.colour && !pg.colour ? '<p class="warnline">Colour ad on a black & white page. Move it to a plate page (1, 6, 7 or 12).</p>' : ""}</div>
+        ${shapes.length > 1 ? `<div class="in-sec"><p class="in-t">Shape (same price)</p><div class="seg sm">${shapes.map(([w, h], k) => `<button data-a="shape=${k}" ${w === i.w && h === i.h ? 'aria-pressed="true"' : ""}>${w} col × ${X.inch(h)}″</button>`).join("")}</div></div>` : ""}
+        <div class="in-sec"><p class="in-t">Move to page</p><select data-a="adpage"><option value="">Choose a page…</option>${D.pages.filter(p => p.n !== pg.n).map(p => `<option value="${p.n}">Page ${p.n}${p.colour ? " (colour)" : ""}</option>`).join("")}</select></div>
+        <div class="in-act"><button class="mini" data-a="inbox">Take off the page</button></div>`;
+    }
+    return `<div class="in-h"><p class="in-k">Weekly feature</p><h3>${esc(i.label)}</h3><p class="in-s">Same place every week. Filled automatically from this week's file.</p></div>`;
+  }
+
+  function topbar() {
+    const X = P(), S = X.S, n = allIssues();
+    return `<div class="ed-top">
+      <button class="tb back" data-a="back" title="Back to the edition">←</button>
+      <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>17 déc. 2026</span></div>
+      <span class="tb-sep"></span>
+      <button class="tb" data-a="undo" title="Undo (⌘Z)" ${undo.length ? "" : "disabled"}>↶</button><button class="tb" data-a="redo" title="Redo (⇧⌘Z)" ${redo.length ? "" : "disabled"}>↷</button>
+      <span class="tb-sep"></span>
+      <button class="tb" data-a="z-" title="Zoom out">−</button><button class="tb zoom" data-a="zfit" title="Fit page">${Math.round(zoom * 100)}%</button><button class="tb" data-a="z+" title="Zoom in">+</button>
+      <span class="tb-sep"></span>
+      <button class="tb tog" data-a="guides" aria-pressed="${guides}" title="Margins and columns (G)">Guides</button>
+      <button class="tb tog" data-a="baseline" aria-pressed="${baseline}" title="12 pt baseline grid">Baseline</button>
+      <button class="tb tog" data-a="preview" aria-pressed="${preview}" title="Preview as printed (W)">Preview</button>
+      <span class="tb-sep"></span>
+      <span class="tb-lab">Version</span><div class="seg dark">${["a", "b", "c"].map((v, k) => `<button data-a="ver=${k}" ${S.version === k ? 'aria-pressed="true"' : ""}>${v}</button>`).join("")}</div>
+      <button class="tb tog" data-a="plate" aria-pressed="${S.plate}" title="Colour plate on pages 1, 6, 7, 12">Colour plate</button>
+      <span class="tb-grow"></span>
+      <button class="tb issues${n ? "" : " zero"}" data-a="nextissue" title="Go to the next issue">${n ? `${n} to fix` : "No issues"}</button>
+      <button class="tb" data-a="approve">${page().approved ? "Approved ✓" : "Approve page"}</button>
+      <button class="tb primary" data-a="export">Send to printer</button>
+    </div>`;
+  }
+
+  function statusbar() {
+    const [, i] = sel ? itemById(sel) : [null, null];
+    const approved = D.pages.filter(p => p.approved).length;
+    return `<div class="ed-status"><span>Page ${pageN} of ${D.pages.length}</span><span>${page().colour ? "Colour" : "Black & white"}</span><span>Snap to columns and agate lines</span>
+      <span>${i ? (i.kind === "frame" ? `Story frame · ${i.w} col × ${(i.h / 14).toFixed(2)} in` : i.kind === "ad" ? `Ad · ${i.w} col × ${(i.h / 14).toFixed(2)} in` : "Weekly feature") : "Nothing selected"}</span>
+      <span class="grow"></span><span>${approved} of ${D.pages.length} pages approved</span><span class="sample">Sample data</span></div>`;
+  }
+
+  let root = null;
+  function render() {
+    K = P().K; tx = P().tx; tw = P().tw; ay = P().ay;
+    ensureDoc();
+    return `<div class="ed" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
+      <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
+      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}</div>`;
+  }
+  function rerender() {
+    const el = document.getElementById("ed"); if (!el) return;
+    const sc = document.getElementById("ed-canvas"), st = sc ? [sc.scrollLeft, sc.scrollTop] : [0, 0];
+    const lp = el.querySelector(".ed-pages, .ed-inbox"), lst = lp ? lp.scrollTop : 0;
+    el.outerHTML = render();
+    mount();
+    const sc2 = document.getElementById("ed-canvas"); if (sc2) { sc2.scrollLeft = st[0]; sc2.scrollTop = st[1]; }
+    const lp2 = document.querySelector(".ed-pages, .ed-inbox"); if (lp2) lp2.scrollTop = lst;
+  }
+  function fitZoom() {
+    const c = document.getElementById("ed-canvas"); if (!c) return;
+    zoom = Math.max(0.3, Math.min((c.clientHeight - 48) / K.PAGE_H, (c.clientWidth - 48) / K.PAGE_W));
+  }
+  function sizeStage() {
+    const st = document.getElementById("ed-stage"); if (!st) return;
+    st.style.width = K.PAGE_W * zoom + "px"; st.style.height = K.PAGE_H * zoom + "px";
+  }
+
+  // ---------- Interaction ----------
+  let drag = null;
+  function mount() {
+    root = document.getElementById("ed"); if (!root) return;
+    if (!zoom) { fitZoom(); rerender(); return; }
+    sizeStage();
+    const sheet = root.querySelector(".sheet");
+    sheet.addEventListener("pointerdown", onDown);
+    sheet.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    sheet.addEventListener("drop", onDrop);
+    root.querySelectorAll("[draggable=true]").forEach(n => n.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", n.dataset.drag)));
+    root.addEventListener("click", onClick);
+    root.addEventListener("input", onInput);
+    root.addEventListener("change", onChange);
+  }
+  const toPt = e => { const r = root.querySelector(".sheet").getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; };
+  function onDown(e) {
+    const it = e.target.closest(".it"); const hd = e.target.closest("[data-h]");
+    if (!it) { if (sel) { sel = null; rerender(); } return; }
+    const id = it.dataset.id; const [pg, i] = itemById(id);
+    if (sel !== id) { sel = id; rerender(); if (!hd) startDrag(e, pg, i, null); return; }
+    if (i.kind === "fixed") return;
+    startDrag(e, pg, i, hd ? hd.dataset.h : null);
+  }
+  function startDrag(e, pg, i, h) {
+    if (i.kind === "fixed") return;
+    e.preventDefault();
+    const [x0, y0] = toPt(e);
+    drag = { pg, i, h, x0, y0, orig: { ...i }, before: snapshot(), moved: false };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+  }
+  function onMove(e) {
+    if (!drag) return;
+    const [x, y] = toPt(e), dxp = x - drag.x0, dyp = y - drag.y0;
+    const o = drag.orig, i = drag.i, isF = i.kind === "frame";
+    const colPt = isF ? K.TCOL_W + K.TGUT : (K.LIVE_W + K.TGUT) / K.COLS * 2; // ads move by 2 ad cols (one text column)
+    const dc = Math.round(dxp / colPt), dr = Math.round(dyp / K.AGATE);
+    const cand = { ...o };
+    if (!drag.h) { if (isF) cand.t = o.t + dc; else cand.x = o.x + dc * 2; cand.y = o.y + dr; }
+    else if (isF) {
+      if (drag.h.includes("e")) cand.w = o.w + dc;
+      if (drag.h.includes("w")) { cand.t = o.t + dc; cand.w = o.w - dc; }
+      if (drag.h.includes("s")) cand.h = o.h + dr;
+      if (drag.h.includes("n")) { cand.y = o.y + dr; cand.h = o.h - dr; }
+    }
+    const ok = cand.y >= K.HEADER_ROWS || drag.pg.n === 1 ? fits(drag.pg, cand, i.id) : false;
+    const el = root.querySelector(`[data-id="${i.id}"]`);
+    if (Math.abs(dxp) + Math.abs(dyp) > 3) drag.moved = true;
+    if (ok) { Object.assign(i, cand); drag.last = { ...cand }; }
+    if (el) {
+      const X = P();
+      el.style.left = (isF ? tx(i.t) : X.adX(i.x)) + "px"; el.style.top = K.LIVE_Y + i.y * K.AGATE + "px";
+      el.style.width = (isF ? tw(i.w) : X.adW(i.w)) + "px"; el.style.height = i.h * K.AGATE - 6 + "px";
+      el.classList.toggle("blocked", !ok);
+    }
+  }
+  function onUp() {
+    window.removeEventListener("pointermove", onMove);
+    if (drag && drag.moved) { undo.push(drag.before); redo = []; }
+    drag = null; rerender();
+  }
+  function onDrop(e) {
+    e.preventDefault();
+    const data = e.dataTransfer.getData("text/plain"); if (!data) return;
+    const [kind, id] = data.split(":"); const [x, y] = toPt(e);
+    const pg = page();
+    const col = Math.max(0, Math.min(K.TCOLS - 1, Math.floor((x - K.LIVE_X) / (K.TCOL_W + K.TGUT))));
+    const row = Math.max(K.HEADER_ROWS, Math.min(K.LINES - 1, Math.floor((y - K.LIVE_Y) / K.AGATE)));
+    if (kind === "s") {
+      const area = freeAreas(pg).find(a => a.t === col && row >= a.y && row < a.y + a.h);
+      if (!area) return window.BOToast("No room there. Drop it on an empty area.");
+      let w = 1; while (w < 3 && freeAreas(pg).some(a => a.t === col + w && a.y <= area.y && a.y + a.h >= area.y + area.h)) w++;
+      commit();
+      pg.items.push({ id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: col, w, y: area.y, h: area.h });
+      D.inbox.stories = D.inbox.stories.filter(s => s !== id); sel = pg.items[pg.items.length - 1].id;
+    } else {
+      const a = adOf(id), shapes = P().SIZES[a.size];
+      for (const [w, h] of shapes) {
+        const x0 = Math.min(K.COLS - w, col * 2), cand = { kind: "ad", x: x0 - (x0 % 2), w, y: Math.min(K.LINES - h, row), h };
+        if (fits(pg, cand)) { commit(); const it = { id: "a" + uid++, aid: id, ...cand }; pg.items.push(it); D.inbox.ads = D.inbox.ads.filter(s => s !== id); sel = it.id; rerender(); return; }
+      }
+      return window.BOToast("Not enough room for this ad there.");
+    }
+    rerender();
+  }
+  function firstFree(pg, minRows = 30) { return freeAreas(pg).filter(a => a.h >= minRows).sort((a, b) => b.h - a.h)[0]; }
+  function act(a, val) {
+    const X = P(), S = X.S;
+    const [pg, i] = sel ? itemById(sel) : [null, null];
+    const pr = i && i.sid ? (D.params[i.sid] = D.params[i.sid] || {}) : null;
+    const f = i && i.kind === "frame" ? fitStory(i.sid) : null;
+    const tryChange = (obj, patch) => { const cand = { ...obj, ...patch }; if (!fits(pg, cand, obj.id)) { window.BOToast("Not enough room. Move or shrink what's next to it."); return false; } commit(); Object.assign(obj, patch); return true; };
+    switch (a) {
+      case "back": return window.BOGo("production");
+      case "undo": if (undo.length) { redo.push(snapshot()); restore(undo.pop()); sel = null; } break;
+      case "redo": if (redo.length) { undo.push(snapshot()); restore(redo.pop()); sel = null; } break;
+      case "z+": zoom = Math.min(2.5, zoom * 1.2); break;
+      case "z-": zoom = Math.max(0.25, zoom / 1.2); break;
+      case "zfit": fitZoom(); break;
+      case "guides": guides = !guides; break;
+      case "baseline": baseline = !baseline; break;
+      case "preview": preview = !preview; sel = null; break;
+      case "plate": S.plate = !S.plate; sel = null; window.BOToast(`Colour plate ${S.plate ? "on" : "off"}: a fresh draft for this setting.`); break;
+      case "approve": page().approved = !page().approved; if (page().approved) window.BOToast(`Page ${pageN} approved.`); break;
+      case "export": { const open = D.pages.filter(p => !p.approved).length; window.BOToast(open ? `${open} page${open > 1 ? "s" : ""} still to approve before sending.` : "In the live tool this checks every page and sends the printer PDF."); return; }
+      case "nextissue": {
+        for (let k = 0; k < D.pages.length; k++) { const p = D.pages[(pageN - 1 + k + (sel ? 1 : 0)) % D.pages.length]; const iss = pageIssues(p).find(x => x.id); if (iss) { pageN = p.n; sel = iss.id; break; } }
+        if (!sel && D.inbox.stories.length) { leftTab = "inbox"; window.BOToast("Stories waiting in the inbox."); }
+        break;
+      }
+      case "ph-": commit(); pr.ph = f.photoH - 24; break;
+      case "ph+": commit(); pr.ph = f.photoH + 24; break;
+      case "phauto": commit(); delete pr.ph; break;
+      case "head-": { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k > 0) { commit(); pr.head = sz[k - 1]; } break; }
+      case "head+": { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k < sz.length - 1) { commit(); pr.head = sz[k + 1]; } break; }
+      case "w-": if (i.w > 1) tryChange(i, { w: i.w - 1 }); break;
+      case "w+": tryChange(i, { w: i.w + 1 }); break;
+      case "h-": if (i.h > 24) tryChange(i, { h: i.h - 7 }); break;
+      case "h+": tryChange(i, { h: i.h + 7 }); break;
+      case "inbox": commit();
+        pg.items = pg.items.filter(x => x !== i);
+        if (i.kind === "frame") { D.pages.forEach(p => (p.items = p.items.filter(x => x.sid !== i.sid))); D.inbox.stories.push(i.sid); }
+        else D.inbox.ads.push(i.aid);
+        sel = null; leftTab = "inbox"; break;
+      case "unthread": commit(); pg.items = pg.items.filter(x => x !== i); sel = null; break;
+      case "cont": case "fill": {
+        if (a === "fill") { const b = D.inbox.stories.map(story).find(s => s.brief) || D.issue.stories.find(s => s.brief && !framesOf(s.id).length);
+          const area = firstFree(pg, 12); if (!b || !area) { window.BOToast("No brief or no empty area on this page."); return; }
+          commit(); pg.items.push({ id: "f" + uid++, kind: "frame", sid: b.id, seq: D.seq++, t: area.t, w: 1, y: area.y, h: Math.min(area.h, 40) }); D.inbox.stories = D.inbox.stories.filter(x => x !== b.id); window.BOToast(`Placed the brief “${b.title}”.`); break; }
+        leftTab = "pages"; window.BOToast("Pick a page under Text flow → Continue on."); return;
+      }
+      default:
+        if (a.startsWith("ver=")) { S.version = +a.slice(4); sel = null; break; }
+        if (a.startsWith("head=")) { commit(); pr.head = +a.slice(5); break; }
+        if (a.startsWith("pc=")) { commit(); pr.pc = +a.slice(3); delete pr.ph; break; }
+        if (a.startsWith("shape=")) { const [w, h] = X.SIZES[adOf(i.aid).size][+a.slice(6)]; const x = Math.min(i.x, K.COLS - w); tryChange(i, { w, h, x: x - (x % 2), y: Math.min(i.y, K.LINES - h) }); break; }
+        if (a.startsWith("tab=")) { leftTab = a.slice(4); break; }
+    }
+    rerender();
+  }
+  function onClick(e) {
+    const b = e.target.closest("[data-a]");
+    if (b && b.tagName !== "INPUT" && b.tagName !== "SELECT") return act(b.dataset.a);
+    const t = e.target.closest("[data-tab]"); if (t) { leftTab = t.dataset.tab; return rerender(); }
+    const p = e.target.closest("[data-page]"); if (p) { pageN = +p.dataset.page; sel = null; return rerender(); }
+    const s = e.target.closest("[data-sel]"); if (s) { sel = s.dataset.sel; return rerender(); }
+  }
+  function onInput(e) {
+    if (e.target.dataset.a !== "ph") return;
+    const [, i] = itemById(sel); const pr = (D.params[i.sid] = D.params[i.sid] || {});
+    if (!e.target._c) { commit(); e.target._c = true; }
+    pr.ph = +e.target.value;
+    const stage = document.getElementById("ed-stage"); stage.innerHTML = pageHTML(page());
+    root.querySelector(".sheet").addEventListener("pointerdown", onDown);
+    const f = fitStory(i.sid), fl = root.querySelector(".fitline");
+    if (fl) { fl.className = "fitline " + f.fit; fl.firstChild.nodeValue = f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words over` : `${-f.diff} words short`; }
+  }
+  function onChange(e) {
+    const a = e.target.dataset.a; if (!a) return;
+    const [pg, i] = sel ? itemById(sel) : [null, null];
+    if (a === "ph") return rerender();
+    if (a === "nophoto") { commit(); const pr = (D.params[i.sid] = D.params[i.sid] || {}); pr.noPhoto = !e.target.checked; return rerender(); }
+    if (a === "contpage" && e.target.value) {
+      const to = D.pages[+e.target.value - 1], area = firstFree(to);
+      if (!area) return window.BOToast("No empty area on that page.");
+      commit();
+      let w = 1; while (w < 3 && freeAreas(to).some(a2 => a2.t === area.t + w && a2.y <= area.y && a2.y + a2.h >= area.y + area.h)) w++;
+      to.items.push({ id: "f" + uid++, kind: "frame", sid: i.sid, seq: D.seq++, t: area.t, w, y: area.y, h: area.h });
+      window.BOToast(`Continued on page ${to.n}. A “Suite en page ${to.n}” line is added automatically.`);
+      return rerender();
+    }
+    if (a === "adpage" && e.target.value) {
+      const to = D.pages[+e.target.value - 1], shapes = P().SIZES[adOf(i.aid).size];
+      for (const [w, h] of shapes) for (let y = K.LINES - h; y >= K.HEADER_ROWS; y--) for (let x = K.COLS - w; x >= 0; x -= 2) {
+        const cand = { kind: "ad", x, w, y, h };
+        if (fits(to, cand)) { commit(); pg.items = pg.items.filter(z => z !== i); Object.assign(i, cand); to.items.push(i); pageN = to.n; return rerender(); }
+      }
+      return window.BOToast("Not enough room for this ad on that page.");
+    }
+  }
+  function onKey(e) {
+    if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (document.querySelector(".tour.on")) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return act(e.shiftKey ? "redo" : "undo"); }
+    if (e.key === "Escape") { sel = null; return rerender(); }
+    if (e.key === "g" || e.key === "G") return act("guides");
+    if (e.key === "w" || e.key === "W") return act("preview");
+    if (e.key === "PageDown" || (e.key === "ArrowDown" && !sel)) { pageN = Math.min(D.pages.length, pageN + 1); sel = null; e.preventDefault(); return rerender(); }
+    if (e.key === "PageUp" || (e.key === "ArrowUp" && !sel)) { pageN = Math.max(1, pageN - 1); sel = null; e.preventDefault(); return rerender(); }
+    if (sel && (e.key === "Delete" || e.key === "Backspace")) { const [, i] = itemById(sel); if (i && i.kind !== "fixed") { e.preventDefault(); return act("inbox"); } }
+    if (sel && e.key.startsWith("Arrow")) {
+      const [pg, i] = itemById(sel); if (!i || i.kind === "fixed") return;
+      e.preventDefault();
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      const patch = i.kind === "frame" ? { t: i.t + d[0], y: i.y + d[1] * (e.shiftKey ? 7 : 1) } : { x: i.x + d[0] * 2, y: i.y + d[1] * (e.shiftKey ? 7 : 1) };
+      if (fits(pg, { ...i, ...patch }, i.id)) { commit(); Object.assign(i, patch); rerender(); }
+    }
+  }
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("resize", () => { if (document.getElementById("ed")) { fitZoom(); rerender(); } });
+
+  function openPage(n) { pageN = n; sel = null; }
+  return { render, mount, openPage };
+})();

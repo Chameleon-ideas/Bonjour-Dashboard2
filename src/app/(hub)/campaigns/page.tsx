@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { advertiserName, statusOf, surface, totalsOf, type Campaign } from "@/lib/data";
 import { fmtDate, fmtNum, fmtPct } from "@/lib/i18n";
 import { api, useHub, type Scope } from "@/lib/store";
-import { Card, Delta, PageTitle, StatusText, useData, Where } from "@/components/ui";
+import { Card, Delta, Kpi, PageTitle, StatusText, useData, Where } from "@/components/ui";
 
 const monthKey = (iso: string, back = 0) => {
   const [y, m] = iso.split("-").map(Number);
@@ -61,37 +61,25 @@ export default function Overview() {
 
   return (
     <>
-      <PageTitle kicker={t.hub} title={t.overview.title} />
+      <PageTitle kicker={t.nav.campaigns} title={t.overview.title} filter />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <p className="text-sm text-secondary">
-            {t.overview.impressions} · {monthName(MONTH)}
-          </p>
-          <p className="tabular mt-1 text-3xl font-semibold">{fmtNum(now.impressions, lang)}</p>
-          <Delta now={now.impressions} prev={prev.impressions} label={`${t.overview.vsPrev} ${monthName(PREV)}`} />
-        </Card>
-        <Card>
-          <p className="text-sm text-secondary">{t.overview.clicks}</p>
-          <p className="tabular mt-1 text-3xl font-semibold">{fmtNum(now.clicks, lang)}</p>
-          <Delta now={now.clicks} prev={prev.clicks} label={`${t.overview.vsPrev} ${monthName(PREV)}`} />
-        </Card>
-        <Card>
-          <p className="text-sm text-secondary">{t.overview.ctr}</p>
-          <p className="tabular mt-1 text-3xl font-semibold">{fmtPct(ctr, lang)}</p>
-          <span className="text-sm text-secondary">{t.overview.networkAvg}</span>
-        </Card>
-        <Card>
-          <p className="text-sm text-secondary">{t.overview.live}</p>
-          <p className="tabular mt-1 text-3xl font-semibold">{live.length}</p>
-          <span className={`text-sm ${endingThisMonth ? "text-warn" : "text-secondary"}`}>
-            {endingThisMonth} {t.overview.endThisMonth}
-          </span>
-        </Card>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Kpi
+          label={`${t.overview.impressions} · ${monthName(MONTH)}`}
+          value={fmtNum(now.impressions, lang)}
+          note={<Delta now={now.impressions} prev={prev.impressions} label={`${t.overview.vsPrev} ${monthName(PREV)}`} />}
+        />
+        <Kpi
+          label={`${t.overview.clicks} · ${monthName(MONTH)}`}
+          value={fmtNum(now.clicks, lang)}
+          note={<Delta now={now.clicks} prev={prev.clicks} label={`${t.overview.vsPrev} ${monthName(PREV)}`} />}
+        />
+        <Kpi label={t.overview.ctr} value={fmtPct(ctr, lang)} note={t.overview.networkAvg} />
+        <Kpi label={t.overview.live} value={fmtNum(live.length, lang)} note={`${endingThisMonth} ${t.overview.endThisMonth}`} />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <Card>
           <h2 className="font-semibold">{t.overview.byWeek}</h2>
           <div className="mt-4 flex h-48 items-end gap-2 border-b border-divider" role="img" aria-label={t.overview.byWeek}>
             {bars.map((w) => (
@@ -127,7 +115,7 @@ export default function Overview() {
           </div>
         </Card>
 
-        <Card className="lg:col-span-3">
+        <Card className="xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">{t.nav.campaigns}</h2>
             <label className="flex items-center gap-2 text-sm text-secondary">

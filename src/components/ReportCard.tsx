@@ -31,7 +31,8 @@ export function ReportCard({ campaign: c, advertiserName, lang, month }: { campa
   return (
     <div>
       <div className="flex items-start justify-between gap-4">
-        <span className="font-display text-2xl text-leaf">Bonjour Ontario</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logos/bonjourontario.png" alt="Bonjour Ontario" width={568} height={240} className="h-11 w-auto" />
         <span className="pt-1 text-xs uppercase tracking-[0.18em] text-secondary">{R.reports.report}</span>
       </div>
       <h2 className="mt-6 font-display text-2xl sm:text-3xl">

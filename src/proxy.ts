@@ -7,7 +7,7 @@ import { timingSafeEqual } from "node:crypto";
 //
 // Left public on purpose: advertiser report links and the ad delivery/counting
 // routes, which the websites, the app and advertisers reach without a login.
-const PUBLIC = [/^\/r\//, /^\/api\/serve$/, /^\/api\/track$/, /^\/api\/creatives\//];
+const PUBLIC = [/^\/r\//, /^\/api\/serve$/, /^\/api\/track$/, /^\/api\/creatives\//, /^\/logos\//];
 
 function same(a: string, b: string) {
   const x = Buffer.from(a);

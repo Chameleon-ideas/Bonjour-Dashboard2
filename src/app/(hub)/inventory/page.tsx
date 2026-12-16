@@ -4,7 +4,7 @@ import Link from "next/link";
 import { addDays, advertiserName, bookedBy, monthRange, revenue, slotName, soldShare, statusOf, SURFACES, upcomingWeeks, type Space, type Surface } from "@/lib/data";
 import { fmtDate, fmtMoney, fmtNum, fmtPct } from "@/lib/i18n";
 import { useHub } from "@/lib/store";
-import { Card, PageTitle, StatusText, useData, Where } from "@/components/ui";
+import { Card, Kpi, PageTitle, StatusText, useData, Where } from "@/components/ui";
 
 export default function Inventory() {
   const { t, lang, scope } = useHub();
@@ -14,7 +14,7 @@ export default function Inventory() {
 
   return (
     <>
-      <PageTitle kicker={t.nav.inventory} title={t.inventory.title} />
+      <PageTitle kicker={t.inventory.kicker} title={t.inventory.title} filter />
       <Summary surfaces={surfaces} />
 
       <div className="mb-3 mt-8 flex flex-wrap items-center justify-between gap-3">
@@ -109,30 +109,55 @@ function Summary({ surfaces }: { surfaces: Surface[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Figure label={T.sold} value={pct(sold)} note={T.vsLast(points)} />
-        <Figure label={T.free} value={pct(1 - Math.round(sold * 100) / 100)} note={T.ofMonth} />
-        <Figure label={T.active} value={fmtNum(running.length, lang)} />
-        <Figure label={T.ending} value={fmtNum(running.filter((c) => statusOf(c, today) === "renewSoon").length, lang)} />
-        {/* A price covers the whole campaign, so it cannot be split honestly by paper. */}
-        {scope === "all" && <Figure label={T.revenue} value={fmtMoney(Math.round(revenue(campaigns, from, to)), lang)} note={T.noPrice(unpriced)} wide />}
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Kpi label={T.sold} value={pct(sold)} note={T.vsLast(points)} />
+        <Kpi label={T.free} value={pct(1 - Math.round(sold * 100) / 100)} note={T.ofMonth} />
+        <Kpi label={T.active} value={fmtNum(running.length, lang)} />
+        <Kpi label={T.ending} value={fmtNum(running.filter((c) => statusOf(c, today) === "renewSoon").length, lang)} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="font-semibold">{T.bySlot}</h2>
-          <p className="text-sm text-secondary">{T.bySlotSub}</p>
-          <ul className="mt-4 space-y-3">
-            {slots
-              .filter((sl) => surfaces.some((s) => s.kind === sl.kind))
-              .map((sl) => (
-                <Bar key={sl.id} label={slotName(sl, lang)} share={soldShare(here, spacesOf(surfaces, sl.id), from, to)} text={pct} />
-              ))}
-          </ul>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <Card className="xl:col-span-7">
+          <h2 className="text-sm font-semibold">{T.bySlot}</h2>
+          <p className="text-[12.5px] text-secondary">{T.bySlotSub}</p>
+          <table className="tabular mt-3 w-full text-left text-[13.5px]">
+            <thead>
+              <tr className="border-b border-divider text-secondary">
+                <th className="py-2 pr-2.5 font-medium">{T.placement}</th>
+                <th className="px-2.5 py-2 font-medium">{T.type}</th>
+                <th className="px-2.5 py-2 text-right font-medium">{T.soldCol}</th>
+                <th className="py-2 pl-2.5 text-right font-medium">{T.unsoldCol}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {slots
+                .filter((sl) => surfaces.some((s) => s.kind === sl.kind))
+                .map((sl) => {
+                  const share = Math.round(soldShare(here, spacesOf(surfaces, sl.id), from, to) * 100) / 100;
+                  return (
+                    <tr key={sl.id} className="border-b border-rule last:border-0">
+                      <td className="py-[9px] pr-2.5">
+                        {slotName(sl, lang)} ({sl.width}×{sl.height})
+                      </td>
+                      <td className="px-2.5 py-[9px]">
+                        <span className="rounded-full bg-panel px-2 py-[3px] text-[11.5px] text-secondary">{T.banner}</span>
+                      </td>
+                      <td className="px-2.5 py-[9px]">
+                        <span className="flex items-center justify-end gap-2">
+                          <span className="h-1.5 rounded-full bg-leaf" style={{ width: share * 70 }} />
+                          {pct(share)}
+                        </span>
+                      </td>
+                      <td className="py-[9px] pl-2.5 text-right">{pct(1 - share)}</td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
         </Card>
-        <Card>
-          <h2 className="font-semibold">{T.byPaper}</h2>
-          <p className="text-sm text-secondary">{T.byPaperSub}</p>
+        <Card className="xl:col-span-5">
+          <h2 className="text-sm font-semibold">{T.byPaper}</h2>
+          <p className="text-[12.5px] text-secondary">{T.byPaperSub}</p>
           <ul className="mt-4 space-y-3">
             {surfaces.map((s) => (
               <Bar key={s.id} label={s.name} color={s.accent} share={soldShare(here, spacesOf([s]), today, addDays(today, 29))} text={pct} />
@@ -142,15 +167,26 @@ function Summary({ surfaces }: { surfaces: Surface[] }) {
       </div>
 
       <Card>
-        <h2 className="font-semibold">{T.booked}</h2>
-        <p className="text-sm text-secondary">{T.bookedSub}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">{T.booked}</h2>
+            <p className="text-[12.5px] text-secondary">{T.bookedSub}</p>
+          </div>
+          {/* A price covers the whole campaign, so it cannot be split honestly by paper. */}
+          {scope === "all" && (
+            <p className="text-right text-[12.5px] text-secondary">
+              {T.revenue}: <span className="tabular font-semibold text-ink">{fmtMoney(Math.round(revenue(campaigns, from, to)), lang)}</span>
+              <span className="block">{T.noPrice(unpriced)}</span>
+            </p>
+          )}
+        </div>
         {booked.length === 0 ? (
           <p className="mt-4 text-sm text-secondary">{T.none}</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-[720px] text-left text-[13.5px]">
               <thead>
-                <tr className="border-b border-rule text-secondary">
+                <tr className="border-b border-divider text-secondary">
                   {[T.advertiser, T.where, T.slot, T.ends, T.status].map((h) => (
                     <th key={h} className="py-2 pr-3 font-medium">
                       {h}
@@ -193,22 +229,12 @@ function Summary({ surfaces }: { surfaces: Surface[] }) {
   );
 }
 
-function Figure({ label, value, note, wide }: { label: string; value: string; note?: string; wide?: boolean }) {
-  return (
-    <Card className={wide ? "col-span-2 lg:col-span-4" : ""}>
-      <p className="text-sm text-secondary">{label}</p>
-      <p className="tabular mt-1 text-3xl font-semibold">{value}</p>
-      {note && <p className="mt-1 text-sm text-secondary">{note}</p>}
-    </Card>
-  );
-}
-
 function Bar({ label, share, text, color }: { label: string; share: number; text: (n: number) => string; color?: string }) {
   return (
-    <li className="grid grid-cols-[9rem_1fr_3rem] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr_3rem]">
+    <li className="grid grid-cols-[8.5rem_1fr_3rem] items-center gap-3 text-[13.5px]">
       <span>{label}</span>
-      <span className="h-2.5 overflow-hidden rounded-full bg-desk">
-        <span className={`block h-full rounded-full ${color ? "" : "bg-brand-2"}`} style={{ width: `${share * 100}%`, background: color }} />
+      <span className="h-3 overflow-hidden rounded-full bg-panel">
+        <span className={`block h-full rounded-full ${color ? "" : "bg-leaf"}`} style={{ width: `${share * 100}%`, background: color }} />
       </span>
       <span className="tabular text-right font-medium">{text(share)}</span>
     </li>

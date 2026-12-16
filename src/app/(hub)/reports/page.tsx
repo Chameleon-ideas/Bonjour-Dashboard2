@@ -75,22 +75,6 @@ function ReportsInner() {
       <div className="no-print">
         <PageTitle kicker={t.nav.reports} title={t.reports.title}>
           <div className="flex flex-wrap gap-2">
-            <select
-              aria-label={t.reports.pick}
-              value={c.id}
-              onChange={(e) => {
-                setCid(e.target.value);
-                setMonth("");
-                setError(null);
-              }}
-              className="rounded-lg border border-chip bg-paper px-3 py-2 text-sm"
-            >
-              {campaigns.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {advertiserName(advertisers, x.advertiserId)} · {x.name}
-                </option>
-              ))}
-            </select>
             {months.length > 0 && (
               <select aria-label={t.reports.period} value={m ?? ""} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border border-chip bg-paper px-3 py-2 text-sm">
                 {months.map((x) => (
@@ -104,13 +88,32 @@ function ReportsInner() {
         </PageTitle>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Card className="print-page p-6 shadow-md sm:p-8 lg:col-span-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+        <Card className="no-print xl:col-span-3">
+          <h2 className="text-sm font-semibold">{t.nav.advertisers}</h2>
+          <p className="mb-2 text-[12.5px] text-secondary">{t.reports.pick}</p>
+          {campaigns.map((x) => (
+            <button
+              key={x.id}
+              aria-pressed={x.id === c.id}
+              onClick={() => {
+                setCid(x.id);
+                setMonth("");
+                setError(null);
+              }}
+              className={`block w-full rounded-lg p-3 text-left ${x.id === c.id ? "bg-ok-tint" : "hover:bg-panel"}`}
+            >
+              <span className="block font-semibold">{advertiserName(advertisers, x.advertiserId)}</span>
+              <span className="block text-[12.5px] text-secondary">{x.name}</span>
+            </button>
+          ))}
+        </Card>
+        <Card className="print-page p-6 shadow-md sm:p-8 xl:col-span-6">
           <ReportCard campaign={c} advertiserName={adv?.name ?? "—"} lang={rl} month={m} />
         </Card>
 
-        <Card className="no-print space-y-5 lg:col-span-2">
-          <h2 className="font-display text-2xl">{t.reports.howSend}</h2>
+        <Card className="no-print space-y-5 xl:col-span-3">
+          <h2 className="text-sm font-semibold">{t.reports.howSend}</h2>
           <div className="flex flex-wrap gap-2">
             {m ? (
               <>

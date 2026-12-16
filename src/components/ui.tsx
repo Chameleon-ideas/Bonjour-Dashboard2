@@ -1,29 +1,72 @@
 "use client";
 
-import { surface, type Status, type SurfaceId } from "@/lib/data";
+import { surface, SURFACES, type Status, type SurfaceId } from "@/lib/data";
 import { useState } from "react";
-import { useHub } from "@/lib/store";
+import { useHub, type Scope } from "@/lib/store";
 
-export function PageTitle({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
+/** Page heading. `filter` adds the paper filter, on pages whose numbers follow it. */
+export function PageTitle({ kicker, title, children, filter }: { kicker: string; title: string; children?: React.ReactNode; filter?: boolean }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-2">{kicker}</p>
-        <h1 className="mt-1 font-display text-3xl leading-tight sm:text-4xl">{title}</h1>
+    <>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.09em] text-brand-2">{kicker}</p>
+          <h1 className="mt-1 font-display text-3xl leading-[1.1] sm:text-[38px]">{title}</h1>
+        </div>
+        {children}
       </div>
-      {children}
+      {filter && <PaperFilter />}
+    </>
+  );
+}
+
+function PaperFilter() {
+  const { t, scope, setScope } = useHub();
+  return (
+    <div className="no-print mb-5 rounded-xl bg-paper px-4 py-3.5">
+      <label className="inline-flex flex-col gap-1 text-[11.5px] font-medium uppercase tracking-[0.05em] text-secondary">
+        {t.scope.label}
+        <select
+          value={scope}
+          onChange={(e) => setScope(e.target.value as Scope)}
+          className="min-w-[230px] rounded-lg border border-divider bg-white px-2.5 py-2 text-sm font-normal normal-case tracking-normal text-ink"
+        >
+          <option value="all">{t.scope.all}</option>
+          {SURFACES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <section className={`min-w-0 rounded-2xl bg-paper p-5 shadow-sm ${className}`}>{children}</section>;
+  return <section className={`min-w-0 rounded-xl bg-paper p-5 ${className}`}>{children}</section>;
+}
+
+/** One headline number. `note` is the small line under it. */
+export function Kpi({ label, value, note, className = "" }: { label: string; value: string; note?: React.ReactNode; className?: string }) {
+  return (
+    <Card className={`border-t-[3px] border-brand-2 ${className}`}>
+      <p className="text-[12.5px] text-secondary">{label}</p>
+      <p className="tabular mt-1.5 text-[30px] font-semibold leading-tight tracking-[-0.01em]">{value}</p>
+      {note && <div className="mt-1.5 text-[12.5px] text-secondary">{note}</div>}
+    </Card>
+  );
 }
 
 export function StatusText({ s }: { s: Status }) {
   const { t } = useHub();
-  const color = { booked: "text-secondary", live: "text-good", renewSoon: "text-warn", ended: "text-faint" }[s];
-  return <span className={`font-medium ${color}`}>{t.status[s]}</span>;
+  const color = {
+    booked: "bg-panel text-secondary",
+    live: "bg-ok-tint text-good",
+    renewSoon: "bg-[#fff4d6] text-[#6a4d00]",
+    ended: "bg-panel text-secondary",
+  }[s];
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${color}`}>{t.status[s]}</span>;
 }
 
 export function Where({ ids }: { ids: SurfaceId[] }) {
@@ -73,13 +116,15 @@ export function Chip({
 }
 
 export function Delta({ now, prev, label }: { now: number; prev: number; label: string }) {
-  if (!prev) return <span className="text-sm text-secondary">—</span>;
+  if (!prev) return <span>—</span>;
   const pct = Math.round(((now - prev) / prev) * 100);
   return (
-    <span className={`text-sm ${pct >= 0 ? "text-good" : "text-warn"}`}>
-      {pct >= 0 ? "+" : ""}
-      {pct}% {label}
-    </span>
+    <>
+      <span className={`font-semibold ${pct >= 0 ? "text-good" : "text-warn"}`}>
+        {pct >= 0 ? "▲" : "▼"} {Math.abs(pct)}%
+      </span>{" "}
+      {label}
+    </>
   );
 }
 

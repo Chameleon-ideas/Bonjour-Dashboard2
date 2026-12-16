@@ -1,9 +1,10 @@
 export type Lang = "fr" | "en";
 
 const fr = {
-  hub: "Centre des annonceurs",
+  hub: "Auditoire et publicité",
   prototype: "Prototype · publie seulement vers les sites WordPress configurés (HUB_WP_SITES)",
-  nav: { campaigns: "Campagnes", place: "Placer une annonce", reports: "Rapports", placements: "Emplacements", inventory: "Inventaire", advertisers: "Annonceurs", outbox: "Courriels" },
+  nav: { campaigns: "Campagnes", place: "Placer une annonce", reports: "Rapports", placements: "Emplacements", inventory: "Inventaire et annonces", advertisers: "Annonceurs", outbox: "Courriels", menu: "Pages", dashboard: "Tableau de bord", groupSell: "Vendre et placer", groupShare: "Partager avec les annonceurs" },
+  teamOnly: "Réservé à l'équipe. Les annonceurs reçoivent des rapports, jamais un accès.",
   scope: { all: "Tous les journaux + app", allPapers: "Tous les journaux", label: "Afficher" },
   status: { booked: "Réservée", live: "En cours", renewSoon: "À renouveler", ended: "Terminée" },
   common: {
@@ -105,13 +106,13 @@ const fr = {
     footnote: "Les chiffres indiquent les campagnes en cours. L'app accepte seulement des images (contrat, SOW §9).",
   },
   inventory: {
-    title: "Espaces publicitaires, vendus et libres", calendar: "Réservations par semaine", week: "Semaine du", legendBooked: "Réservé", legendOpen: "Libre",
+    kicker: "Ce que vous pouvez vendre", title: "Espaces publicitaires, vendus et libres", calendar: "Réservations par semaine", week: "Semaine du", legendBooked: "Réservé", legendOpen: "Libre",
     sold: "Espace vendu ce mois-ci", free: "Encore libre ce mois-ci", active: "Campagnes en cours", ending: "Se terminent d'ici 14 jours", revenue: "Revenus de ce mois",
     vsLast: (p: number) => `${p > 0 ? "+" : ""}${p} pt${Math.abs(p) > 1 ? "s" : ""} par rapport au mois dernier`,
     ofMonth: "Part des jours du mois", noPrice: (n: number) => (n ? `${n} campagne${n > 1 ? "s" : ""} sans prix, non comptée${n > 1 ? "s" : ""}` : "Prix répartis sur la durée des campagnes"),
     bySlot: "Vendu par emplacement", bySlotSub: "Ce mois-ci", byPaper: "Vendu par journal", byPaperSub: "30 prochains jours",
     booked: "Campagnes réservées", bookedSub: "En cours et à venir, la prochaine à se terminer en premier", none: "Aucune campagne réservée.",
-    advertiser: "Annonceur", where: "Où", slot: "Emplacement", ends: "Fin", status: "État", price: "Prix",
+    advertiser: "Annonceur", where: "Où", slot: "Emplacement", ends: "Fin", status: "État", price: "Prix", placement: "Emplacement", type: "Type", banner: "Bannière", soldCol: "Vendu", unsoldCol: "Libre",
   },
   advertisers: {
     title: "Annonceurs", name: "Nom", contact: "Contact marketing", email: "Courriel", lang: "Langue du rapport",
@@ -124,9 +125,10 @@ const fr = {
 export type Dict = typeof fr;
 
 const en: Dict = {
-  hub: "Advertiser Hub",
+  hub: "Audience & Advertising",
   prototype: "Prototype · publishes only to the WordPress sites configured in HUB_WP_SITES",
-  nav: { campaigns: "Campaigns", place: "Place an ad", reports: "Reports", placements: "Placements", inventory: "Inventory", advertisers: "Advertisers", outbox: "Emails" },
+  nav: { campaigns: "Campaigns", place: "Place an ad", reports: "Reports", placements: "Placements", inventory: "Inventory & ads", advertisers: "Advertisers", outbox: "Emails", menu: "Pages", dashboard: "Dashboard", groupSell: "Sell and place", groupShare: "Share with advertisers" },
+  teamOnly: "Team view only. Advertisers receive reports, never a login.",
   scope: { all: "All papers + app", allPapers: "All papers", label: "Show" },
   status: { booked: "Booked", live: "Live", renewSoon: "Renew soon", ended: "Ended" },
   common: {
@@ -228,13 +230,13 @@ const en: Dict = {
     footnote: "Numbers show live campaigns. The app accepts images only (contract, SOW §9).",
   },
   inventory: {
-    title: "Ad space, sold and open", calendar: "Bookings by week", week: "Week of", legendBooked: "Booked", legendOpen: "Open",
-    sold: "Space sold this month", free: "Still open this month", active: "Campaigns running", ending: "Ending within 14 days", revenue: "Revenue this month",
+    kicker: "What you can sell", title: "Ad slots, sold and available", calendar: "Bookings by week", week: "Week of", legendBooked: "Booked", legendOpen: "Open",
+    sold: "Slots sold this month", free: "Unsold this month", active: "Active campaigns", ending: "Ending in 14 days", revenue: "Revenue this month",
     vsLast: (p: number) => `${p > 0 ? "+" : ""}${p} pt${Math.abs(p) > 1 ? "s" : ""} vs last month`,
     ofMonth: "Share of the month's days", noPrice: (n: number) => (n ? `${n} campaign${n > 1 ? "s" : ""} without a price, not counted` : "Prices spread over each campaign's dates"),
-    bySlot: "Sold by slot", bySlotSub: "This month", byPaper: "Sold by paper", byPaperSub: "Next 30 days",
+    bySlot: "Slots by type", bySlotSub: "Sold share this month", byPaper: "Sold share by paper", byPaperSub: "Next 30 days",
     booked: "Booked campaigns", bookedSub: "Running and upcoming, next to end first", none: "No campaigns booked.",
-    advertiser: "Advertiser", where: "Where", slot: "Slot", ends: "Ends", status: "Status", price: "Price",
+    advertiser: "Advertiser", where: "Paper", slot: "Product", ends: "Ends", status: "Status", price: "Price", placement: "Placement", type: "Type", banner: "Banner", soldCol: "Sold", unsoldCol: "Unsold",
   },
   advertisers: {
     title: "Advertisers", name: "Name", contact: "Marketing contact", email: "Email", lang: "Report language",

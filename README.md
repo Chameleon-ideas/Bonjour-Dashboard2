@@ -52,7 +52,8 @@ from daily impression and click rows in the database.
 
 | Route | What it shows | Source |
 |---|---|---|
-| `/` | Monthly impressions, clicks, CTR, live campaigns; impressions by week (web vs app); campaign table | Deck p. 11 |
+| `/` | The dashboard: `bonjour-ontario-dashboard-demo`, its files copied unchanged into `public/`. **All figures invented, nothing saved** | Dashboard demo |
+| `/campaigns` | Monthly impressions, clicks, CTR, live campaigns; impressions by week (web vs app); campaign table | Deck p. 11 |
 | `/place` | Book an ad: image or ad tag, papers + app, slot, dates, fit check with suggested slot, availability | Deck p. 13 |
 | `/reports` | Branded campaign report in the advertiser's language; PDF (print), Excel (CSV), secure link, monthly email | Deck p. 12 |
 | `/placements` | Slots per paper with sizes and live campaign counts | Not in the deck |
@@ -62,7 +63,8 @@ from daily impression and click rows in the database.
 
 Placements also holds the **Google Ad Manager** setting (websites only, empty spots only).
 
-The header filter switches between all papers + app, one paper, or the app. FR/EN toggle top right.
+The layout follows `bonjour-ontario-dashboard-demo`: menu on the left, FR/EN at the bottom of it. The paper filter
+sits under the title on the pages whose numbers follow it (Campaigns, Inventory & ads).
 
 ## Rules the prototype already enforces
 
