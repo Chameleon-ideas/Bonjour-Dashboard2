@@ -12,8 +12,10 @@ export default async function SharedReport({ params }: { params: Promise<{ token
   const { token } = await params;
   const link = /^[A-Za-z0-9_-]{8,64}$/.test(token) ? await reportLink(token) : null;
   if (!link) notFound();
-  const c = await campaignById(link.campaignId);
-  if (!c) notFound();
+  const found = await campaignById(link.campaignId);
+  if (!found) notFound();
+  // Props of client components are readable in the page source: the price stays with the team.
+  const c = { ...found, price: null };
   const adv = await advertiserById(c.advertiserId);
   const lang = adv?.reportLang ?? "fr";
   const R = DICTS[lang];

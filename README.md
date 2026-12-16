@@ -56,7 +56,7 @@ from daily impression and click rows in the database.
 | `/place` | Book an ad: image or ad tag, papers + app, slot, dates, fit check with suggested slot, availability | Deck p. 13 |
 | `/reports` | Branded campaign report in the advertiser's language; PDF (print), Excel (CSV), secure link, monthly email | Deck p. 12 |
 | `/placements` | Slots per paper with sizes and live campaign counts | Not in the deck |
-| `/inventory` | Week-by-week bookings per paper and slot | Not in the deck |
+| `/inventory` | Space sold and open, revenue this month, booked campaigns, week-by-week bookings | Dashboard demo |
 | `/advertisers` | Contacts, report language, monthly email setting | Not in the deck |
 | `/outbox` | Every monthly report and end-of-campaign reminder written; local `.eml` unless live sending is on | Deck p. 10 |
 

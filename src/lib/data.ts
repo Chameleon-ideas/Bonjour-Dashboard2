@@ -58,6 +58,8 @@ export interface Campaign {
   end: string;
   creative: { type: "image" | "tag"; width: number; height: number; tag: string | null; file: string | null };
   linkUrl: string;
+  /** What the advertiser pays for the whole campaign, CAD before tax. null = not entered. Team only. */
+  price: number | null;
   /** Totals keyed "YYYY-MM", all surfaces. */
   monthly: Record<string, Totals>;
   /** Totals keyed surface then "YYYY-MM". */
@@ -112,6 +114,49 @@ export function bookedBy(campaigns: Campaign[], s: SurfaceId, slotId: string, we
   return campaigns.find(
     (c) => c.id !== ignoreId && c.surfaces.includes(s) && c.slots.includes(slotId) && c.start <= weekEnd && c.end >= weekStart,
   );
+}
+
+/** First and last day of the month `offset` months from the one containing iso. */
+export function monthRange(iso: string, offset = 0): [string, string] {
+  const [y, m] = iso.split("-").map(Number);
+  const day = (mm: number, d: number) => new Date(Date.UTC(y, mm, d)).toISOString().slice(0, 10);
+  return [day(m - 1 + offset, 1), day(m + offset, 0)];
+}
+
+/** Days from a to b, both included. */
+const daysIncl = (a: string, b: string) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000) + 1);
+
+/** Days of the campaign that fall inside the period. */
+const overlap = (c: Pick<Campaign, "start" | "end">, from: string, to: string) =>
+  daysIncl(c.start > from ? c.start : from, c.end < to ? c.end : to);
+
+/** One thing that can be sold: a slot on one paper's website, or in the app. */
+export interface Space {
+  surface: SurfaceId;
+  slot: string;
+}
+
+/**
+ * Share of space sold over a period, from 0 to 1. Counted in days: a slot on one paper
+ * for one day is one unit, and it is sold once however many campaigns overlap on it.
+ */
+export function soldShare(campaigns: Campaign[], spaces: Space[], from: string, to: string) {
+  const days = daysIncl(from, to);
+  if (!spaces.length || !days) return 0;
+  let sold = 0;
+  for (const sp of spaces) {
+    const here = campaigns.filter((c) => c.surfaces.includes(sp.surface) && c.slots.includes(sp.slot) && overlap(c, from, to) > 0);
+    for (let i = 0; i < days && here.length; i++) {
+      const d = addDays(from, i);
+      if (here.some((c) => c.start <= d && c.end >= d)) sold++;
+    }
+  }
+  return sold / (spaces.length * days);
+}
+
+/** Campaign prices spread evenly over their days, for the days inside the period. */
+export function revenue(campaigns: Campaign[], from: string, to: string) {
+  return campaigns.reduce((sum, c) => sum + ((c.price ?? 0) * overlap(c, from, to)) / daysIncl(c.start, c.end), 0);
 }
 
 /** Totals for a campaign, optionally limited to one month and/or one surface. */

@@ -101,6 +101,7 @@ function toCampaign(r: Doc, rows: StatDoc[]): Campaign {
     end: r.end,
     creative: r.creative,
     linkUrl: r.linkUrl,
+    price: r.price ?? null,
     monthly,
     bySurface,
   };
@@ -269,6 +270,7 @@ export interface CampaignInput {
   tag?: string;
   file?: { bytes: Buffer; mime: string };
   linkUrl?: string;
+  price?: unknown;
 }
 
 const MIME_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
@@ -298,6 +300,14 @@ function checkUrl(u: string | undefined) {
   }
 }
 
+/** Dollars and cents, or null when left blank. */
+function checkPrice(v: unknown): number | null {
+  if (v === undefined || v === null || String(v).trim() === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new InputError("price");
+  return Math.round(n * 100) / 100;
+}
+
 export async function createCampaign(i: CampaignInput) {
   if (!(await find("advertisers", i.advertiserId))) throw new InputError("advertiser");
   if (!ISO.test(i.start) || !ISO.test(i.end) || i.end < i.start) throw new InputError("dates");
@@ -306,6 +316,7 @@ export async function createCampaign(i: CampaignInput) {
   const w = dim(i.width);
   const h = dim(i.height);
   const linkUrl = checkUrl(i.linkUrl);
+  const price = checkPrice(i.price);
 
   let file: string | null = null;
   let tag: string | null = null;
@@ -332,6 +343,7 @@ export async function createCampaign(i: CampaignInput) {
     end: i.end,
     creative: { type: i.creativeType, width: w, height: h, tag, file },
     linkUrl,
+    price,
     createdAt: new Date().toISOString(),
   });
   return id;
@@ -342,6 +354,7 @@ export interface CampaignPatch {
   start?: unknown;
   end?: unknown;
   linkUrl?: unknown;
+  price?: unknown;
   surfaces?: unknown;
   slots?: unknown;
 }
@@ -357,11 +370,13 @@ export async function updateCampaign(id: string, p: CampaignPatch) {
   await checkSurfacesAndSlots(surfaces, slotIds, cur.creative.type);
   const name = p.name !== undefined ? String(p.name).trim().slice(0, 120) || cur.name : cur.name;
   const linkUrl = p.linkUrl !== undefined ? checkUrl(String(p.linkUrl)) : cur.linkUrl;
+  const price = p.price !== undefined ? checkPrice(p.price) : (cur.price ?? null);
   await (await ref("campaigns", id)).update({
     name,
     start,
     end,
     linkUrl,
+    price,
     surfaces: [...new Set(surfaces)],
     slots: [...new Set(slotIds)],
   });

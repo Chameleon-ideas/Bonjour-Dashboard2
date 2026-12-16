@@ -12,7 +12,7 @@ const fr = {
     confirmDelete: "Confirmer la suppression", add: "Ajouter", back: "Retour",
   },
   errors: {
-    name: "Le nom est obligatoire.", email: "Adresse courriel invalide.", dates: "Les dates ne sont pas valides.",
+    price: "Prix invalide.", name: "Le nom est obligatoire.", email: "Adresse courriel invalide.", dates: "Les dates ne sont pas valides.",
     surfaces: "Choisissez au moins un journal.", slots: "Choisissez un emplacement pour chaque type (site web, app).",
     appTag: "L'app accepte seulement des images (SOW §9).", noEmail: "Cet annonceur n'a pas de courriel de contact.", networkCode: "Le code réseau ne contient que des chiffres.", file: "Téléversez une image.", fileType: "Format d'image non pris en charge (PNG, JPG, GIF, WebP).",
     fileSize: "Image trop lourde (2 Mo maximum).", tag: "Collez une balise publicitaire.", size: "Format invalide (10 à 2000 px).",
@@ -55,7 +55,8 @@ const fr = {
   },
   campaign: {
     title: "Campagne", creative: "Visuel", where: "Où", slots: "Emplacements", period: "Diffusion", link: "Lien de destination",
-    report: "Voir le rapport", deleteNote: "Supprime la campagne, son visuel et ses statistiques.", totals: "Depuis le début",
+    price: "Prix total (CAD, avant taxes)", priceNote: "Facultatif. Visible par l'équipe seulement, jamais dans les rapports.",
+    report: "Voir le rapport", deleteNote: "Retire la campagne et ses statistiques du Centre. Les données sont conservées.", totals: "Depuis le début",
     tagPreview: "Balise publicitaire (non affichée dans le prototype)",
     wp: "Publication WordPress", wpNone: "Aucun site WordPress connecté (HUB_WP_SITES). Rien n'est publié.",
     wpNever: "Pas encore publiée.", wpRepublish: "Publier de nouveau", wpPublishing: "Publication…",
@@ -103,7 +104,15 @@ const fr = {
     activeNow: "Campagnes en cours", add: "Ajouter un emplacement",
     footnote: "Les chiffres indiquent les campagnes en cours. L'app accepte seulement des images (contrat, SOW §9).",
   },
-  inventory: { title: "Inventaire · réservations par semaine", week: "Semaine du", legendBooked: "Réservé", legendOpen: "Libre" },
+  inventory: {
+    title: "Espaces publicitaires, vendus et libres", calendar: "Réservations par semaine", week: "Semaine du", legendBooked: "Réservé", legendOpen: "Libre",
+    sold: "Espace vendu ce mois-ci", free: "Encore libre ce mois-ci", active: "Campagnes en cours", ending: "Se terminent d'ici 14 jours", revenue: "Revenus de ce mois",
+    vsLast: (p: number) => `${p > 0 ? "+" : ""}${p} pt${Math.abs(p) > 1 ? "s" : ""} par rapport au mois dernier`,
+    ofMonth: "Part des jours du mois", noPrice: (n: number) => (n ? `${n} campagne${n > 1 ? "s" : ""} sans prix, non comptée${n > 1 ? "s" : ""}` : "Prix répartis sur la durée des campagnes"),
+    bySlot: "Vendu par emplacement", bySlotSub: "Ce mois-ci", byPaper: "Vendu par journal", byPaperSub: "30 prochains jours",
+    booked: "Campagnes réservées", bookedSub: "En cours et à venir, la prochaine à se terminer en premier", none: "Aucune campagne réservée.",
+    advertiser: "Annonceur", where: "Où", slot: "Emplacement", ends: "Fin", status: "État", price: "Prix",
+  },
   advertisers: {
     title: "Annonceurs", name: "Nom", contact: "Contact marketing", email: "Courriel", lang: "Langue du rapport",
     monthly: "Rapport mensuel", campaigns: "Campagnes", yes: "Oui", no: "Non", add: "Ajouter un annonceur",
@@ -126,7 +135,7 @@ const en: Dict = {
     confirmDelete: "Confirm delete", add: "Add", back: "Back",
   },
   errors: {
-    name: "Name is required.", email: "Invalid email address.", dates: "The dates aren't valid.",
+    price: "Invalid price.", name: "Name is required.", email: "Invalid email address.", dates: "The dates aren't valid.",
     surfaces: "Choose at least one paper.", slots: "Choose a slot for each type (website, app).",
     appTag: "The app accepts images only (SOW §9).", noEmail: "This advertiser has no contact email.", networkCode: "The network code is digits only.", file: "Upload an image.", fileType: "Unsupported image type (PNG, JPG, GIF, WebP).",
     fileSize: "Image too large (2 MB maximum).", tag: "Paste an ad tag.", size: "Invalid size (10 to 2000 px).",
@@ -169,7 +178,8 @@ const en: Dict = {
   },
   campaign: {
     title: "Campaign", creative: "Creative", where: "Where", slots: "Slots", period: "Runs", link: "Destination link",
-    report: "View report", deleteNote: "Deletes the campaign, its creative and its statistics.", totals: "To date",
+    price: "Total price (CAD, before tax)", priceNote: "Optional. Seen by the team only, never in reports.",
+    report: "View report", deleteNote: "Removes the campaign and its statistics from the Hub. The data is kept.", totals: "To date",
     tagPreview: "Ad tag (not rendered in the prototype)",
     wp: "WordPress publishing", wpNone: "No WordPress site connected (HUB_WP_SITES). Nothing is published.",
     wpNever: "Not published yet.", wpRepublish: "Publish again", wpPublishing: "Publishing…",
@@ -217,7 +227,15 @@ const en: Dict = {
     activeNow: "Live campaigns", add: "Add a slot",
     footnote: "Numbers show live campaigns. The app accepts images only (contract, SOW §9).",
   },
-  inventory: { title: "Inventory · bookings by week", week: "Week of", legendBooked: "Booked", legendOpen: "Open" },
+  inventory: {
+    title: "Ad space, sold and open", calendar: "Bookings by week", week: "Week of", legendBooked: "Booked", legendOpen: "Open",
+    sold: "Space sold this month", free: "Still open this month", active: "Campaigns running", ending: "Ending within 14 days", revenue: "Revenue this month",
+    vsLast: (p: number) => `${p > 0 ? "+" : ""}${p} pt${Math.abs(p) > 1 ? "s" : ""} vs last month`,
+    ofMonth: "Share of the month's days", noPrice: (n: number) => (n ? `${n} campaign${n > 1 ? "s" : ""} without a price, not counted` : "Prices spread over each campaign's dates"),
+    bySlot: "Sold by slot", bySlotSub: "This month", byPaper: "Sold by paper", byPaperSub: "Next 30 days",
+    booked: "Booked campaigns", bookedSub: "Running and upcoming, next to end first", none: "No campaigns booked.",
+    advertiser: "Advertiser", where: "Where", slot: "Slot", ends: "Ends", status: "Status", price: "Price",
+  },
   advertisers: {
     title: "Advertisers", name: "Name", contact: "Marketing contact", email: "Email", lang: "Report language",
     monthly: "Monthly report", campaigns: "Campaigns", yes: "Yes", no: "No", add: "Add an advertiser",
@@ -230,6 +248,11 @@ export const DICTS: Record<Lang, Dict> = { fr, en };
 
 export function fmtNum(n: number, lang: Lang) {
   return new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA").format(n);
+}
+
+export function fmtMoney(n: number, lang: Lang) {
+  const digits = Number.isInteger(n) ? 0 : 2;
+  return new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
 }
 
 export function fmtPct(x: number, lang: Lang, digits = 2) {

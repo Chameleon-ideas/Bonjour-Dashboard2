@@ -30,6 +30,7 @@ export default function PlaceAd() {
   const [advId, setAdvId] = useState(advertisers[0]?.id ?? "");
   const [name, setName] = useState("");
   const [linkUrl, setLinkUrl] = useState("https://");
+  const [price, setPrice] = useState("");
   const [mode, setMode] = useState<Mode>("image");
   const [tag, setTag] = useState("");
   const [img, setImg] = useState<{ file: File; url: string; w: number; h: number } | null>(null);
@@ -121,6 +122,7 @@ export default function PlaceAd() {
     f.set("advertiserId", advId);
     f.set("name", name);
     f.set("linkUrl", linkUrl === "https://" ? "" : linkUrl);
+    f.set("price", price);
     f.set("creativeType", mode);
     f.set("width", String(size.w));
     f.set("height", String(size.h));
@@ -160,9 +162,14 @@ export default function PlaceAd() {
               <span className="font-semibold">{t.place.name}</span>
               <input value={name} onChange={(e) => setName(e.target.value)} className={`mt-1.5 ${inputCls}`} />
             </label>
-            <label className="block text-sm sm:col-span-2">
+            <label className="block text-sm">
               <span className="font-semibold">{t.place.link}</span>
               <input type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} className={`mt-1.5 ${inputCls}`} />
+            </label>
+            <label className="block text-sm">
+              <span className="font-semibold">{t.campaign.price}</span>
+              <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className={`mt-1.5 ${inputCls}`} />
+              <span className="mt-1 block text-xs text-secondary">{t.campaign.priceNote}</span>
             </label>
           </div>
 

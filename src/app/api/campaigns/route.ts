@@ -31,6 +31,7 @@ export async function POST(req: Request) {
       tag: s("tag"),
       file: upload,
       linkUrl: s("linkUrl"),
+      price: s("price"),
     });
     // Saved first; publishing failures show on the campaign page and can be retried.
     const publish = await publishCampaign((await campaignById(id))!);

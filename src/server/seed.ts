@@ -36,15 +36,16 @@ interface SeedCampaign {
   /** Rough monthly impressions and click-through rate used to generate daily rows. */
   monthly: Record<string, number>;
   ctr: number;
+  price: number;
 }
 
 const CAMPAIGNS: SeedCampaign[] = [
-  { id: "lacroix-fall", adv: "lacroix", name: "Campagne d'automne", surfaces: ["regional", "app"], slots: ["sidebar", "appArticle"], start: "2026-08-01", end: "2026-11-30", type: "image", w: 300, h: 250, monthly: { "2026-08": 61200, "2026-09": 72900, "2026-10": 86400, "2026-11": 84000 }, ctr: 0.0135 },
-  { id: "horizon-epargne", adv: "horizon", name: "Épargne 2026", surfaces: ["laction", "metropolitain", "regional", "rempart", "bonjour", "app"], slots: ["header", "appFeed"], start: "2026-09-01", end: "2026-11-28", type: "image", w: 728, h: 90, monthly: { "2026-09": 131000, "2026-10": 148200, "2026-11": 141000 }, ctr: 0.013 },
-  { id: "nord-saison", adv: "nord", name: "Saison d'hiver", surfaces: ["rempart"], slots: ["sidebar"], start: "2026-10-15", end: "2026-12-15", type: "tag", w: 300, h: 250, monthly: { "2026-10": 21800, "2026-11": 34000, "2026-12": 30000 }, ctr: 0.0128 },
-  { id: "riverain-portes", adv: "riverain", name: "Portes ouvertes", surfaces: ["bonjour"], slots: ["header"], start: "2026-12-01", end: "2027-01-31", type: "image", w: 728, h: 90, monthly: { "2026-12": 9000, "2027-01": 9500 }, ctr: 0.011 },
-  { id: "boulangerie-fetes", adv: "boulangerie", name: "Bûches des fêtes", surfaces: ["laction", "app"], slots: ["inArticle", "appArticle"], start: "2026-11-01", end: "2026-12-24", type: "image", w: 300, h: 250, monthly: { "2026-11": 48000, "2026-12": 52000 }, ctr: 0.0155 },
-  { id: "garage-pneus", adv: "garage", name: "Pneus d'hiver", surfaces: ["metropolitain", "regional"], slots: ["header"], start: "2026-10-01", end: "2026-11-15", type: "tag", w: 728, h: 90, monthly: { "2026-10": 54100, "2026-11": 26900 }, ctr: 0.0112 },
+  { id: "lacroix-fall", adv: "lacroix", name: "Campagne d'automne", surfaces: ["regional", "app"], slots: ["sidebar", "appArticle"], start: "2026-08-01", end: "2026-11-30", type: "image", w: 300, h: 250, monthly: { "2026-08": 61200, "2026-09": 72900, "2026-10": 86400, "2026-11": 84000 }, ctr: 0.0135, price: 4800 },
+  { id: "horizon-epargne", adv: "horizon", name: "Épargne 2026", surfaces: ["laction", "metropolitain", "regional", "rempart", "bonjour", "app"], slots: ["header", "appFeed"], start: "2026-09-01", end: "2026-11-28", type: "image", w: 728, h: 90, monthly: { "2026-09": 131000, "2026-10": 148200, "2026-11": 141000 }, ctr: 0.013, price: 14500 },
+  { id: "nord-saison", adv: "nord", name: "Saison d'hiver", surfaces: ["rempart"], slots: ["sidebar"], start: "2026-10-15", end: "2026-12-15", type: "tag", w: 300, h: 250, monthly: { "2026-10": 21800, "2026-11": 34000, "2026-12": 30000 }, ctr: 0.0128, price: 2200 },
+  { id: "riverain-portes", adv: "riverain", name: "Portes ouvertes", surfaces: ["bonjour"], slots: ["header"], start: "2026-12-01", end: "2027-01-31", type: "image", w: 728, h: 90, monthly: { "2026-12": 9000, "2027-01": 9500 }, ctr: 0.011, price: 1900 },
+  { id: "boulangerie-fetes", adv: "boulangerie", name: "Bûches des fêtes", surfaces: ["laction", "app"], slots: ["inArticle", "appArticle"], start: "2026-11-01", end: "2026-12-24", type: "image", w: 300, h: 250, monthly: { "2026-11": 48000, "2026-12": 52000 }, ctr: 0.0155, price: 2600 },
+  { id: "garage-pneus", adv: "garage", name: "Pneus d'hiver", surfaces: ["metropolitain", "regional"], slots: ["header"], start: "2026-10-01", end: "2026-11-15", type: "tag", w: 728, h: 90, monthly: { "2026-10": 54100, "2026-11": 26900 }, ctr: 0.0112, price: 2400 },
 ];
 
 /** Small deterministic PRNG so every fresh database looks the same. */
@@ -88,6 +89,7 @@ export async function seed(fs: Firestore, sample: boolean) {
         start: c.start,
         end: c.end,
         creative: { type: c.type, width: c.w, height: c.h, tag, file: null },
+        price: c.price,
         linkUrl: `https://${c.adv}.example`,
         createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(),
       });
