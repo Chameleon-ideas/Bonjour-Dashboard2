@@ -9,7 +9,7 @@ export async function handle(fn: () => unknown | Promise<unknown>) {
     return NextResponse.json(out ?? { ok: true });
   } catch (e) {
     if (e instanceof InputError) {
-      return NextResponse.json({ error: e.message }, { status: e.message === "notFound" ? 404 : 400 });
+      return NextResponse.json({ error: e.message }, { status: { notFound: 404, signIn: 401, forbidden: 403, conflict: 409 }[e.message] ?? 400 });
     }
     console.error(e);
     return NextResponse.json({ error: "server" }, { status: 500 });

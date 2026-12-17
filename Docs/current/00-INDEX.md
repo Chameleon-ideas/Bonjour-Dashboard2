@@ -9,3 +9,6 @@ Dashboard (scope 2.1):
 - `01-DASHBOARD-DATA-PLAN.md`: where every number comes from, blockers, order of work
 - `02-EVENT-DICTIONARY.md`: every tracked event
 - `03-CLIENT-ACCESS-REQUEST.md`: draft email to the client, not sent
+
+Newsroom (approved by Saad, steps 1-2 built locally):
+- `04-NEWSROOM-REQUIREMENTS.md`: writers, editorial review, print and ad inventory in one portal

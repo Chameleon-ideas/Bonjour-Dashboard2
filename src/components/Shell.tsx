@@ -40,6 +40,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span className="mt-2.5 hidden text-xs uppercase tracking-[0.06em] text-mint lg:block">Altomédia · {t.hub}</span>
           <span className="mt-3 block text-[13px] text-[#d9e4de] hover:text-paper">← {t.nav.dashboard}</span>
         </a>
+        <Link href="/newsroom" className="block text-[13px] text-[#d9e4de] hover:text-paper">
+          → {lang === "fr" ? "Salle de rédaction" : "Newsroom"}
+        </Link>
 
         <nav aria-label={t.nav.menu} className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-0 lg:w-auto lg:flex-col lg:gap-0.5 lg:overflow-visible">
           {groups.map((g, i) => (

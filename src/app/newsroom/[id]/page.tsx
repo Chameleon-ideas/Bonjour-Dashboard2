@@ -1,0 +1,264 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { StageTag, useNews } from "@/components/Newsroom";
+import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
+import { SURFACES, type PaperId } from "@/lib/data";
+import { canEdit, canPlan, CATEGORIES, CHANNELS, countWords, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
+import { api } from "@/lib/store";
+
+const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+
+/** The app reads from the website, so the two go together. */
+const flipChannel = (list: Channel[], c: Channel): Channel[] => {
+  const next = flip(list, c);
+  if (c === "app" && next.includes("app") && !next.includes("web")) return [...next, "web"];
+  if (c === "web" && !next.includes("web")) return next.filter((x) => x !== "app");
+  return next;
+};
+
+export default function ArticlePage() {
+  const { id } = useParams<{ id: string }>();
+  const { me, t, lang, err } = useNews();
+  const [a, setA] = useState<Article | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [returning, setReturning] = useState(false);
+
+  useEffect(() => {
+    void api<Article>("GET", `/api/newsroom/articles/${id}`).then((r) => (r.error ? setError(r.error) : setA(r)));
+  }, [id]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  if (!a) return <p className={`py-10 text-center ${error ? "text-warn" : "text-secondary"}`}>{error ? err(error) : t.loading}</p>;
+
+  const open = canEdit(me, a);
+  const plan = canPlan(me, a);
+  const own = a.authorId === me.id;
+  const set = (p: Partial<Article>) => {
+    setA({ ...a, ...p });
+    setDirty(true);
+  };
+  const when = (iso: string) => new Date(iso).toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "medium", timeStyle: "short" });
+
+  /** Runs one request; its answer is the article as it now stands. */
+  async function run(call: () => Promise<Article & { error?: string }>): Promise<Article | null> {
+    setBusy(true);
+    const r = await call();
+    setBusy(false);
+    setError(r.error ?? "");
+    if (r.error) return null;
+    setA(r);
+    setDirty(false);
+    return r;
+  }
+  const save = () => run(() => api<Article>("PATCH", `/api/newsroom/articles/${id}`, a));
+
+  async function upload(file: File) {
+    const base = dirty ? await save() : a;
+    if (!base) return;
+    const f = new FormData();
+    f.set("file", file);
+    f.set("rev", String(base.rev));
+    await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/media`, f));
+  }
+
+  async function move(m: Move) {
+    if (m === "return" && !returning) return setReturning(true);
+    const base = dirty ? await save() : a;
+    if (!base) return;
+    const done = await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/move`, { move: m, rev: base.rev, note: m === "return" ? note : "" }));
+    if (!done) return;
+    setReturning(false);
+    if (m === "return") setNote("");
+  }
+
+  async function comment() {
+    const base = dirty ? await save() : a;
+    if (base && (await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/notes`, { text: note })))) setNote("");
+  }
+
+  return (
+    <>
+      <Link href="/newsroom" className="text-sm text-secondary hover:underline">
+        ← {t.back}
+      </Link>
+      <div className="mb-4 mt-2 flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-3xl">{a.title || t.untitled}</h1>
+        <StageTag stage={a.stage} />
+        <span className="text-sm text-secondary">{a.authorName}</span>
+      </div>
+      {a.stage === "approved" && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{t.notLive}</p>}
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card className="space-y-4 text-sm">
+          {!open && <p className="text-secondary">{t.locked}</p>}
+          <label className="block font-medium">
+            {t.fTitle}
+            <input disabled={!open} maxLength={200} value={a.title} onChange={(e) => set({ title: e.target.value })} className={`mt-1 font-normal ${inputCls} text-base!`} />
+          </label>
+          <label className="block font-medium">
+            {t.fSummary}
+            <textarea disabled={!open} rows={2} maxLength={600} value={a.summary} onChange={(e) => set({ summary: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
+          </label>
+          <label className="block font-medium">
+            {t.fBody}
+            <textarea disabled={!open} rows={18} value={a.body} onChange={(e) => set({ body: e.target.value })} className={`mt-1 font-normal leading-relaxed ${inputCls} text-[15px]!`} />
+          </label>
+          <p className="-mt-2 flex justify-between gap-4 text-xs text-secondary">
+            <span>{open && t.bodyHint}</span>
+            <span className="tabular whitespace-nowrap">
+              {countWords(a.body)} {t.words}
+            </span>
+          </p>
+
+          <div>
+            <p className="font-medium">{t.fPhotos}</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              {a.media.map((m) => {
+                const edit = (p: object) => set({ media: a.media.map((x) => (x.file === m.file ? { ...x, ...p } : x)) });
+                return (
+                  <div key={m.file} className="rounded-lg border border-rule p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/newsroom/media/${m.file}`} alt={m.caption} className="h-36 w-full rounded object-cover" />
+                    <input disabled={!open} aria-label={t.caption} placeholder={t.caption} value={m.caption} onChange={(e) => edit({ caption: e.target.value })} className={`mt-2 ${inputCls}`} />
+                    <input disabled={!open} aria-label={t.credit} placeholder={t.credit} value={m.credit} onChange={(e) => edit({ credit: e.target.value })} className={`mt-1.5 ${inputCls}`} />
+                    {open && (
+                      <button onClick={() => set({ media: a.media.filter((x) => x.file !== m.file) })} className="mt-1.5 text-xs text-warn underline">
+                        {t.remove}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {open && (
+              <label className="mt-2 inline-block cursor-pointer rounded-full border border-ink px-4 py-1.5 font-semibold hover:bg-panel">
+                {t.addPhoto}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void upload(file);
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        </Card>
+
+        <div className="space-y-4 text-sm">
+          <Card className="space-y-3">
+            {error && (
+              <p role="alert" className="text-warn">
+                {err(error)}
+              </p>
+            )}
+            {open && (
+              <div className="flex items-center gap-3">
+                <button disabled={busy || !dirty} onClick={() => void save()} className={btnGhost}>
+                  {t.save}
+                </button>
+                <span className="text-xs text-secondary">{dirty ? t.unsaved : t.saved}</span>
+              </div>
+            )}
+            {movesFor(me, a).map((m) => (
+              <button key={m} disabled={busy} onClick={() => void move(m)} className={`block w-full ${m === "return" || m === "reopen" ? btnGhost : btnPrimary}`}>
+                {t.moves[m]}
+              </button>
+            ))}
+          </Card>
+
+          <Card className="space-y-3">
+            <label className="block font-medium">
+              {t.fCategory}
+              <select disabled={!open} value={a.category} onChange={(e) => set({ category: e.target.value })} className={`mt-1 font-normal ${inputCls}`}>
+                <option value="">{t.choose}</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <p className="font-medium">{t.fPapers}</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {SURFACES.filter((s) => s.kind === "web").map((s) => (
+                  <Chip key={s.id} disabled={!open} color={s.accent} on={a.papers.includes(s.id as PaperId)} onClick={() => set({ papers: flip(a.papers, s.id as PaperId) })}>
+                    {s.name}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+          {a.stage !== "draft" && a.stage !== "returned" && (
+            <Card className="space-y-3">
+              <p className="font-semibold">{t.desk}</p>
+              <label className="block font-medium">
+                {t.planned}
+                <input type="date" disabled={!plan} value={a.planned} onChange={(e) => set({ planned: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
+              </label>
+              <div>
+                <p className="font-medium">{t.channels}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {CHANNELS.map((c) => (
+                    <Chip key={c} disabled={!plan} on={a.channels.includes(c)} onClick={() => set({ channels: flipChannel(a.channels, c) })}>
+                      {t.channel[c]}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+              {(["proofread", "factChecked"] as const).map((k) => (
+                <label key={k} className="flex items-center gap-2">
+                  <input type="checkbox" disabled={!plan || own} checked={a[k]} onChange={(e) => set({ [k]: e.target.checked })} /> {t[k]}
+                </label>
+              ))}
+              {plan && own && <p className="text-xs text-secondary">{t.ownArticle}</p>}
+            </Card>
+          )}
+
+          <Card className="space-y-3">
+            <p className="font-semibold">{t.notes}</p>
+            {a.notes.map((n, i) => (
+              <div key={i} className="rounded-lg bg-panel px-3 py-2">
+                <p className="whitespace-pre-wrap">{n.text}</p>
+                <p className="mt-1 text-xs text-secondary">
+                  {n.by} · {when(n.at)}
+                </p>
+              </div>
+            ))}
+            <textarea rows={3} aria-label={returning ? t.returnWhy : t.notePlaceholder} placeholder={returning ? t.returnWhy : t.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} className={`${inputCls} ${returning ? "border-warn!" : ""}`} />
+            <button disabled={busy || !note.trim()} onClick={() => void (returning ? move("return") : comment())} className={btnGhost}>
+              {returning ? t.moves.return : t.send}
+            </button>
+          </Card>
+
+          <Card>
+            <p className="font-semibold">{t.history}</p>
+            <ul className="mt-2 space-y-1 text-xs text-secondary">
+              {[...a.history].reverse().map((h, i) => (
+                <li key={i}>
+                  <span className="text-ink">{t.log[h.move] ?? h.move}</span> · {h.by} · {when(h.at)}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

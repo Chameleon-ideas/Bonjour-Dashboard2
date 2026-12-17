@@ -1,0 +1,122 @@
+// The newsroom's rules: who may do what, and when. Pure, so the browser shows
+// exactly the buttons the server will accept. The server checks again.
+
+import type { PaperId } from "./data";
+
+export const ROLES = ["writer", "subeditor", "editor", "chief", "owner"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const STAGES = ["draft", "returned", "submitted", "selected", "checked", "approved"] as const;
+export type Stage = (typeof STAGES)[number];
+
+export const CHANNELS = ["print", "web", "app"] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+export const CATEGORIES = ["Société", "Affaires", "Culture", "Sports et loisirs", "Santé", "Éducation", "Politique", "Jeunesse"] as const;
+
+export const MOVES = ["submit", "select", "return", "check", "approve", "reopen"] as const;
+export type Move = (typeof MOVES)[number];
+
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  active: boolean;
+}
+
+export interface Media {
+  file: string;
+  caption: string;
+  credit: string;
+}
+
+export interface Note {
+  by: string;
+  at: string;
+  text: string;
+}
+
+export interface Article {
+  id: string;
+  /** Goes up with every change. A save carrying an old one is refused. */
+  rev: number;
+  stage: Stage;
+  authorId: string;
+  authorName: string;
+  title: string;
+  summary: string;
+  body: string;
+  words: number;
+  category: string;
+  papers: PaperId[];
+  media: Media[];
+  channels: Channel[];
+  /** The day it should come out, YYYY-MM-DD, or "". */
+  planned: string;
+  proofread: boolean;
+  factChecked: boolean;
+  notes: Note[];
+  history: { by: string; at: string; move: string }[];
+  updatedAt: string;
+}
+
+export type ArticleRow = Omit<Article, "body" | "notes" | "history">;
+
+const DESK: Role[] = ["subeditor", "editor", "chief"];
+const LEAD: Role[] = ["editor", "chief"];
+type Me = Pick<Person, "id" | "role">;
+
+const RULES: Record<Move, { from: Stage[]; to: Stage; roles: Role[] }> = {
+  submit: { from: ["draft", "returned"], to: "submitted", roles: ["writer", "subeditor", "editor", "chief"] },
+  select: { from: ["submitted"], to: "selected", roles: LEAD },
+  return: { from: ["submitted", "selected", "checked"], to: "returned", roles: DESK },
+  check: { from: ["selected"], to: "checked", roles: DESK },
+  approve: { from: ["checked"], to: "approved", roles: LEAD },
+  reopen: { from: ["approved"], to: "selected", roles: ["chief"] },
+};
+
+export const target = (m: Move) => RULES[m].to;
+
+/** Moves this person may make now. What the article still lacks is `missing`. */
+export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId">): Move[] {
+  return MOVES.filter((m) => {
+    const r = RULES[m];
+    if (!r.from.includes(a.stage) || !r.roles.includes(me.role)) return false;
+    if (m === "submit") return a.authorId === me.id;
+    // Nobody checks or approves their own article.
+    if (m === "check" || m === "approve") return a.authorId !== me.id;
+    return true;
+  });
+}
+
+/** The first thing missing before this move, as an error code, or null. */
+export function missing(m: Move, a: Article): string | null {
+  if (m === "submit") {
+    if (!a.title) return "title";
+    if (!a.body) return "body";
+    if (!a.papers.length) return "papers";
+    if (!a.category) return "category";
+  }
+  if (m === "select" && !a.planned) return "planned";
+  if (m === "check" && !(a.proofread && a.factChecked)) return "checks";
+  if (m === "approve" && !a.channels.length) return "channels";
+  return null;
+}
+
+export function canEdit(me: Me, a: Pick<Article, "stage" | "authorId">): boolean {
+  if (a.stage === "approved") return false;
+  if (a.stage === "draft" || a.stage === "returned") return a.authorId === me.id;
+  return DESK.includes(me.role);
+}
+
+/** The desk's own fields: date, channels and checks. Writers never set them. */
+export const canPlan = (me: Me, a: Pick<Article, "stage" | "authorId">) => DESK.includes(me.role) && canEdit(me, a) && a.stage !== "draft" && a.stage !== "returned";
+
+export function canSee(me: Me, a: Pick<Article, "stage" | "authorId">): boolean {
+  if (a.authorId === me.id) return true;
+  return me.role !== "writer" && a.stage !== "draft";
+}
+
+export const canManageStaff = (me: Me) => me.role === "chief" || me.role === "owner";
+export const countWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;

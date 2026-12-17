@@ -16,6 +16,7 @@ import { seed } from "./seed";
 // Collections:
 //   slots/{id}  advertisers/{id}  campaigns/{id}
 //   stats/{campaign}_{surface}_{YYYY-MM}   one doc per month, with a `days` map
+//   staff/{id}  staffSessions/{hash}  articles/{id}   the newsroom
 //   wpPublish/{campaign}_{site}  emailLog/{key}  reportLinks/{token}  meta/{key}
 //
 // Deleting in the Hub marks a record `deletedAt` and hides it; nothing is erased.
@@ -30,7 +31,7 @@ interface Config {
   account?: ServiceAccount;
 }
 
-const usesEmulator = () =>
+export const usesEmulator = () =>
   !process.env.HUB_FIREBASE_SERVICE_ACCOUNT && (process.env.NODE_ENV === "development" || process.env.HUB_FIREBASE_EMULATOR === "1");
 
 function config(): Config {
@@ -101,7 +102,7 @@ export const stamp = () => new Date().toISOString().slice(0, 19).replace("T", " 
 
 // ---------- files ----------
 
-export type Folder = "uploads" | "outbox";
+export type Folder = "uploads" | "outbox" | "media";
 
 const object = (folder: Folder, name: string) => {
   connect();

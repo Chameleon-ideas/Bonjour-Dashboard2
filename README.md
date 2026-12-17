@@ -48,6 +48,12 @@ from daily impression and click rows in the database.
 | `POST /api/simulate` | Demo: adds a burst of today's traffic to running campaigns |
 
 
+## Newsroom
+
+`/newsroom`: writers submit articles with photos; editors select, check and approve them, and choose print, website and app.
+Separate sign-in with roles. On the emulator, test accounts are `writer|subeditor|editor|chief|owner@test.example`, password
+`journal-test` (invented people). See `Docs/current/04-NEWSROOM-REQUIREMENTS.md`.
+
 ## Screens
 
 | Route | What it shows | Source |

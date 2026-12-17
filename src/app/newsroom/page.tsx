@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { StageTag, useNews } from "@/components/Newsroom";
+import { btnPrimary, Card, Chip, inputCls } from "@/components/ui";
+import { addDays, mondayOf, surface, SURFACES, todayIso } from "@/lib/data";
+import { DICTS, fmtDate } from "@/lib/i18n";
+import { STAGES, type ArticleRow, type Stage } from "@/lib/newsroom";
+import { api } from "@/lib/store";
+
+export default function Articles() {
+  const { me, t, lang, err } = useNews();
+  const router = useRouter();
+  const [rows, setRows] = useState<ArticleRow[] | null>(null);
+  const [error, setError] = useState("");
+  const [stage, setStage] = useState<Stage | "all">("all");
+  const [paper, setPaper] = useState("");
+  const [week, setWeek] = useState(false);
+
+  useEffect(() => {
+    void api<{ articles: ArticleRow[] }>("GET", "/api/newsroom/articles").then((r) => (r.error ? setError(r.error) : setRows(r.articles)));
+  }, []);
+
+  async function create() {
+    const r = await api<{ id: string }>("POST", "/api/newsroom/articles");
+    if (r.error) setError(r.error);
+    else router.push(`/newsroom/${r.id}`);
+  }
+
+  if (error) return <p role="alert" className="py-10 text-center text-warn">{err(error)}</p>;
+  if (!rows) return <p className="py-10 text-center text-secondary">{t.loading}</p>;
+
+  const from = mondayOf(todayIso());
+  const until = addDays(from, 6);
+  const pool = rows.filter((a) => (!paper || a.papers.includes(paper as never)) && (!week || (a.planned >= from && a.planned <= until)));
+  const shown = pool.filter((a) => stage === "all" || a.stage === stage);
+
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl">{t.articles}</h1>
+        {me.role !== "owner" && (
+          <button onClick={() => void create()} className={btnPrimary}>
+            + {t.newArticle}
+          </button>
+        )}
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Chip on={stage === "all"} onClick={() => setStage("all")}>
+          {t.all} {pool.length}
+        </Chip>
+        {STAGES.map((s) => (
+          <Chip key={s} on={stage === s} onClick={() => setStage(s)}>
+            {t.stages[s]} {pool.filter((a) => a.stage === s).length}
+          </Chip>
+        ))}
+        <span className="ml-auto flex items-center gap-3 text-sm">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={week} onChange={(e) => setWeek(e.target.checked)} /> {t.week}
+          </label>
+          <select aria-label={t.fPapers} value={paper} onChange={(e) => setPaper(e.target.value)} className={`${inputCls} w-auto!`}>
+            <option value="">{t.allPapers}</option>
+            {SURFACES.filter((s) => s.kind === "web").map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+      <Card>
+        {!shown.length && <p className="py-8 text-center text-secondary">{t.none}</p>}
+        <ul className="divide-y divide-rule">
+          {shown.map((a) => (
+            <li key={a.id}>
+              <Link href={`/newsroom/${a.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-3.5 hover:bg-panel/60">
+                <span className="min-w-0 flex-1 basis-72">
+                  <span className="block font-semibold">{a.title || t.untitled}</span>
+                  <span className="text-[13px] text-secondary">
+                    {a.authorName} · {a.words} {t.words}
+                    {a.media.length ? ` · ${a.media.length} ${t.photos}` : ""}
+                    {a.category ? ` · ${a.category}` : ""}
+                  </span>
+                </span>
+                <span className="text-[13px] text-secondary">{a.papers.map((p) => surface(p).name).join(", ")}</span>
+                {a.planned && <span className="tabular text-[13px]">{fmtDate(a.planned, DICTS[lang], true)}</span>}
+                <StageTag stage={a.stage} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  );
+}
