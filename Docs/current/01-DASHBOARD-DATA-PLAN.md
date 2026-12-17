@@ -21,7 +21,8 @@ declarations match it (app repo, docs 14 and 15). Before analytics ships, all of
 ## Where each demo number comes from
 | Page | Number | Source | Ready? |
 |---|---|---|---|
-| Overview | Downloads iOS / Android | App Store Connect / Play Console | Needs access |
+| Overview | Downloads Android | Play Console report files (`src/server/playReports.ts`) | Built 2026-12-17; whole app only, about 5 days behind |
+| Overview | Downloads iOS | App Store Connect | Needs access (Admin or Account Holder creates the key) |
 | Overview | Monthly active readers | GA4 | Needs app release |
 | Overview | Listens, most-listened articles | `narration_started`; titles looked up in WordPress | Needs app release |
 | Overview | Ad impressions, app | Our counter | Needs app release |

@@ -52,7 +52,7 @@ from daily impression and click rows in the database.
 
 | Route | What it shows | Source |
 |---|---|---|
-| `/` | The dashboard, in the design of `bonjour-ontario-dashboard-demo` (static files in `public/`). **Inventory & ads** and **Advertiser reports** show the Hub's own records (`public/live.js`, `/api/dashboard`). **Every other page still shows invented figures** | Dashboard demo |
+| `/` | The dashboard, in the design of `bonjour-ontario-dashboard-demo` (static files in `public/`). **Inventory & ads** and **Advertiser reports** show the Hub's own records (`public/live.js`, `/api/dashboard`). **Android downloads** on Overview come from Google Play (`/api/downloads`). **Everything else still shows invented figures** | Dashboard demo |
 | `/campaigns` | Monthly impressions, clicks, CTR, live campaigns; impressions by week (web vs app); campaign table | Deck p. 11 |
 | `/place` | Book an ad: image or ad tag, papers + app, slot, dates, fit check with suggested slot, availability | Deck p. 13 |
 | `/reports` | Branded campaign report in the advertiser's language; PDF (print), Excel (CSV), secure link, monthly email | Deck p. 12 |
@@ -79,6 +79,12 @@ With `HUB_WP_SITES` set, the Hub publishes to WordPress and reads each site's an
 end reminders are kept in Storage under `outbox/`; **nothing is emailed unless both `HUB_SMTP_URL` and
 `HUB_EMAIL_LIVE=1` are set**. Optional: `HUB_STAFF_EMAIL`, `HUB_EMAIL_FROM`, `HUB_PUBLIC_URL`.
 Details and the go-live checklist: `bonjour-ontario-app/Docs/current/11-ADVERTISING.md`.
+
+## Android downloads from Google Play (2026-12-17, local)
+
+`src/server/playReports.ts` reads Google Play's monthly report files, read-only, and keeps them in memory for 6 hours.
+In development it uses the key at `~/.altomedia-keys/play-reports.json`. Elsewhere set `HUB_PLAY_KEY_FILE` (a path) or
+`HUB_PLAY_SERVICE_ACCOUNT` (the JSON, secret). With no key the page says "Not connected yet".
 
 ## Not built yet (needs the backend and a signed change request)
 

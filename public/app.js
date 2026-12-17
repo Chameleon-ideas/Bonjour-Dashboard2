@@ -1,6 +1,6 @@
 /* Bonjour Ontario · Audience & Advertising Dashboard (demo)
    Every number in this file is invented sample data, scaled by the filters so the demo feels live.
-   Inventory & ads and Advertiser reports show the Hub's real records instead: see live.js. */
+   Inventory & ads, Advertiser reports and the downloads on Overview show real figures instead: see live.js. */
 (() => {
   "use strict";
 
@@ -76,12 +76,13 @@
   function kpi(label, value, d, span = "span-2") {
     return `<div class="card kpi ${span}"><p class="label">${label}</p><p class="value">${value}</p>${d}</div>`;
   }
+  const SAMPLE = ` <span class="tag soon">Sample</span>`; // on Overview, where real and invented figures sit together
   const na = () => `<p class="delta flat">Not tracked for this platform</p>`;
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
 
-  function lineChart(seriesList, labels, { h = 220, w = 760, money: isMoney = false } = {}) {
+  function lineChart(seriesList, labels, { h = 220, w = 760, money: isMoney = false, top } = {}) {
     const pad = { l: 44, r: 12, t: 10, b: 26 };
-    const max = Math.max(1, ...seriesList.flatMap(s => s.values)) * 1.12;
+    const max = top || Math.max(1, ...seriesList.flatMap(s => s.values)) * 1.12;
     const x = i => pad.l + (i * (w - pad.l - pad.r)) / (labels.length - 1);
     const y = v => pad.t + (h - pad.t - pad.b) * (1 - v / max);
     const ticks = [0, 0.5, 1].map(t => max * t);
@@ -109,11 +110,6 @@
   // ---------- Pages ----------
   function overview() {
     const f = appFactor(), noApp = state.platform === "web";
-    const iosF = state.platform === "android" ? 0 : 1, andF = state.platform === "ios" ? 0 : 1;
-    const base = paper().share * RANGE[state.range] * chan();
-    const weeks = weekLabels(13);
-    const iosS = series(13, 70 * paper().share * chan(), 0.06, 0.25, 7).map(v => v * iosF);
-    const andS = series(13, 85 * paper().share * chan(), 0.065, 0.25, 11).map(v => v * andF);
     const listenRows = papersOnly().map(p => ({ label: p.name, value: BASE.listens * p.share * RANGE[state.range] * PLATFORM[state.platform] * chan() * (p.id === "rempart" ? 1.25 : 1), color: p.color }));
     const top = [
       ["Le pont Gordie-Howe : ce qui change pour les navetteurs", "Le Rempart", 1840, 0.81],
@@ -123,18 +119,14 @@
       ["Lakeshore : les producteurs de serre face à l'hiver", "L'Action", 960, 0.72],
     ].filter(r => state.paper === "all" || r[1] === paper().name);
     return `
-      ${kpi("Downloads · iOS", noApp || !iosF ? "—" : fmt(BASE.ios * base), noApp || !iosF ? na() : delta(0.214))}
-      ${kpi("Downloads · Android", noApp || !andF ? "—" : fmt(BASE.android * base), noApp || !andF ? na() : delta(0.247))}
-      ${kpi("Monthly active readers", noApp ? "—" : fmt(BASE.mau * paper().share * PLATFORM[state.platform] * chan()), noApp ? na() : delta(0.163))}
-      ${kpi("Articles listened to", noApp ? "—" : fmt(BASE.listens * f), noApp ? na() : delta(0.291))}
-      ${kpi("Ad impressions · app", noApp ? "—" : fmt(BASE.impressions * f), noApp ? na() : delta(0.188))}
-      ${kpi("Ad revenue · app, this month", noApp ? "—" : money(BASE.revenue * paper().share * RANGE[state.range] * PLATFORM[state.platform] / 3), noApp ? na() : delta(0.12, "vs previous month"))}
-      <div class="card span-8"><h2>New downloads per week</h2><p class="sub">App Store Connect and Google Play Console</p>
-        ${noApp ? `<p class="muted">Downloads apply to the iOS and Android apps. Switch the platform filter to see them.</p>` :
-          lineChart([{ name: "iOS", color: "#14130f", values: iosS }, { name: "Android", color: "#4f9e3f", values: andS, fill: true }], weeks)}
-      </div>
-      <div class="card span-4"><h2>Listens by paper</h2><p class="sub">Narrated articles played in the app</p>${hbars(listenRows)}</div>
-      <div class="card span-12"><h2>Most-listened articles</h2><p class="sub">Firebase · listens and average completion</p>
+      ${window.BOLive.downloadKpis()}
+      ${kpi("Monthly active readers" + SAMPLE, noApp ? "—" : fmt(BASE.mau * paper().share * PLATFORM[state.platform] * chan()), noApp ? na() : delta(0.163))}
+      ${kpi("Articles listened to" + SAMPLE, noApp ? "—" : fmt(BASE.listens * f), noApp ? na() : delta(0.291))}
+      ${kpi("Ad impressions · app" + SAMPLE, noApp ? "—" : fmt(BASE.impressions * f), noApp ? na() : delta(0.188))}
+      ${kpi("Ad revenue · app, this month" + SAMPLE, noApp ? "—" : money(BASE.revenue * paper().share * RANGE[state.range] * PLATFORM[state.platform] / 3), noApp ? na() : delta(0.12, "vs previous month"))}
+      ${window.BOLive.downloadChart()}
+      <div class="card span-4"><h2>Listens by paper${SAMPLE}</h2><p class="sub">Narrated articles played in the app</p>${hbars(listenRows)}</div>
+      <div class="card span-12"><h2>Most-listened articles${SAMPLE}</h2><p class="sub">Firebase · listens and average completion</p>
         <table><thead><tr><th>Article</th><th>Paper</th><th class="num">Listens</th><th class="num">Completion</th></tr></thead><tbody>
         ${top.map(r => `<tr><td>${r[0]}</td><td>${chip(r[1])}</td><td class="num">${fmt(r[2] * RANGE[state.range] * PLATFORM[state.platform])}</td><td class="num">${pct(r[3], 0)}</td></tr>`).join("")}
         </tbody></table></div>`;
@@ -265,7 +257,7 @@
   });
   const fromHash = () => { const h = location.hash.slice(1); if (RENDER[h]) state.page = h; };
   window.addEventListener("hashchange", () => { fromHash(); render(); window.BOLive.open(state.page); });
-  window.BOLive.init({ state, render, kpi, fmt, pct, hbars, lineChart, paper, toast });
+  window.BOLive.init({ state, render, kpi, fmt, pct, hbars, lineChart, na, paper, toast });
   fromHash();
   render();
   window.BOLive.open(state.page);

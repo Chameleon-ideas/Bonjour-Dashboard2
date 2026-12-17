@@ -1,5 +1,7 @@
-/* Dashboard pages that show the Hub's own records: Inventory & ads, Advertiser reports.
-   Figures come from /api/dashboard. Every other page still shows the demo's sample figures. */
+/* The dashboard's real figures.
+   Inventory & ads and Advertiser reports: the Hub's own records, from /api/dashboard.
+   Downloads on Overview: Google Play, from /api/downloads.
+   Everything else still shows the demo's sample figures. */
 window.BOLive = (() => {
   "use strict";
   const PAGES = ["inventory", "reports"];
@@ -35,6 +37,56 @@ window.BOLive = (() => {
     if (PAGES.includes(ui.state.page)) ui.render();
   }
 
+  // ---------- Downloads on Overview ----------
+  let dl = null, dlRange = "", dlFailed = false, dlTurn = 0;
+  async function loadDownloads() {
+    const mine = ++dlTurn, range = ui.state.range;
+    dlFailed = false;
+    try {
+      const r = await fetch("/api/downloads?range=" + range, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      if (mine !== dlTurn) return;
+      dl = d; dlRange = range;
+    } catch {
+      if (mine !== dlTurn) return;
+      dlFailed = true;
+    }
+    if (ui.state.page === "overview") ui.render();
+  }
+  const flat = t => `<p class="delta flat">${t}</p>`;
+  const dlReady = () => dl && dlRange === ui.state.range && !dlFailed;
+  // The stores count the whole app. They know nothing of our papers, and channels need tracked links first.
+  const dlSplit = () => ui.state.paper !== "all" || ui.state.channel !== "all";
+  /** Why there is no Android figure to show, or "" when there is one. */
+  function androidGap() {
+    if (dlFailed) return "Google Play did not answer";
+    if (!dlReady()) return "Loading…";
+    if (!dl.android.connected) return "Not connected yet";
+    if (dlSplit()) return "Counted for the whole app only";
+    return dl.android.to ? "" : "No reports yet";
+  }
+  function downloadKpis() {
+    const { kpi, fmt, na, state } = ui, A = dl && dl.android, gap = androidGap();
+    const android = state.platform === "web" || state.platform === "ios" ? ["—", na()]
+      : gap ? ["—", flat(gap)]
+      : [fmt(A.total), flat(A.previous === null ? `Counted since ${day(A.from)}` : `${fmt(A.previous)} in the previous period`)];
+    const ios = state.platform === "web" || state.platform === "android" ? na() : flat("Not connected yet");
+    return kpi("Downloads · iOS", "—", ios) + kpi("Downloads · Android", ...android);
+  }
+  function downloadChart() {
+    const { lineChart, state } = ui, gap = androidGap();
+    const card = (sub, inner) => `<div class="card span-8"><h2>New downloads per week</h2><p class="sub">${sub}</p>${inner}</div>`;
+    const note = t => `<p class="muted">${t}</p>`;
+    if (state.platform === "web") return card("Google Play Console", note("Downloads apply to the iOS and Android apps. Switch the platform filter to see them."));
+    if (state.platform === "ios") return card("App Store Connect", note("The App Store is not connected yet."));
+    if (gap) return card("Google Play Console", note(gap + ".") + (dlFailed ? `<button class="mini" data-live="retry-downloads">Try again</button>` : ""));
+    const weeks = dl.android.weeks, most = Math.max(2, ...weeks.map(w => w.installs));
+    return card(`Google Play Console, to ${day(dl.android.to)} · weeks starting on the date shown · iOS not connected yet`,
+      lineChart([{ name: "Android", color: "#4f9e3f", values: weeks.map(w => w.installs), fill: true }],
+        weeks.map(w => day(w.start).replace(/,.*/, "")), { top: most + (most % 2) })); // an even top keeps the axis in whole downloads
+  }
+
   async function send(method, url, body) {
     try {
       const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -50,7 +102,7 @@ window.BOLive = (() => {
 
   function inventory() {
     const wait = waiting(); if (wait) return wait;
-    const { kpi, fmt, pct, hbars } = ui, I = data.inventory, flat = t => `<p class="delta flat">${t}</p>`;
+    const { kpi, fmt, pct, hbars } = ui, I = data.inventory;
     if (!I.surfaces) return `<div class="card span-12"><h2>Nothing to show for these filters</h2><p class="sub">App ads are sold for the whole network, not paper by paper. Choose "All papers" to see them.</p></div>`;
     const sold = whole(I.sold), pts = Math.round((sold - whole(I.soldLastMonth)) * 100);
     const change = `<p class="delta ${pts > 0 ? "up" : pts < 0 ? "down" : "flat"}">${pts > 0 ? "▲" : pts < 0 ? "▼" : "■"} ${Math.abs(pts)} pts <span>vs last month</span></p>`;
@@ -139,6 +191,7 @@ window.BOLive = (() => {
     const b = e.target.closest("[data-live]"); if (!b) return false;
     const act = b.dataset.live;
     if (act === "retry") { data = null; load(); ui.render(); }
+    if (act === "retry-downloads") { dl = null; loadDownloads(); ui.render(); }
     if (act === "pick") { campaignId = b.dataset.id; month = ""; ui.render(); }
     if (act === "lang" && b.getAttribute("aria-pressed") !== "true") saveAdvertiser({ reportLang: b.dataset.value }, "Report language saved for this advertiser.");
     if (act === "link") makeLink();
@@ -158,8 +211,12 @@ window.BOLive = (() => {
     const live = PAGES.includes(page), sample = document.querySelector(".pill.sample"), foot = document.querySelector(".foot");
     foot.dataset.demo ??= foot.textContent;
     sample.hidden = live;
+    sample.dataset.demo ??= sample.textContent;
+    sample.textContent = page === "overview" ? "Downloads are real · figures marked Sample are not" : sample.dataset.demo;
+    if (page === "overview") document.querySelector(".refresh").textContent = dlReady() && dl.android.to ? `Google Play · to ${day(dl.android.to)}` : "Google Play";
     if (live) document.querySelector(".refresh").textContent = loadedAt ? `From the Hub · ${loadedAt.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}` : "From the Hub";
-    foot.textContent = live ? "Inventory and reports come from the Hub's database. The other dashboard pages still show invented sample figures." : foot.dataset.demo;
+    foot.textContent = live ? "Inventory and reports come from the Hub's database. Except for the downloads on Overview, the other dashboard pages still show invented sample figures."
+      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Everything marked Sample is invented to show the layout." : foot.dataset.demo;
     for (const id of ["f-range", "f-channel"]) { const s = document.getElementById(id); s.disabled = live; s.title = live ? "Does not apply to this page" : ""; }
     document.querySelector(".compare").hidden = live;
   }
@@ -171,6 +228,6 @@ window.BOLive = (() => {
     addEventListener("pageshow", e => { if (e.persisted && PAGES.includes(ui.state.page)) load(); });
   }
   /** Called when a page is opened or a filter changes. */
-  const open = page => { if (PAGES.includes(page)) load(); };
-  return { init, open, frame, onClick, inventory, reports };
+  const open = page => { if (PAGES.includes(page)) load(); if (page === "overview" && !dlReady()) loadDownloads(); };
+  return { init, open, frame, onClick, inventory, reports, downloadKpis, downloadChart };
 })();

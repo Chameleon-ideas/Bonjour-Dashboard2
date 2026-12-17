@@ -10,7 +10,6 @@ Please invite us; there is no need to send any passwords.
 | Service | What we need |
 |---|---|
 | App Store Connect | Access to sales and analytics reports |
-| Google Play Console | View app information and download reports |
 | Google Analytics | Viewer, on each newspaper website |
 | Google Search Console | Full user, on each newspaper website |
 | Firebase (the app's project) | Permission to turn on Analytics |
@@ -25,5 +24,5 @@ We also need two decisions:
 Thank you,
 
 ---
-Internal: check first which accounts Chameleon already manages, and remove those rows. Invite address
+Internal: Google Play Console removed 2026-12-17, we have access. Check first which accounts Chameleon already manages, and remove those rows. Invite address
 to be chosen by Saad. App Store Connect API keys can only be created by an Admin / Account Holder.
