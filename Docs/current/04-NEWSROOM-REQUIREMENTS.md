@@ -20,8 +20,30 @@ licensed fonts). The demo reads stories from a Google Sheet planner; the newsroo
 - Test people (emulator only): writer, writer2, subeditor, editor, chief, owner `@test.example`, password `journal-test`.
 - Checked: 48 API checks (`flow.mjs` in the session scratchpad), screens in Chrome, `next build`.
 
+## Built (step 3, local test WordPress): approval releases to the websites
+Decided 2026-12-18 (Faiz, "go ahead"; to confirm with Saad): editors and the chief editor approve and so release to the
+website and app; the owner approves the whole print issue (not built yet); nobody approves their own article.
+- Approve shows a confirmation listing each paper, and when ("right away", or the publication date at 6 a.m.), then
+  publishes. `src/server/release.ts`: WordPress's own REST API with an Application Password for an **Author** account per
+  site (can only publish and change its own posts and upload images; the client's admin can revoke it). Nothing to install
+  on the sites. Config `HUB_WP_NEWS` (see the file); a paper not listed shows "Site not connected".
+- The post: title, summary as excerpt, writer's name as the first paragraph (how the papers' posts carry a byline and how
+  the app reads it), text escaped (no HTML from writers), first photo as main image, others in the text with captions,
+  category matched by name (left out, with a note, if the site has none of that name). Each photo uploaded once per site.
+- "Take off the websites" (editor, chief, owner) turns the posts into drafts, never deletes. "Put back online" (editor,
+  chief). "Try again" where a site failed. Every result is kept per paper on the article (`releases`).
+- Reopening leaves posts online until approved again; unticking Website then approving takes them down.
+- App: shows whatever is on the website. "Website without app" is not possible yet (needs an app change).
+- Local setup (app repo): `wordpress/dev/alto-dev-news.php` (local only: Application Passwords over http, the 8
+  categories) and `tool/local_wp_news_user.sh` (makes the Author account, writes `wordpress/dev/.hub-news`, gitignored).
+  The Hub reads it from `.env.development.local` (gitignored, local only).
+- **Connecting a live site publishes to real readers: ask-twice (doc 03).** The client's admin makes the Author account
+  and Application Password; check the category names match first.
+- Known: "today" uses the Hub server's date; the sites are on Toronto time.
+- Checked: 17 publishing checks (`release.mjs` in the session scratchpad) against the local test site.
+
 ## Not built yet
-Publishing approved articles to WordPress (and so the app); print issue planning, layout and the printer PDF; owner sign-off;
+Print issue planning, layout and the printer PDF; owner sign-off;
 Word file import; ad inventory with several ads per space; category and article ads; audio sponsor booking; the ad pages
 still use the optional shared `HUB_PASSWORD`, not staff roles (ad sales role to add).
 A real (non-emulator) project starts with no staff: a way to create the first chief editor is still needed.

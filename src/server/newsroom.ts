@@ -4,7 +4,8 @@ import { db, readFile, saveFile, validId } from "./db";
 import { InputError } from "./repo";
 import { requireStaff } from "./staff";
 import { SURFACES, type PaperId } from "@/lib/data";
-import { canEdit, canPlan, canSee, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { releaseArticle } from "./release";
+import { canEdit, canPlan, canRelease, canSee, canTakeOffline, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -123,11 +124,11 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
   });
 }
 
-export function moveArticle(id: string, i: Record<string, unknown>) {
+export async function moveArticle(id: string, i: Record<string, unknown>) {
   const move = i.move as Move;
   if (!MOVES.includes(move)) throw new InputError("move");
   const note = text(i.note, 2000);
-  return edit(id, i.rev ?? -1, (a, me) => {
+  const a = await edit(id, i.rev ?? -1, (a, me) => {
     if (!movesFor(me, a).includes(move)) throw new InputError("forbidden");
     const lacks = missing(move, a);
     if (lacks) throw new InputError(lacks);
@@ -137,9 +138,26 @@ export function moveArticle(id: string, i: Record<string, unknown>) {
       stage: target(move),
       history: log(a, me, move),
       ...(back ? { proofread: false, factChecked: false } : {}),
+      // Approving is the decision to publish: it lifts an earlier "take offline".
+      ...(move === "approve" ? { heldBack: false } : {}),
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
     };
   });
+  // Approval releases it. Reopening leaves what is online as it is until it is approved again.
+  return move === "approve" ? releaseArticle(a) : a;
+}
+
+/** retry: publish again where it failed. offline / online: take it off the websites, or put it back. */
+export async function releaseAgain(id: string, i: Record<string, unknown>) {
+  const action = String(i.action);
+  if (!["retry", "offline", "online"].includes(action)) throw new InputError("move");
+  const a = await edit(id, i.rev ?? -1, (a, me) => {
+    if (a.stage !== "approved" && action !== "offline") throw new InputError("forbidden");
+    if (!(action === "offline" ? canTakeOffline(me) : canRelease(me))) throw new InputError("forbidden");
+    if (action === "retry") return {};
+    return { heldBack: action === "offline", history: log(a, me, action) };
+  });
+  return releaseArticle(a);
 }
 
 export function addNote(id: string, i: Record<string, unknown>) {

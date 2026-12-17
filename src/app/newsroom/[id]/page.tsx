@@ -5,8 +5,8 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
-import { SURFACES, type PaperId } from "@/lib/data";
-import { canEdit, canPlan, CATEGORIES, CHANNELS, countWords, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
+import { surface, SURFACES, todayIso, type PaperId } from "@/lib/data";
+import { canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
@@ -28,9 +28,12 @@ export default function ArticlePage() {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [returning, setReturning] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [connected, setConnected] = useState<PaperId[]>([]);
 
   useEffect(() => {
     void api<Article>("GET", `/api/newsroom/articles/${id}`).then((r) => (r.error ? setError(r.error) : setA(r)));
+    void api<{ connected: PaperId[] }>("GET", "/api/newsroom/sites").then((r) => !r.error && setConnected(r.connected));
   }, [id]);
 
   useEffect(() => {
@@ -49,7 +52,11 @@ export default function ArticlePage() {
     setA({ ...a, ...p });
     setDirty(true);
   };
-  const when = (iso: string) => new Date(iso).toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
 
   /** Runs one request; its answer is the article as it now stands. */
   async function run(call: () => Promise<Article & { error?: string }>): Promise<Article | null> {
@@ -75,17 +82,44 @@ export default function ArticlePage() {
 
   async function move(m: Move) {
     if (m === "return" && !returning) return setReturning(true);
+    if (m === "approve" && !a?.channels.length) return setError("channels");
+    if (m === "approve" && !confirming) return setConfirming(true);
+    setConfirming(false);
     const base = dirty ? await save() : a;
     if (!base) return;
-    const done = await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/move`, { move: m, rev: base.rev, note: m === "return" ? note : "" }));
+    const done = await run(() =>
+      api<Article>("POST", `/api/newsroom/articles/${id}/move`, {
+        move: m,
+        rev: base.rev,
+        note: m === "return" ? note : "",
+      }),
+    );
     if (!done) return;
     setReturning(false);
     if (m === "return") setNote("");
   }
 
+  const release = (action: "retry" | "offline" | "online") =>
+    run(() =>
+      api<Article>("POST", `/api/newsroom/articles/${id}/release`, {
+        action,
+        rev: a.rev,
+      }),
+    );
+  const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "long" });
+  const releases = Object.entries(a.releases ?? {});
+
   async function comment() {
     const base = dirty ? await save() : a;
-    if (base && (await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/notes`, { text: note })))) setNote("");
+    if (
+      base &&
+      (await run(() =>
+        api<Article>("POST", `/api/newsroom/articles/${id}/notes`, {
+          text: note,
+        }),
+      ))
+    )
+      setNote("");
   }
 
   return (
@@ -98,7 +132,7 @@ export default function ArticlePage() {
         <StageTag stage={a.stage} />
         <span className="text-sm text-secondary">{a.authorName}</span>
       </div>
-      {a.stage === "approved" && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{t.notLive}</p>}
+      {a.stage === "approved" && a.channels.includes("print") && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{t.notLive}</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="space-y-4 text-sm">
@@ -126,7 +160,10 @@ export default function ArticlePage() {
             <p className="font-medium">{t.fPhotos}</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               {a.media.map((m) => {
-                const edit = (p: object) => set({ media: a.media.map((x) => (x.file === m.file ? { ...x, ...p } : x)) });
+                const edit = (p: object) =>
+                  set({
+                    media: a.media.map((x) => (x.file === m.file ? { ...x, ...p } : x)),
+                  });
                 return (
                   <div key={m.file} className="rounded-lg border border-rule p-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -134,7 +171,14 @@ export default function ArticlePage() {
                     <input disabled={!open} aria-label={t.caption} placeholder={t.caption} value={m.caption} onChange={(e) => edit({ caption: e.target.value })} className={`mt-2 ${inputCls}`} />
                     <input disabled={!open} aria-label={t.credit} placeholder={t.credit} value={m.credit} onChange={(e) => edit({ credit: e.target.value })} className={`mt-1.5 ${inputCls}`} />
                     {open && (
-                      <button onClick={() => set({ media: a.media.filter((x) => x.file !== m.file) })} className="mt-1.5 text-xs text-warn underline">
+                      <button
+                        onClick={() =>
+                          set({
+                            media: a.media.filter((x) => x.file !== m.file),
+                          })
+                        }
+                        className="mt-1.5 text-xs text-warn underline"
+                      >
                         {t.remove}
                       </button>
                     )}
@@ -162,26 +206,91 @@ export default function ArticlePage() {
         </Card>
 
         <div className="space-y-4 text-sm">
-          <Card className="space-y-3">
-            {error && (
-              <p role="alert" className="text-warn">
-                {err(error)}
-              </p>
-            )}
-            {open && (
-              <div className="flex items-center gap-3">
-                <button disabled={busy || !dirty} onClick={() => void save()} className={btnGhost}>
-                  {t.save}
-                </button>
-                <span className="text-xs text-secondary">{dirty ? t.unsaved : t.saved}</span>
+          {(open || error || confirming || movesFor(me, a).length > 0) && (
+            <Card className="space-y-3">
+              {error && (
+                <p role="alert" className="text-warn">
+                  {err(error)}
+                </p>
+              )}
+              {open && (
+                <div className="flex items-center gap-3">
+                  <button disabled={busy || !dirty} onClick={() => void save()} className={btnGhost}>
+                    {t.save}
+                  </button>
+                  <span className="text-xs text-secondary">{dirty ? t.unsaved : t.saved}</span>
+                </div>
+              )}
+              {confirming ? (
+                <div className="space-y-2 rounded-lg border border-ink p-3">
+                  <p className="font-semibold">{t.confirmTitle}</p>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {a.channels.includes("web") ? (
+                      a.papers.map((p) => <li key={p}>{connected.includes(p) ? t.willWeb(surface(p).name, a.planned > todayIso() ? t.onDate(day(a.planned)) : t.now) : t.willNot(surface(p).name)}</li>)
+                    ) : (
+                      <li>{t.noWeb}</li>
+                    )}
+                    {a.channels.includes("print") && <li>{t.willPrint}</li>}
+                  </ul>
+                  <div className="flex gap-2 pt-1">
+                    <button disabled={busy} onClick={() => void move("approve")} className={btnPrimary}>
+                      {t.confirmGo}
+                    </button>
+                    <button onClick={() => setConfirming(false)} className={btnGhost}>
+                      {t.cancel}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                movesFor(me, a).map((m) => (
+                  <button key={m} disabled={busy} onClick={() => void move(m)} className={`block w-full ${m === "return" || m === "reopen" ? btnGhost : btnPrimary}`}>
+                    {t.moves[m]}
+                  </button>
+                ))
+              )}
+            </Card>
+          )}
+
+          {(releases.length > 0 || a.heldBack) && (
+            <Card className="space-y-2">
+              <p className="font-semibold">{t.online}</p>
+              {a.heldBack && <p className="text-warn">{t.heldBack}</p>}
+              {releases.map(([p, r]) => (
+                <div key={p} className="border-t border-rule pt-2 first:border-0 first:pt-0">
+                  <p className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{surface(p as PaperId).name}</span>
+                    <span className={r!.state === "error" ? "text-warn" : r!.state === "published" || r!.state === "scheduled" ? "text-good" : "text-secondary"}>
+                      {t.release[r!.state]}
+                      {r!.state === "scheduled" && r!.when ? ` · ${when(r!.when)}` : ""}
+                    </span>
+                  </p>
+                  {r!.link && r!.state !== "offline" && (
+                    <a href={r!.link} target="_blank" rel="noreferrer" className="text-xs underline">
+                      {t.view} ↗
+                    </a>
+                  )}
+                  {r!.message && <p className="text-xs text-secondary">{r!.message}</p>}
+                </div>
+              ))}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {canRelease(me) && a.stage === "approved" && releases.some(([, r]) => r!.state === "error") && (
+                  <button disabled={busy} onClick={() => void release("retry")} className={btnGhost}>
+                    {t.tryAgain}
+                  </button>
+                )}
+                {canTakeOffline(me) && !a.heldBack && releases.some(([, r]) => r!.state === "published" || r!.state === "scheduled") && (
+                  <button disabled={busy} onClick={() => void release("offline")} className={btnGhost}>
+                    {t.takeOffline}
+                  </button>
+                )}
+                {canRelease(me) && a.heldBack && a.stage === "approved" && (
+                  <button disabled={busy} onClick={() => void release("online")} className={btnGhost}>
+                    {t.backOnline}
+                  </button>
+                )}
               </div>
-            )}
-            {movesFor(me, a).map((m) => (
-              <button key={m} disabled={busy} onClick={() => void move(m)} className={`block w-full ${m === "return" || m === "reopen" ? btnGhost : btnPrimary}`}>
-                {t.moves[m]}
-              </button>
-            ))}
-          </Card>
+            </Card>
+          )}
 
           <Card className="space-y-3">
             <label className="block font-medium">
@@ -241,7 +350,14 @@ export default function ArticlePage() {
                 </p>
               </div>
             ))}
-            <textarea rows={3} aria-label={returning ? t.returnWhy : t.notePlaceholder} placeholder={returning ? t.returnWhy : t.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} className={`${inputCls} ${returning ? "border-warn!" : ""}`} />
+            <textarea
+              rows={3}
+              aria-label={returning ? t.returnWhy : t.notePlaceholder}
+              placeholder={returning ? t.returnWhy : t.notePlaceholder}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className={`${inputCls} ${returning ? "border-warn!" : ""}`}
+            />
             <button disabled={busy || !note.trim()} onClick={() => void (returning ? move("return") : comment())} className={btnGhost}>
               {returning ? t.moves.return : t.send}
             </button>

@@ -59,6 +59,24 @@ export interface Article {
   notes: Note[];
   history: { by: string; at: string; move: string }[];
   updatedAt: string;
+  /** Taken off the websites by hand; stays off until put back. */
+  heldBack?: boolean;
+  /** Where it stands on each paper's website. Written by the server only. */
+  releases?: Partial<Record<PaperId, Release>>;
+}
+
+export type ReleaseState = "scheduled" | "published" | "offline" | "notConnected" | "error";
+export interface Release {
+  state: ReleaseState;
+  /** The WordPress post, once there is one. */
+  postId?: number;
+  link?: string;
+  /** When it goes or went out, site time. */
+  when?: string;
+  message?: string;
+  at: string;
+  /** Our photo file → WordPress media id, so a photo is uploaded once. */
+  media?: Record<string, number>;
 }
 
 export type ArticleRow = Omit<Article, "body" | "notes" | "history">;
@@ -117,6 +135,11 @@ export function canSee(me: Me, a: Pick<Article, "stage" | "authorId">): boolean 
   if (a.authorId === me.id) return true;
   return me.role !== "writer" && a.stage !== "draft";
 }
+
+/** Who publishes to the websites (and so the app): the people who approve. */
+export const canRelease = (me: Me) => LEAD.includes(me.role);
+/** Taking an article off the websites is an emergency stop: the owner may too. */
+export const canTakeOffline = (me: Me) => LEAD.includes(me.role) || me.role === "owner";
 
 export const canManageStaff = (me: Me) => me.role === "chief" || me.role === "owner";
 export const countWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;

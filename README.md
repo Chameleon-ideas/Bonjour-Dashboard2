@@ -52,7 +52,9 @@ from daily impression and click rows in the database.
 
 `/newsroom`: writers submit articles with photos; editors select, check and approve them, and choose print, website and app.
 Separate sign-in with roles. On the emulator, test accounts are `writer|subeditor|editor|chief|owner@test.example`, password
-`journal-test` (invented people). See `Docs/current/04-NEWSROOM-REQUIREMENTS.md`.
+`journal-test` (invented people). Approving publishes to the papers' websites listed in `HUB_WP_NEWS`; locally that is the
+test WordPress (run `tool/local_wp_news_user.sh` in the app repo once, then put its line in `.env.development.local`).
+See `Docs/current/04-NEWSROOM-REQUIREMENTS.md`.
 
 ## Screens
 
