@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { addDays, advertiserName, bookedBy, monthRange, revenue, slotName, soldShare, statusOf, SURFACES, upcomingWeeks, type Space, type Surface } from "@/lib/data";
+import { addDays, advertiserName, bookedAll, monthRange, revenue, slotName, soldShare, statusOf, SURFACES, upcomingWeeks, type Space, type Surface } from "@/lib/data";
 import { fmtDate, fmtMoney, fmtNum, fmtPct } from "@/lib/i18n";
 import { useHub } from "@/lib/store";
 import { Card, Kpi, PageTitle, StatusText, useData, Where } from "@/components/ui";
@@ -60,13 +60,14 @@ export default function Inventory() {
                           </span>
                         </td>
                         {weeks.map((w) => {
-                          const c = bookedBy(campaigns, s.id, sl.id, w);
-                          const name = c ? advertiserName(advertisers, c.advertiserId) : "";
+                          const all = bookedAll(campaigns, s.id, sl.id, w);
+                          const c = all[0];
+                          const name = all.map((x) => advertiserName(advertisers, x.advertiserId)).join(" · ");
                           return (
                             <td key={w} className="px-0.5 py-1">
                               {c ? (
                                 <Link href={`/campaigns/${c.id}`} className="block truncate rounded-md bg-brand px-2 py-1.5 text-paper hover:bg-brand-2" title={`${name} · ${c.name}`}>
-                                  {name}
+                                  {all.length > 1 ? `${all.length} × ${name}` : name}
                                 </Link>
                               ) : (
                                 <div className="rounded-md border border-good/50 bg-ok-tint px-2 py-1.5 text-good">{t.place.open}</div>

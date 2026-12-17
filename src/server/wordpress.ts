@@ -114,6 +114,15 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
   const web = c.slots.map((s) => WEB_SIDEBAR[s]).filter(Boolean);
   const app = c.surfaces.includes("app") ? c.slots.map((s) => APP_SIDEBAR[s]).filter(Boolean) : [];
 
+  // Targeting: category names as on the sites, and our newsroom articles turned
+  // into each site's own post ids. The sponsor line names the advertiser.
+  const fs = await db();
+  const articleDocs = await Promise.all((c.articles ?? []).map((a) => fs.collection("articles").doc(a).get()));
+  const postsOn = (paper: PaperId) =>
+    articleDocs.map((d) => (d.data()?.releases as Record<string, { postId?: number }> | undefined)?.[paper]?.postId).filter((n): n is number => !!n);
+  const sponsor = c.sponsor ? String((await fs.collection("advertisers").doc(c.advertiserId).get()).data()?.name ?? "") : "";
+  const targeted = (c.categories?.length ?? 0) + (c.articles?.length ?? 0) > 0;
+
   let image: Buffer | null = null;
   if (c.creative.type === "image" && c.creative.file) {
     image = await readFile("uploads", c.creative.file);
@@ -123,7 +132,11 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
     (Object.entries(sites) as [PaperId, Site][]).map(async ([paper, site]) => {
       const webHere = c.surfaces.includes(paper) ? web : [];
       try {
-        if (!webHere.length && !app.length) {
+        if (targeted && (c.articles?.length ?? 0) && !(c.categories?.length ?? 0) && !postsOn(paper).length) {
+          await call(site, "DELETE", route);
+          return await record(c.id, paper, "skipped", "None of the chosen articles is published on this paper.");
+        }
+        if (!webHere.length && !(targeted ? [] : app).length) {
           await call(site, "DELETE", route);
           return await record(c.id, paper, "removed", "Not booked on this paper.");
         }
@@ -142,7 +155,12 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
           start: c.start,
           end: c.end,
           web: webHere,
-          app,
+          // Targeted ads need the article being read; the app does not say which yet.
+          app: targeted ? [] : app,
+          categories: c.categories ?? [],
+          posts: postsOn(paper),
+          targeted,
+          sponsor,
         });
         await call(site, "PUT", route, body);
         const where = [webHere.length ? `website (${webHere.join(", ")})` : "", app.length ? `app (${app.join(", ")})` : ""]

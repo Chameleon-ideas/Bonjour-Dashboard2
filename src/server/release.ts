@@ -194,7 +194,24 @@ export async function releaseArticle(a: Article): Promise<Article> {
   }
 
   await (await db()).collection("articles").doc(a.id).update({ releases });
+  await refreshSponsors(a.id);
   return { ...a, releases };
+}
+
+/** Ads booked on this article learn its new post ids (or lose them). Never throws. */
+async function refreshSponsors(articleId: string) {
+  try {
+    const { campaignById } = await import("./repo");
+    const { publishCampaign } = await import("./wordpress");
+    const hits = await (await db()).collection("campaigns").where("articles", "array-contains", articleId).get();
+    for (const d of hits.docs) {
+      if (d.data().deletedAt) continue;
+      const c = await campaignById(d.id);
+      if (c) await publishCampaign(c);
+    }
+  } catch (e) {
+    console.error("Could not update the ads booked on this article", e);
+  }
 }
 
 /** Which papers' websites are connected; never the credentials. */

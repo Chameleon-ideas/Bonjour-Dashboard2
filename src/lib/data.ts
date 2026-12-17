@@ -60,6 +60,12 @@ export interface Campaign {
   linkUrl: string;
   /** What the advertiser pays for the whole campaign, CAD before tax. null = not entered. Team only. */
   price: number | null;
+  /** Website only: show only on articles in these categories (names as on the sites). Empty: everywhere. */
+  categories: string[];
+  /** Website only: show only on these newsroom articles. Empty: everywhere. */
+  articles: string[];
+  /** Print "Presented by <advertiser>" at the top of the articles it targets. */
+  sponsor: boolean;
   /** Totals keyed "YYYY-MM", all surfaces. */
   monthly: Record<string, Totals>;
   /** Totals keyed surface then "YYYY-MM". */
@@ -109,6 +115,12 @@ export function statusOf(c: Pick<Campaign, "start" | "end">, today: string): Sta
 }
 
 /** Which campaign, if any, holds this slot on this surface during the given week. */
+/** Every campaign in this space that week. Several take turns, one per page view. */
+export function bookedAll(campaigns: Campaign[], s: SurfaceId, slotId: string, weekStart: string) {
+  const weekEnd = addDays(weekStart, 6);
+  return campaigns.filter((c) => c.surfaces.includes(s) && c.slots.includes(slotId) && c.start <= weekEnd && c.end >= weekStart);
+}
+
 export function bookedBy(campaigns: Campaign[], s: SurfaceId, slotId: string, weekStart: string, ignoreId?: string) {
   const weekEnd = addDays(weekStart, 6);
   return campaigns.find(

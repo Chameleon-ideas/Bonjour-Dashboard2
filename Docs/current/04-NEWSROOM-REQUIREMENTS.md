@@ -42,9 +42,29 @@ website and app; the owner approves the whole print issue (not built yet); nobod
 - Known: "today" uses the Hub server's date; the sites are on Toronto time.
 - Checked: 17 publishing checks (`release.mjs` in the session scratchpad) against the local test site.
 
+## Built (step 4, local test WordPress): ads take turns, category and article ads, "Présenté par"
+- Category names in the newsroom and for ads now match the five live sites exactly (read from their public category
+  lists 2026-12-18: e.g. "Sports & Loisirs", "Actualités", "Ontario & Canada"); before, "Sports et loisirs" would have
+  posted without a category.
+- **Several ads in one space take turns** on the website: one per visit, picked in the reader's browser (the sites cache
+  pages), only the shown one counted. Inventory shows "2 × A · B"; booking a taken space warns "shared, the ads take turns".
+  App: the order changes every 5 minutes (its cache); the app still shows the first one it gets.
+- **Campaign → "Which pages"**: categories and/or specific newsroom articles. On those pages the ad takes the space from
+  the general ads; it also shows on that category's page. **"Présenté par <advertiser>"** line above the article, optional,
+  only for targeted ads. Website only for now: the app does not tell the site which article is being read.
+- When a targeted article is published (or taken down), its ads are re-sent automatically with the new post id.
+- Plugin change: `bonjour-ontario-app/wordpress/alto-hub-ads.php` (uncommitted there). **Installing it on a live site is
+  ask-twice (doc 03).**
+- Checked: 12 ad checks (`check.mjs`), 8 visits in Chrome (ads alternated, one view counted per visit), newsroom and
+  publishing checks rerun, `next build`.
+- Known: a campaign's start date is compared with the site's own date (the local test site runs on UTC).
+- Still open: app side (targeted ads, sponsor line, the spoken "presented by" for audio, rotation in the app); weights
+  (e.g. one ad shown twice as often); named sizes (square, side panel); what the client means by "ad tags" (the Hub already
+  takes third-party ad code for websites).
+
 ## Not built yet
 Print issue planning, layout and the printer PDF; owner sign-off;
-Word file import; ad inventory with several ads per space; category and article ads; audio sponsor booking; the ad pages
+Word file import; audio sponsor booking; the ad pages
 still use the optional shared `HUB_PASSWORD`, not staff roles (ad sales role to add).
 A real (non-emulator) project starts with no staff: a way to create the first chief editor is still needed.
 

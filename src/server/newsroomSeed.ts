@@ -23,7 +23,7 @@ const TEXT =
 const ARTICLES: [string, string, string, string[], Stage][] = [
   ["Un marché d'hiver s'installe au centre-ville", "writer", "Société", ["metropolitain"], "submitted"],
   ["La bibliothèque prolonge ses heures", "writer2", "Culture", ["regional", "bonjour"], "submitted"],
-  ["Le club de hockey vise les séries", "writer", "Sports et loisirs", ["laction"], "selected"],
+  ["Le club de hockey vise les séries", "writer", "Sports & Loisirs", ["laction"], "selected"],
   ["Une nouvelle clinique ouvre ses portes", "writer2", "Santé", ["rempart"], "checked"],
   ["Les élèves présentent leurs inventions", "writer", "Éducation", ["metropolitain", "bonjour"], "approved"],
   ["Portrait d'une boulangère matinale", "writer", "Affaires", ["regional"], "draft"],

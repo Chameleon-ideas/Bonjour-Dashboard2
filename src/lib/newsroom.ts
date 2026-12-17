@@ -12,7 +12,8 @@ export type Stage = (typeof STAGES)[number];
 export const CHANNELS = ["print", "web", "app"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
-export const CATEGORIES = ["Société", "Affaires", "Culture", "Sports et loisirs", "Santé", "Éducation", "Politique", "Jeunesse"] as const;
+/** Spelled exactly as on the five papers' websites (read 2026-12-18), so posts and ads match by name. */
+export const CATEGORIES = ["Actualités", "Société", "Culture", "Éducation", "Affaires", "Santé", "Politique", "Sports & Loisirs", "Ontario & Canada", "Jeunesse", "Emplois"] as const;
 
 export const MOVES = ["submit", "select", "return", "check", "approve", "reopen"] as const;
 export type Move = (typeof MOVES)[number];

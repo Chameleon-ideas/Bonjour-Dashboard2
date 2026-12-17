@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { FieldValue, type DocumentData, type DocumentSnapshot, type Query } from "firebase-admin/firestore";
 import { db, saveFile, validId } from "./db";
+import { CATEGORIES } from "@/lib/newsroom";
 import {
   addDays,
   mondayOf,
@@ -104,6 +105,9 @@ function toCampaign(r: Doc, rows: StatDoc[]): Campaign {
     creative: r.creative,
     linkUrl: r.linkUrl,
     price: r.price ?? null,
+    categories: r.categories ?? [],
+    articles: r.articles ?? [],
+    sponsor: r.sponsor ?? false,
     monthly,
     bySurface,
   };
@@ -402,6 +406,27 @@ export interface CampaignPatch {
   price?: unknown;
   surfaces?: unknown;
   slots?: unknown;
+  categories?: unknown;
+  articles?: unknown;
+  sponsor?: unknown;
+}
+
+/** Categories and articles to show on, and the "Presented by" line. Website only. */
+async function checkTarget(p: CampaignPatch, cur: { categories?: string[]; articles?: string[]; sponsor?: boolean; surfaces: string[] }) {
+  const categories = Array.isArray(p.categories) ? [...new Set(p.categories.map(String))] : (cur.categories ?? []);
+  if (categories.some((c) => !(CATEGORIES as readonly string[]).includes(c))) throw new InputError("category");
+  let articles = Array.isArray(p.articles) ? [...new Set(p.articles.map(String))] : (cur.articles ?? []);
+  if (articles.length > 50) throw new InputError("articles");
+  if (Array.isArray(p.articles)) {
+    const fs = await db();
+    const found = await Promise.all(articles.map((a) => (validId(a) ? fs.collection("articles").doc(a).get() : null)));
+    articles = articles.filter((_, i) => found[i]?.exists);
+  }
+  const sponsor = p.sponsor !== undefined ? p.sponsor === true : (cur.sponsor ?? false);
+  // A "Presented by" line on every article of every paper is not a sponsorship.
+  if (sponsor && !categories.length && !articles.length) throw new InputError("sponsorNeedsTarget");
+  if ((categories.length || articles.length) && !cur.surfaces.some((s) => s !== "app")) throw new InputError("targetWebOnly");
+  return { categories, articles, sponsor };
 }
 
 export async function updateCampaign(id: string, p: CampaignPatch) {
@@ -416,7 +441,9 @@ export async function updateCampaign(id: string, p: CampaignPatch) {
   const name = p.name !== undefined ? String(p.name).trim().slice(0, 120) || cur.name : cur.name;
   const linkUrl = p.linkUrl !== undefined ? checkUrl(String(p.linkUrl)) : cur.linkUrl;
   const price = p.price !== undefined ? checkPrice(p.price) : (cur.price ?? null);
+  const target = await checkTarget(p, { ...cur, surfaces });
   await (await ref("campaigns", id)).update({
+    ...target,
     name,
     start,
     end,
@@ -437,8 +464,9 @@ export async function deleteCampaign(id: string) {
 export async function serve(surfaceId: string, slotId: string) {
   const today = todayIso();
   const r = (await list("campaigns"))
-    .filter((c) => c.surfaces.includes(surfaceId) && c.slots.includes(slotId) && c.start <= today && c.end >= today)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    .filter((c) => c.surfaces.includes(surfaceId) && c.slots.includes(slotId) && c.start <= today && c.end >= today && !c.categories?.length && !c.articles?.length)
+    // Several ads in one space take turns: one at random per request.
+    .sort(() => Math.random() - 0.5)[0];
   if (!r) return null;
   return {
     campaignId: r.id,

@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { advertiserName, slotName, statusOf, SURFACES, totalsOf, type Campaign, type SurfaceId } from "@/lib/data";
 import { errText, fmtDate, fmtMoney, fmtNum, fmtPct } from "@/lib/i18n";
+import { CATEGORIES } from "@/lib/newsroom";
 import { api, useHub } from "@/lib/store";
 import { btnGhost, btnPrimary, Card, Chip, DeleteButton, inputCls, PageTitle, StatusText, useData, Where } from "@/components/ui";
 
@@ -24,7 +25,7 @@ export default function CampaignPage() {
     );
   }
   // Keyed so the edit form resets when the saved record changes.
-  return <CampaignView key={JSON.stringify([c.name, c.start, c.end, c.linkUrl, c.price, c.surfaces, c.slots])} c={c} />;
+  return <CampaignView key={JSON.stringify([c.name, c.start, c.end, c.linkUrl, c.price, c.surfaces, c.slots, c.categories, c.articles, c.sponsor])} c={c} />;
 }
 
 function CampaignView({ c }: { c: Campaign }) {
@@ -40,6 +41,16 @@ function CampaignView({ c }: { c: Campaign }) {
   const [price, setPrice] = useState(c.price === null ? "" : String(c.price));
   const [surfaces, setSurfaces] = useState<SurfaceId[]>(c.surfaces);
   const [slotIds, setSlotIds] = useState<string[]>(c.slots);
+  const [cats, setCats] = useState<string[]>(c.categories);
+  const [arts, setArts] = useState<string[]>(c.articles);
+  const [sponsor, setSponsor] = useState(c.sponsor);
+  const [newsroom, setNewsroom] = useState<NewsArticle[] | null>(null);
+
+  useEffect(() => {
+    void api<{ articles: NewsArticle[] }>("GET", "/api/ads/articles").then((r) => !r.error && setNewsroom(r.articles));
+  }, []);
+  const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const targeted = c.categories.length > 0 || c.articles.length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +75,7 @@ function CampaignView({ c }: { c: Campaign }) {
       const k = slots.find((s) => s.id === x)?.kind;
       return (k === "web" && hasWeb) || (k === "app" && hasApp);
     });
-    const r = await api("PATCH", `/api/campaigns/${c.id}`, { name, start, end, linkUrl, price, surfaces, slots: keep });
+    const r = await api("PATCH", `/api/campaigns/${c.id}`, { name, start, end, linkUrl, price, surfaces, slots: keep, categories: cats, articles: arts, sponsor: sponsor && (cats.length > 0 || arts.length > 0) });
     setBusy(false);
     if (r.error) return setError(r.error);
     setEditing(false);
@@ -123,6 +134,21 @@ function CampaignView({ c }: { c: Campaign }) {
                 <div>
                   <dt className="text-secondary">{t.campaign.price}</dt>
                   <dd className="tabular mt-1">{c.price === null ? "—" : fmtMoney(c.price, lang)}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-secondary">{t.campaign.target}</dt>
+                  <dd className="mt-1">
+                    {!targeted
+                      ? t.campaign.everywhere
+                      : [
+                          c.categories.length ? `${t.campaign.categories}: ${c.categories.join(", ")}` : "",
+                          c.articles.length ? `${t.campaign.articlesLabel}: ${c.articles.map((id) => newsroom?.find((a) => a.id === id)?.title ?? id).join(", ")}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                    {c.sponsor && <span className="block">✓ {t.campaign.sponsorShort}</span>}
+                    {targeted && c.surfaces.includes("app") && <span className="block text-xs text-secondary">{t.campaign.targetApp}</span>}
+                  </dd>
                 </div>
               </dl>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5">
@@ -199,6 +225,44 @@ function CampaignView({ c }: { c: Campaign }) {
                   </label>
                 )}
               </div>
+              <div className="space-y-3 rounded-lg border border-rule p-3 text-sm">
+                <h2 className="font-semibold">{t.campaign.target}</h2>
+                <p className="text-xs text-secondary">{t.campaign.targetNote}</p>
+                <div>
+                  <p className="font-medium">{t.campaign.categories}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {CATEGORIES.map((k) => (
+                      <Chip key={k} on={cats.includes(k)} onClick={() => setCats(flip(cats, k))}>
+                        {k}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="font-medium">{t.campaign.articlesLabel}</p>
+                  {newsroom && !newsroom.length && <p className="mt-1 text-xs text-secondary">{t.campaign.noArticles}</p>}
+                  <ul className="mt-1.5 max-h-48 space-y-1 overflow-y-auto">
+                    {newsroom?.map((a) => (
+                      <li key={a.id}>
+                        <label className="flex items-start gap-2">
+                          <input type="checkbox" className="mt-1" checked={arts.includes(a.id)} onChange={() => setArts(flip(arts, a.id))} />
+                          <span>
+                            {a.title}{" "}
+                            <span className="text-xs text-secondary">
+                              · {a.category} · {a.live.length ? a.live.map((p) => SURFACES.find((s) => s.id === p)?.name ?? p).join(", ") : t.campaign.notLiveYet}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {!cats.length && !arts.length && <p className="text-xs text-secondary">→ {t.campaign.everywhere}</p>}
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" disabled={!cats.length && !arts.length} checked={sponsor && (cats.length > 0 || arts.length > 0)} onChange={(e) => setSponsor(e.target.checked)} />
+                  {t.campaign.sponsor}
+                </label>
+              </div>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-secondary">{t.place.from}</span>
                 <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="rounded-lg border border-chip bg-paper px-3 py-2" />
@@ -262,6 +326,15 @@ function CampaignView({ c }: { c: Campaign }) {
       </div>
     </>
   );
+}
+
+interface NewsArticle {
+  id: string;
+  title: string;
+  category: string;
+  planned: string;
+  papers: string[];
+  live: string[];
 }
 
 interface PublishRow {

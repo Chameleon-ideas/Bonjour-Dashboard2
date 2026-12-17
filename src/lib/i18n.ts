@@ -15,7 +15,7 @@ const fr = {
   errors: {
     price: "Prix invalide.", name: "Le nom est obligatoire.", email: "Adresse courriel invalide.", dates: "Les dates ne sont pas valides.",
     surfaces: "Choisissez au moins un journal.", slots: "Choisissez un emplacement pour chaque type (site web, app).",
-    appTag: "L'app accepte seulement des images (SOW §9).", noEmail: "Cet annonceur n'a pas de courriel de contact.", networkCode: "Le code réseau ne contient que des chiffres.", file: "Téléversez une image.", fileType: "Format d'image non pris en charge (PNG, JPG, GIF, WebP).",
+    appTag: "L'app accepte seulement des images (SOW §9).", category: "Catégorie inconnue.", articles: "50 articles au maximum.", sponsorNeedsTarget: "« Présenté par » demande au moins une catégorie ou un article.", targetWebOnly: "Les catégories et articles visent les sites web : choisissez au moins un journal.", noEmail: "Cet annonceur n'a pas de courriel de contact.", networkCode: "Le code réseau ne contient que des chiffres.", file: "Téléversez une image.", fileType: "Format d'image non pris en charge (PNG, JPG, GIF, WebP).",
     fileSize: "Image trop lourde (2 Mo maximum).", tag: "Collez une balise publicitaire.", size: "Format invalide (10 à 2000 px).",
     url: "Lien invalide (http ou https).", advertiser: "Annonceur introuvable.", hasCampaigns: "Impossible : cet annonceur a des campagnes.",
     slotInUse: "Impossible : des campagnes utilisent cet emplacement.", notFound: "Introuvable.", network: "Le serveur ne répond pas.",
@@ -51,7 +51,7 @@ const fr = {
     availability: "Disponibilités", booked: "Réservé", open: "Libre",
     appTagBlocked: "L'app n'accepte que des images. Une balise publicitaire dans l'app ferait entrer un réseau publicitaire, exclu par le contrat (SOW §9). L'app a été retirée de cette campagne.",
     appNeedsImage: "L'app accepte seulement des images téléversées.",
-    conflict: "Déjà réservé pendant ces dates :",
+    conflict: "Partagé pendant ces dates (les annonces s'affichent à tour de rôle) :",
     save: "Réserver la campagne", saved: "Campagne réservée.", view: "Voir la campagne",
   },
   campaign: {
@@ -62,6 +62,10 @@ const fr = {
     wp: "Publication WordPress", wpNone: "Aucun site WordPress connecté (HUB_WP_SITES). Rien n'est publié.",
     wpNever: "Pas encore publiée.", wpRepublish: "Publier de nouveau", wpPublishing: "Publication…",
     wpStates: { published: "Publiée", removed: "Retirée", skipped: "Non publiée", error: "Erreur" } as Record<string, string>,
+    target: "Sur quelles pages", everywhere: "Partout (tous les articles et pages)", targetNote: "Sites web seulement pour l'instant. Sur ces pages, cette annonce prend la place des autres.",
+    categories: "Catégories", articlesLabel: "Articles précis", noArticles: "Aucun article approuvé dans la salle de rédaction.", notLiveYet: "pas encore en ligne",
+    sponsor: "Afficher « Présenté par » avec le nom de l'annonceur en haut de ces articles", sponsorShort: "« Présenté par » en haut des articles",
+    targetApp: "Ciblée : pas dans l'app pour l'instant (l'app ne dit pas encore quel article est lu).",
   },
   outbox: {
     title: "Courriels", kicker: "Rapports mensuels et rappels",
@@ -139,7 +143,7 @@ const en: Dict = {
   errors: {
     price: "Invalid price.", name: "Name is required.", email: "Invalid email address.", dates: "The dates aren't valid.",
     surfaces: "Choose at least one paper.", slots: "Choose a slot for each type (website, app).",
-    appTag: "The app accepts images only (SOW §9).", noEmail: "This advertiser has no contact email.", networkCode: "The network code is digits only.", file: "Upload an image.", fileType: "Unsupported image type (PNG, JPG, GIF, WebP).",
+    appTag: "The app accepts images only (SOW §9).", category: "Unknown category.", articles: "50 articles at most.", sponsorNeedsTarget: "\"Presented by\" needs at least one category or article.", targetWebOnly: "Categories and articles are for the websites: choose at least one paper.", noEmail: "This advertiser has no contact email.", networkCode: "The network code is digits only.", file: "Upload an image.", fileType: "Unsupported image type (PNG, JPG, GIF, WebP).",
     fileSize: "Image too large (2 MB maximum).", tag: "Paste an ad tag.", size: "Invalid size (10 to 2000 px).",
     url: "Invalid link (http or https).", advertiser: "Advertiser not found.", hasCampaigns: "Can't delete: this advertiser has campaigns.",
     slotInUse: "Can't delete: campaigns use this slot.", notFound: "Not found.", network: "The server isn't responding.",
@@ -175,7 +179,7 @@ const en: Dict = {
     availability: "Availability", booked: "Booked", open: "Open",
     appTagBlocked: "The app accepts images only. An ad tag in the app would bring in an ad network, which the contract excludes (SOW §9). The app was removed from this campaign.",
     appNeedsImage: "The app accepts uploaded images only.",
-    conflict: "Already booked during these dates:",
+    conflict: "Shared during these dates (the ads take turns):",
     save: "Book the campaign", saved: "Campaign booked.", view: "View the campaign",
   },
   campaign: {
@@ -186,6 +190,10 @@ const en: Dict = {
     wp: "WordPress publishing", wpNone: "No WordPress site connected (HUB_WP_SITES). Nothing is published.",
     wpNever: "Not published yet.", wpRepublish: "Publish again", wpPublishing: "Publishing…",
     wpStates: { published: "Published", removed: "Removed", skipped: "Not published", error: "Error" },
+    target: "Which pages", everywhere: "Everywhere (all articles and pages)", targetNote: "Websites only for now. On these pages this ad takes the space from the others.",
+    categories: "Categories", articlesLabel: "Specific articles", noArticles: "No approved articles in the newsroom.", notLiveYet: "not online yet",
+    sponsor: "Show \"Presented by\" with the advertiser's name at the top of these articles", sponsorShort: "\"Presented by\" at the top of articles",
+    targetApp: "Targeted: not in the app for now (the app doesn't say yet which article is being read).",
   },
   outbox: {
     title: "Emails", kicker: "Monthly reports and reminders",
