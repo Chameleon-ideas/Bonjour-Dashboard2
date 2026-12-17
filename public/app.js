@@ -1,6 +1,6 @@
 /* Bonjour Ontario · Audience & Advertising Dashboard (demo)
    Every number in this file is invented sample data, scaled by the filters so the demo feels live.
-   Inventory & ads, Advertiser reports and the downloads on Overview show real figures instead: see live.js. */
+   Inventory & ads, Advertiser reports, and the downloads and ad figures on Overview, do not use these numbers: see live.js. */
 (() => {
   "use strict";
 
@@ -122,8 +122,7 @@
       ${window.BOLive.downloadKpis()}
       ${kpi("Monthly active readers" + SAMPLE, noApp ? "—" : fmt(BASE.mau * paper().share * PLATFORM[state.platform] * chan()), noApp ? na() : delta(0.163))}
       ${kpi("Articles listened to" + SAMPLE, noApp ? "—" : fmt(BASE.listens * f), noApp ? na() : delta(0.291))}
-      ${kpi("Ad impressions · app" + SAMPLE, noApp ? "—" : fmt(BASE.impressions * f), noApp ? na() : delta(0.188))}
-      ${kpi("Ad revenue · app, this month" + SAMPLE, noApp ? "—" : money(BASE.revenue * paper().share * RANGE[state.range] * PLATFORM[state.platform] / 3), noApp ? na() : delta(0.12, "vs previous month"))}
+      ${window.BOLive.adKpis()}
       ${window.BOLive.downloadChart()}
       <div class="card span-4"><h2>Listens by paper${SAMPLE}</h2><p class="sub">Narrated articles played in the app</p>${hbars(listenRows)}</div>
       <div class="card span-12"><h2>Most-listened articles${SAMPLE}</h2><p class="sub">Firebase · listens and average completion</p>
@@ -257,7 +256,7 @@
   });
   const fromHash = () => { const h = location.hash.slice(1); if (RENDER[h]) state.page = h; };
   window.addEventListener("hashchange", () => { fromHash(); render(); window.BOLive.open(state.page); });
-  window.BOLive.init({ state, render, kpi, fmt, pct, hbars, lineChart, na, paper, toast });
+  window.BOLive.init({ state, render, kpi, fmt, money, pct, hbars, lineChart, na, paper, toast });
   fromHash();
   render();
   window.BOLive.open(state.page);

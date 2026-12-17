@@ -52,7 +52,7 @@ from daily impression and click rows in the database.
 
 | Route | What it shows | Source |
 |---|---|---|
-| `/` | The dashboard, in the design of `bonjour-ontario-dashboard-demo` (static files in `public/`). **Inventory & ads** and **Advertiser reports** show the Hub's own records (`public/live.js`, `/api/dashboard`). **Android downloads** on Overview come from Google Play (`/api/downloads`). **Everything else still shows invented figures** | Dashboard demo |
+| `/` | The dashboard, in the design of `bonjour-ontario-dashboard-demo` (static files in `public/`). **Inventory & ads** and **Advertiser reports** show the Hub's own records (`public/live.js`, `/api/dashboard`). **Android downloads** on Overview come from Google Play (`/api/downloads`); **ad revenue** and **website ad impressions** from the Hub's records (`/api/ads`), tagged "Test data" while the database holds the sample advertisers. **Everything else still shows invented figures** | Dashboard demo |
 | `/campaigns` | Monthly impressions, clicks, CTR, live campaigns; impressions by week (web vs app); campaign table | Deck p. 11 |
 | `/place` | Book an ad: image or ad tag, papers + app, slot, dates, fit check with suggested slot, availability | Deck p. 13 |
 | `/reports` | Branded campaign report in the advertiser's language; PDF (print), Excel (CSV), secure link, monthly email | Deck p. 12 |

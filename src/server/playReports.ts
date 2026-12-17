@@ -88,6 +88,8 @@ export interface Downloads {
   /** First and last day Google has reported. The periods end on `to`, not today: reports run days behind. */
   from?: string;
   to?: string;
+  /** First day of the period asked for. */
+  start?: string;
   total?: number;
   /** The same number of days just before, or null when the reports do not reach back that far. */
   previous?: number | null;
@@ -113,6 +115,7 @@ export async function androidDownloads(range: number): Promise<Downloads> {
     connected: true,
     from,
     to,
+    start,
     total: sum(start, range),
     previous: before >= from ? sum(before, range) : null,
     weeks: Array.from({ length: WEEKS }, (_, i) => {

@@ -1,6 +1,7 @@
 /* The dashboard's real figures.
    Inventory & ads and Advertiser reports: the Hub's own records, from /api/dashboard.
    Downloads on Overview: Google Play, from /api/downloads.
+   Ad revenue and ad impressions on Overview: the Hub's own records, from /api/ads.
    Everything else still shows the demo's sample figures. */
 window.BOLive = (() => {
   "use strict";
@@ -55,6 +56,9 @@ window.BOLive = (() => {
     if (ui.state.page === "overview") ui.render();
   }
   const flat = t => `<p class="delta flat">${t}</p>`;
+  /** The line under a total: the period before, or why there is none. `since` is the first day ever counted. */
+  const versus = (previous, since, start) => previous !== null ? `${ui.fmt(previous)} in the previous period`
+    : since > start ? `Counted since ${day(since)}` : "No full earlier period to compare";
   const dlReady = () => dl && dlRange === ui.state.range && !dlFailed;
   // The stores count the whole app. They know nothing of our papers, and channels need tracked links first.
   const dlSplit = () => ui.state.paper !== "all" || ui.state.channel !== "all";
@@ -70,7 +74,7 @@ window.BOLive = (() => {
     const { kpi, fmt, na, state } = ui, A = dl && dl.android, gap = androidGap();
     const android = state.platform === "web" || state.platform === "ios" ? ["—", na()]
       : gap ? ["—", flat(gap)]
-      : [fmt(A.total), flat(A.previous === null ? `Counted since ${day(A.from)}` : `${fmt(A.previous)} in the previous period`)];
+      : [fmt(A.total), flat(versus(A.previous, A.from, A.start))];
     const ios = state.platform === "web" || state.platform === "android" ? na() : flat("Not connected yet");
     return kpi("Downloads · iOS", "—", ios) + kpi("Downloads · Android", ...android);
   }
@@ -85,6 +89,41 @@ window.BOLive = (() => {
     return card(`Google Play Console, to ${day(dl.android.to)} · weeks starting on the date shown · iOS not connected yet`,
       lineChart([{ name: "Android", color: "#4f9e3f", values: weeks.map(w => w.installs), fill: true }],
         weeks.map(w => day(w.start).replace(/,.*/, "")), { top: most + (most % 2) })); // an even top keeps the axis in whole downloads
+  }
+
+  // ---------- Ad revenue and ad impressions on Overview ----------
+  let ads = null, adsKey = "", adsFailed = false, adsTurn = 0;
+  const adsWanted = () => `range=${ui.state.range}&paper=${HUB_ID[ui.state.paper] || ui.state.paper}`;
+  const adsReady = () => ads && adsKey === adsWanted() && !adsFailed;
+  async function loadAds() {
+    const mine = ++adsTurn, k = adsWanted();
+    adsFailed = false;
+    try {
+      const r = await fetch("/api/ads?" + k, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      if (mine !== adsTurn) return;
+      ads = d; adsKey = k;
+    } catch {
+      if (mine !== adsTurn) return;
+      adsFailed = true;
+    }
+    if (ui.state.page === "overview") ui.render();
+  }
+  function adKpis() {
+    const { kpi, fmt, money, state } = ui, onApp = state.platform === "ios" || state.platform === "android";
+    // Local databases hold invented advertisers: the sums are right, the money is not.
+    const test = adsReady() && ads.sample ? ` <span class="tag soon">Test data</span>` : "";
+    const gap = adsFailed ? `The Hub did not answer. <button class="mini" data-live="retry-ads">Try again</button>` : adsReady() ? "" : "Loading…";
+    let views, rev;
+    if (onApp) views = ["—", flat("App views are not counted yet")];
+    else if (gap) views = ["—", flat(gap)];
+    else if (state.channel !== "all") views = ["—", flat("Not split by channel")];
+    else { const V = ads.impressions; views = [fmt(V.total), flat(V.since ? versus(V.previous, V.since, V.start) : "No views counted yet")]; }
+    if (gap) rev = ["—", flat(gap)];
+    else if (onApp || state.platform === "web" || state.paper !== "all" || state.channel !== "all") rev = ["—", flat("Only for all papers, platforms and channels together")]; // a price covers the whole campaign
+    else { const R = ads.revenue; rev = [money(R.month), flat(`${money(R.lastMonth)} last month${R.unpriced ? ` · ${fmt(R.unpriced)} without a price` : ""}`)]; }
+    return kpi("Ad impressions · websites" + test, ...views) + kpi("Ad revenue · this month" + test, ...rev);
   }
 
   async function send(method, url, body) {
@@ -192,6 +231,7 @@ window.BOLive = (() => {
     const act = b.dataset.live;
     if (act === "retry") { data = null; load(); ui.render(); }
     if (act === "retry-downloads") { dl = null; loadDownloads(); ui.render(); }
+    if (act === "retry-ads") { ads = null; loadAds(); ui.render(); }
     if (act === "pick") { campaignId = b.dataset.id; month = ""; ui.render(); }
     if (act === "lang" && b.getAttribute("aria-pressed") !== "true") saveAdvertiser({ reportLang: b.dataset.value }, "Report language saved for this advertiser.");
     if (act === "link") makeLink();
@@ -212,11 +252,11 @@ window.BOLive = (() => {
     foot.dataset.demo ??= foot.textContent;
     sample.hidden = live;
     sample.dataset.demo ??= sample.textContent;
-    sample.textContent = page === "overview" ? "Downloads are real · figures marked Sample are not" : sample.dataset.demo;
+    sample.textContent = page === "overview" ? adsReady() && ads.sample ? "Figures marked Sample or Test data are not real" : "Figures marked Sample are not real" : sample.dataset.demo;
     if (page === "overview") document.querySelector(".refresh").textContent = dlReady() && dl.android.to ? `Google Play · to ${day(dl.android.to)}` : "Google Play";
     if (live) document.querySelector(".refresh").textContent = loadedAt ? `From the Hub · ${loadedAt.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}` : "From the Hub";
-    foot.textContent = live ? "Inventory and reports come from the Hub's database. Except for the downloads on Overview, the other dashboard pages still show invented sample figures."
-      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Everything marked Sample is invented to show the layout." : foot.dataset.demo;
+    foot.textContent = live ? "Inventory and reports come from the Hub's database. Except for the downloads and ad figures on Overview, the other dashboard pages still show invented sample figures."
+      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Ad revenue spreads each campaign's price over its dates, websites and app together. Sample figures are invented to show the layout; Test data is calculated from the Hub's made-up advertisers." : foot.dataset.demo;
     for (const id of ["f-range", "f-channel"]) { const s = document.getElementById(id); s.disabled = live; s.title = live ? "Does not apply to this page" : ""; }
     document.querySelector(".compare").hidden = live;
   }
@@ -228,6 +268,6 @@ window.BOLive = (() => {
     addEventListener("pageshow", e => { if (e.persisted && PAGES.includes(ui.state.page)) load(); });
   }
   /** Called when a page is opened or a filter changes. */
-  const open = page => { if (PAGES.includes(page)) load(); if (page === "overview" && !dlReady()) loadDownloads(); };
-  return { init, open, frame, onClick, inventory, reports, downloadKpis, downloadChart };
+  const open = page => { if (PAGES.includes(page)) load(); if (page === "overview") { loadAds(); if (!dlReady()) loadDownloads(); } };
+  return { init, open, frame, onClick, inventory, reports, downloadKpis, downloadChart, adKpis };
 })();

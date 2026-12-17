@@ -5,6 +5,8 @@ import { db, saveFile, validId } from "./db";
 import {
   addDays,
   mondayOf,
+  monthRange,
+  revenue,
   statusOf,
   SURFACE_IDS,
   todayIso,
@@ -136,6 +138,49 @@ export async function hubData(): Promise<HubData> {
     advertisers: adv,
     campaigns: camps.map((c) => toCampaign(c, rows)).sort((a, b) => a.end.localeCompare(b.end)),
     weekly: weekly(today, rows),
+  };
+}
+
+export interface AdFigures {
+  /** True when this database was filled with the invented sample advertisers. */
+  sample: boolean;
+  /** Campaign prices spread over their dates, whole calendar months. Same sum as /inventory. */
+  revenue: { month: number; lastMonth: number; unpriced: number };
+  /** Website ad views, up to today. App views are not counted until the app sends them.
+   *  `previous` is null when counting does not reach back over the whole earlier period. */
+  impressions: { start: string; total: number; previous: number | null; since: string | null };
+}
+
+/** The two ad figures on the dashboard's Overview. `paper` narrows the views only: a price covers the whole campaign. */
+export async function adFigures(range: number, paper?: SurfaceId): Promise<AdFigures> {
+  const today = todayIso();
+  const [camps, allStats, setup] = await Promise.all([list("campaigns"), stats(), find("meta", "setup")]);
+  const shown = new Set(camps.map((c) => c.id));
+  const start = addDays(today, 1 - range);
+  const before = addDays(start, -range);
+  let total = 0;
+  let earlier = 0;
+  let since: string | null = null;
+  for (const r of allStats) {
+    if (r.surface === "app" || !shown.has(r.campaignId) || (paper && r.surface !== paper)) continue;
+    for (const [dd, { i: n = 0 }] of Object.entries(r.days)) {
+      const day = `${r.month}-${dd}`;
+      if (day > today) continue;
+      if (!since || day < since) since = day;
+      if (day >= start) total += n;
+      else if (day >= before) earlier += n;
+    }
+  }
+  const campaigns = camps.map((c) => toCampaign(c, []));
+  const [from, to] = monthRange(today);
+  return {
+    sample: setup?.sample === true,
+    revenue: {
+      month: revenue(campaigns, from, to),
+      lastMonth: revenue(campaigns, ...monthRange(today, -1)),
+      unpriced: campaigns.filter((c) => c.price === null && c.start <= to && c.end >= from).length,
+    },
+    impressions: { start, total, previous: since && since <= before ? earlier : null, since },
   };
 }
 

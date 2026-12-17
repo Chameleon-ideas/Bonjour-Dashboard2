@@ -25,8 +25,9 @@ declarations match it (app repo, docs 14 and 15). Before analytics ships, all of
 | Overview | Downloads iOS | App Store Connect | Needs access (Admin or Account Holder creates the key) |
 | Overview | Monthly active readers | GA4 | Needs app release |
 | Overview | Listens, most-listened articles | `narration_started`; titles looked up in WordPress | Needs app release |
+| Overview | Ad impressions, websites | Our counter (`/api/ads`) | Built 2026-12-17 |
 | Overview | Ad impressions, app | Our counter | Needs app release |
-| Overview | Ad revenue | Price entered on each campaign | Built (all revenue, not app only) |
+| Overview | Ad revenue | Price entered on each campaign | Built, on Overview since 2026-12-17 (all revenue, not app only) |
 | Acquisition | Installs by channel | Apple campaign links + Play install referrer | Needs links and access |
 | Search | Clicks, impressions, CTR, position, queries | Search Console | Needs access |
 | Engagement | Completion, listening time | `narration_progress`, `narration_completed` | New event + app release |
