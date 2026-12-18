@@ -31,6 +31,15 @@ interface Config {
   account?: ServiceAccount;
 }
 
+/**
+ * The key file's text, as pasted. Multi-line JSON can be damaged by a host's settings screen, so the
+ * key may also be given as one line of base64 (`base64 -i key.json`). Stray quotes and spaces around it are ignored.
+ */
+export function serviceAccountText(raw: string): string {
+  const v = raw.trim().replace(/^(['"])([\s\S]*)\1$/, "$2").trim();
+  return v.startsWith("{") ? v : Buffer.from(v.replace(/\s+/g, ""), "base64").toString("utf8");
+}
+
 export const usesEmulator = () =>
   !process.env.HUB_FIREBASE_SERVICE_ACCOUNT && (process.env.NODE_ENV === "development" || process.env.HUB_FIREBASE_EMULATOR === "1");
 
@@ -45,9 +54,9 @@ function config(): Config {
   if (!raw || !bucket) throw new Error("Firebase is not configured: set HUB_FIREBASE_SERVICE_ACCOUNT and HUB_FIREBASE_BUCKET");
   let json: { project_id?: string; client_email?: string; private_key?: string };
   try {
-    json = JSON.parse(raw);
+    json = JSON.parse(serviceAccountText(raw));
   } catch {
-    throw new Error("HUB_FIREBASE_SERVICE_ACCOUNT is not valid JSON");
+    throw new Error("HUB_FIREBASE_SERVICE_ACCOUNT is not valid JSON (nor base64 of it)");
   }
   if (!json.project_id) throw new Error("HUB_FIREBASE_SERVICE_ACCOUNT has no project_id");
   if (json.project_id === APP_PROJECT || bucket.startsWith(APP_PROJECT)) {
