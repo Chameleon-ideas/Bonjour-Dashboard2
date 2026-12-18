@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { db, validId } from "./db";
 import { InputError } from "./repo";
 import { seedNewsroom } from "./newsroomSeed";
-import { canManageStaff, canUse, ROLES, type Area, type Person, type Role } from "@/lib/newsroom";
+import { canManagePerson, canManageStaff, canUse, rolesToGive, ROLES, type Area, type Person, type Role } from "@/lib/newsroom";
 
 // Staff accounts: one sign-in for the whole Hub, the role decides what each person may open.
 //   staff/{id}              name, email, role, active, salt + hash (never sent to a browser)
@@ -52,7 +52,7 @@ export async function login(email: unknown, password: unknown) {
   await found.ref.update({ tries: 0, lockedUntil: 0 });
 
   const token = crypto.randomBytes(32).toString("base64url");
-  await (await db()).collection("staffSessions").doc(sha(token)).create({ staffId: found.id, expires: Date.now() + HOURS * 3600_000 });
+  await (await db()).collection("staffSessions").doc(sha(token)).create({ staffId: found.id, created: Date.now(), expires: Date.now() + HOURS * 3600_000 });
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -76,7 +76,10 @@ export async function staffForToken(token: string | undefined): Promise<Person |
   const s = await (await db()).collection("staffSessions").doc(sha(token)).get();
   if (!s.exists || s.get("expires") < Date.now()) return null;
   const p = await (await people()).doc(s.get("staffId")).get();
-  return p.exists && p.get("active") ? toPerson(p.id, p.data()!) : null;
+  if (!p.exists || !p.get("active")) return null;
+  // A sign-in from before the password last changed no longer counts.
+  if ((s.get("created") ?? 0) < (p.get("since") ?? 0)) return null;
+  return toPerson(p.id, p.data()!);
 }
 
 /** The signed-in person, or null. */
@@ -104,7 +107,11 @@ export async function changeOwnPassword(i: Record<string, unknown>) {
   const d = (await ref.get()).data()!;
   const given = await scrypt(String(i.current ?? "").slice(0, 200), d.salt, 64);
   if (!crypto.timingSafeEqual(given, Buffer.from(d.hash, "hex"))) throw new InputError("currentPassword");
-  await ref.update(await hashPassword(checkPassword(i.password)));
+  const since = Date.now();
+  await ref.update({ ...(await hashPassword(checkPassword(i.password))), since });
+  // Signs out everywhere else; this browser stays signed in.
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (token) await (await db()).collection("staffSessions").doc(sha(token)).update({ created: since });
 }
 
 async function requireManager() {
@@ -129,12 +136,13 @@ const checkPassword = (v: unknown) => {
 };
 
 export async function createStaff(i: Record<string, unknown>) {
-  await requireManager();
+  const me = await requireManager();
   const name = String(i.name ?? "").trim().slice(0, 80);
   const email = String(i.email ?? "").trim().toLowerCase().slice(0, 160);
   if (!name) throw new InputError("name");
   if (!EMAIL.test(email)) throw new InputError("email");
   const role = checkRole(i.role);
+  if (!rolesToGive(me).includes(role)) throw new InputError("forbidden");
   const secret = await hashPassword(checkPassword(i.password));
   // The address is the document's id, so two people can never share one.
   const ref = (await people()).doc(`p-${sha(email).slice(0, 20)}`);
@@ -152,10 +160,16 @@ export async function updateStaff(id: string, i: Record<string, unknown>) {
   // Nobody can lock themselves out, or lower their own role by mistake.
   if (id === me.id && (i.role !== undefined || i.active !== undefined)) throw new InputError("self");
   const ref = (await people()).doc(validId(id) ? id : "-");
-  if (!(await ref.get()).exists) throw new InputError("notFound");
+  const found = await ref.get();
+  if (!found.exists) throw new InputError("notFound");
+  // The chief editor manages the newsroom's people, not the owner or ad sales.
+  if (!canManagePerson(me, { id, role: found.get("role") })) throw new InputError("forbidden");
+  const role = i.role !== undefined ? checkRole(i.role) : undefined;
+  if (role && !rolesToGive(me).includes(role)) throw new InputError("forbidden");
   await ref.update({
-    ...(i.role !== undefined ? { role: checkRole(i.role) } : {}),
+    ...(role ? { role } : {}),
     ...(i.active !== undefined ? { active: i.active === true } : {}),
-    ...(i.password !== undefined ? { ...(await hashPassword(checkPassword(i.password))), tries: 0, lockedUntil: 0 } : {}),
+    // A new password from a manager also signs the person out everywhere.
+    ...(i.password !== undefined ? { ...(await hashPassword(checkPassword(i.password))), tries: 0, lockedUntil: 0, since: Date.now() } : {}),
   });
 }

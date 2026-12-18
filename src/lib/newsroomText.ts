@@ -3,7 +3,7 @@ import type { Channel, Move, Role, Stage } from "./newsroom";
 
 const fr = {
   title: "Salle de rédaction", articles: "Articles", team: "Équipe", ads: "Publicité", signOut: "Se déconnecter", loading: "Chargement…", retry: "Réessayer",
-  email: "Courriel", password: "Mot de passe", signIn: "Se connecter", signInTitle: "Connexion au Hub Altomédia", dashboard: "Tableau de bord", myPassword: "Mon mot de passe", currentPassword: "Mot de passe actuel", newPassword: "Nouveau mot de passe (10 caractères ou plus)", change: "Changer", changed: "Mot de passe changé.",
+  email: "Courriel", password: "Mot de passe", signIn: "Se connecter", signInTitle: "Connexion au Hub Altomédia", dashboard: "Tableau de bord", myPassword: "Mon mot de passe", currentPassword: "Mot de passe actuel", newPassword: "Nouveau mot de passe (10 caractères ou plus)", change: "Changer", changed: "Mot de passe changé. Vos autres sessions sont fermées.", newPasswordFor: "Nouveau mot de passe", passwordSet: (n: string) => `Nouveau mot de passe enregistré pour ${n}. Ses sessions ouvertes sont fermées : donnez-lui le mot de passe en privé.`, ownerOnly: "Géré par le propriétaire",
   newArticle: "Nouvel article", all: "Tous", allPapers: "Tous les journaux", week: "Cette semaine", none: "Aucun article ici.", untitled: "Sans titre",
   words: "mots", photos: "photos", planned: "Date de parution", by: "par", back: "Tous les articles",
   fTitle: "Titre", fSummary: "Résumé", fBody: "Texte", bodyHint: "Écrivez ici ou collez depuis Word. Laissez une ligne vide entre les paragraphes.",
@@ -11,7 +11,10 @@ const fr = {
   desk: "Révision et diffusion", channels: "Où publier", proofread: "Relu et corrigé", factChecked: "Faits vérifiés", ownArticle: "Une autre personne doit vérifier votre article.",
   save: "Enregistrer", saved: "Enregistré", unsaved: "Modifications non enregistrées", locked: "Lecture seule à cette étape.",
   notes: "Commentaires", notePlaceholder: "Écrire un commentaire…", send: "Envoyer", returnWhy: "Expliquez à l'auteur ce qu'il faut changer", history: "Historique",
-  yourTurn: "À corriger par vous", mine: "Mes articles",
+  yourTurn: "À corriger par vous", mine: "Mes articles", waitingYou: "En attente de vous",
+  todo: { select: "À choisir", check: "À vérifier", approve: "À approuver" } as Record<string, string>,
+  resubmitted: (who: string, when: string) => `Corrigé et soumis de nouveau. ${who} l'avait renvoyé, ${when} :`, checkFixed: "Vérifiez que c'est corrigé.",
+  before: (move: string) => `Avant « ${move} » :`,
   status: {
     draft: "Pas encore soumis", returned: "Renvoyé : corrections demandées", submitted: "Soumis, en attente de la rédaction",
     selected: "Choisi par la rédaction, en révision", checked: "Vérifié, en attente d'approbation", approved: "Approuvé",
@@ -45,7 +48,7 @@ const fr = {
 
 const en: typeof fr = {
   title: "Newsroom", articles: "Articles", team: "Team", ads: "Advertising", signOut: "Sign out", loading: "Loading…", retry: "Try again",
-  email: "Email", password: "Password", signIn: "Sign in", signInTitle: "Sign in to the Altomédia Hub", dashboard: "Dashboard", myPassword: "My password", currentPassword: "Current password", newPassword: "New password (10 characters or more)", change: "Change", changed: "Password changed.",
+  email: "Email", password: "Password", signIn: "Sign in", signInTitle: "Sign in to the Altomédia Hub", dashboard: "Dashboard", myPassword: "My password", currentPassword: "Current password", newPassword: "New password (10 characters or more)", change: "Change", changed: "Password changed. Your other sessions are signed out.", newPasswordFor: "New password", passwordSet: (n: string) => `New password saved for ${n}. They are signed out everywhere: give them the password privately.`, ownerOnly: "Managed by the owner",
   newArticle: "New article", all: "All", allPapers: "All newspapers", week: "This week", none: "No articles here.", untitled: "Untitled",
   words: "words", photos: "photos", planned: "Publication date", by: "by", back: "All articles",
   fTitle: "Title", fSummary: "Summary", fBody: "Text", bodyHint: "Write here or paste from Word. Leave an empty line between paragraphs.",
@@ -53,7 +56,10 @@ const en: typeof fr = {
   desk: "Checking and distribution", channels: "Where to publish", proofread: "Proofread", factChecked: "Facts checked", ownArticle: "Someone else must check your article.",
   save: "Save", saved: "Saved", unsaved: "Unsaved changes", locked: "Read only at this step.",
   notes: "Comments", notePlaceholder: "Write a comment…", send: "Send", returnWhy: "Tell the writer what to change", history: "History",
-  yourTurn: "For you to correct", mine: "My articles",
+  yourTurn: "For you to correct", mine: "My articles", waitingYou: "Waiting for you",
+  todo: { select: "To select", check: "To check", approve: "To approve" },
+  resubmitted: (who: string, when: string) => `Corrected and submitted again. ${who} had sent it back, ${when}:`, checkFixed: "Check that it was fixed.",
+  before: (move: string) => `Before “${move}”:`,
   status: {
     draft: "Not submitted yet", returned: "Sent back: corrections asked", submitted: "Submitted, waiting for the editors",
     selected: "Selected by the editors, being edited", checked: "Checked, waiting for approval", approved: "Approved",

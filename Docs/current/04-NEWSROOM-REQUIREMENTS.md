@@ -30,6 +30,16 @@ licensed fonts). The demo reads stories from a Google Sheet planner; the newsroo
 - Delete draft: only the writer's own, only while a draft. Hidden (`deletedAt`), not deleted from the database.
 - Checked: 20 API checks (`writer-flow.mjs`, session scratchpad), screens in headless Chrome, `next build`.
 
+## Corrected 2026-12-18: the desk, chief editor and owner
+- Desk (sub-editor, editor, chief): a "Waiting for you" box on the list (to select, to check, to approve; oldest first),
+  a "Before …" hint saying what is still missing for the next move, and on an article submitted again after
+  corrections, what had been asked for, to check it was fixed.
+- Team: the chief editor manages writers, sub-editors, editors and chief editors only; ad sales and owner accounts are
+  managed by the owner (`rolesToGive`, `canManagePerson`). A manager can set a new password for someone; that signs
+  them out everywhere. Changing one's own password signs out one's other sessions (`since` on the person, `created`
+  on each session).
+- Checked: 34 API checks (`desk.mjs`, session scratchpad), plus the role and writer checks again, screens, `next build`.
+
 ## Built (step 3, local test WordPress): approval releases to the websites
 Decided 2026-12-18 (Faiz, "go ahead"; to confirm with Saad): editors and the chief editor approve and so release to the
 website and app; the owner approves the whole print issue (not built yet); nobody approves their own article.

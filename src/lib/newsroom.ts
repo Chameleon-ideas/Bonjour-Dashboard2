@@ -153,6 +153,15 @@ export const canTakeOffline = (me: Me) => LEAD.includes(me.role) || me.role === 
 
 export const canManageStaff = (me: Me) => me.role === "chief" || me.role === "owner";
 
+/** Roles this person may give. The chief editor runs the newsroom; only the owner gives access to the ads or makes owners. */
+export const rolesToGive = (me: Me): Role[] => (me.role === "owner" ? [...ROLES] : me.role === "chief" ? ["writer", "subeditor", "editor", "chief"] : []);
+
+/** Whether this person may change someone's role, access or password. Never their own here (see /account). */
+export const canManagePerson = (me: Me, p: Pick<Person, "id" | "role">) => p.id !== me.id && rolesToGive(me).includes(p.role);
+
+/** Forward moves: what the desk does to move an article on (not sending it back). */
+export const FORWARD: Move[] = ["select", "check", "approve"];
+
 // The Hub's parts, and who may open each. Checked for every request (src/proxy.ts) and
 // again by the newsroom's own functions.
 export const AREAS = {

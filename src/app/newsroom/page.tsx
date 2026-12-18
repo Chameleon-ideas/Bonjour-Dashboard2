@@ -7,7 +7,7 @@ import { StageTag, useNews } from "@/components/Newsroom";
 import { btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { addDays, mondayOf, surface, SURFACES, todayIso } from "@/lib/data";
 import { DICTS, fmtDate } from "@/lib/i18n";
-import { STAGES, type ArticleRow, type Stage } from "@/lib/newsroom";
+import { FORWARD, movesFor, STAGES, type ArticleRow, type Stage } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 export default function Articles() {
@@ -37,6 +37,8 @@ export default function Articles() {
   const pool = rows.filter((a) => (!paper || a.papers.includes(paper as never)) && (!week || (a.planned >= from && a.planned <= until)));
   const shown = pool.filter((a) => stage === "all" || a.stage === stage);
   const toFix = rows.filter((a) => a.authorId === me.id && a.stage === "returned");
+  // The desk's next moves, oldest first: what has waited longest comes first.
+  const waiting = FORWARD.map((m) => ({ m, list: rows.filter((a) => movesFor(me, a).includes(m)).sort((x, y) => x.updatedAt.localeCompare(y.updatedAt)) })).filter((g) => g.list.length);
 
   return (
     <>
@@ -67,6 +69,36 @@ export default function Articles() {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {waiting.length > 0 && (
+        <section className="mb-5 rounded-xl border border-rule bg-paper px-4 py-3">
+          <h2 className="font-semibold">
+            {t.waitingYou} · {waiting.reduce((n, g) => n + g.list.length, 0)}
+          </h2>
+          <div className="mt-2 grid gap-4 sm:grid-cols-3">
+            {waiting.map((g) => (
+              <div key={g.m}>
+                <p className="text-xs uppercase tracking-[0.06em] text-secondary">
+                  {t.todo[g.m]} · {g.list.length}
+                </p>
+                <ul className="mt-1 space-y-1 text-sm">
+                  {g.list.map((a) => (
+                    <li key={a.id}>
+                      <Link href={`/newsroom/${a.id}`} className="hover:underline">
+                        {a.title || t.untitled}
+                      </Link>
+                      <span className="text-[13px] text-secondary">
+                        {" "}
+                        · {a.authorName}
+                        {a.planned ? ` · ${fmtDate(a.planned, DICTS[lang], true)}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </section>
       )}
       <div className="mb-4 flex flex-wrap items-center gap-2">

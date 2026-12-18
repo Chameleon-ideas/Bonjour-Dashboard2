@@ -14,7 +14,10 @@ Where things live (decided 2026-12-18):
       ad sales (ads, advertisers, dashboard), owner (everything; can take articles offline). Built 2026-12-18; table in README.
       Also built: everyone changes their own password at `/account`.
 - [x] A2. One-time setup command that creates the first chief editor's account: `scripts/create-first-chief.mjs`.
-- [ ] A3. Go through the sub-editor, editor, chief editor and owner flows, as was done for writers.
+- [x] A3. Sub-editor, editor, chief editor and owner flows reviewed (2026-12-18). Fixed: chief could make owners and
+      switch the owner off (now newsroom roles only; ad sales and owners are the owner's); password reset for others;
+      a changed or reset password signs out old sessions; desk "Waiting for you" list; "Before …" hints; desk sees the
+      earlier request on a corrected article.
 - [ ] A4. Decide: campaign-end reminder 7 days (now) or 14 (demo).
 - [ ] A5. Final local test of everything, `next build`, then commit.
 

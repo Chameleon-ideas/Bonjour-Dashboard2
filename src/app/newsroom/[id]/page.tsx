@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, todayIso, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, FORWARD, missing, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
@@ -150,6 +150,13 @@ export default function ArticlePage() {
           {own && <p className="mt-2 text-secondary">{t.fixThen}</p>}
         </div>
       )}
+      {!own && a.stage === "submitted" && a.lastReturn && (
+        <div role="status" className="mb-4 rounded-xl border border-rule bg-panel px-4 py-3 text-sm">
+          <p className="font-semibold">{t.resubmitted(a.lastReturn.by, when(a.lastReturn.at))}</p>
+          <p className="mt-1 whitespace-pre-wrap">{a.lastReturn.text}</p>
+          <p className="mt-2 text-secondary">{t.checkFixed}</p>
+        </div>
+      )}
       {own && (a.stage === "submitted" || a.stage === "selected" || a.stage === "checked") && (
         <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">
           <span className="font-semibold">
@@ -248,6 +255,14 @@ export default function ArticlePage() {
                   <span className="text-xs text-secondary">{dirty ? t.unsaved : t.saved}</span>
                 </div>
               )}
+              {!confirming &&
+                movesFor(me, a)
+                  .filter((m) => FORWARD.includes(m) && missing(m, a))
+                  .map((m) => (
+                    <p key={m} className="text-xs text-secondary">
+                      {t.before(t.moves[m])} {err(missing(m, a)!)}
+                    </p>
+                  ))}
               {confirming ? (
                 <div className="space-y-2 rounded-lg border border-ink p-3">
                   <p className="font-semibold">{t.confirmTitle}</p>
