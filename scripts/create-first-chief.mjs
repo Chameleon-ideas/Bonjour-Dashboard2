@@ -1,8 +1,10 @@
-// Creates the first chief editor on a new Hub database. Run once, when the Hub goes live;
-// after that the chief editor adds everyone else from the newsroom's Team page.
+// Creates the first account on a new Hub database. Run once, when the Hub goes live.
+// Make the first account the OWNER: only the owner can add ad sales people and other owners.
+// After that, people are added from the newsroom's Team page.
 //
-//   node scripts/create-first-chief.mjs --key <service-account.json> --name "Full name" --email person@example.com
-//   node scripts/create-first-chief.mjs --emulator --name "..." --email ...      (local test)
+//   node scripts/create-first-chief.mjs --key <service-account.json> --role owner --name "Full name" --email person@example.com
+//   node scripts/create-first-chief.mjs --emulator --role owner --name "..." --email ...      (local test)
+// --role is owner or chief (default chief, as before).
 //
 // It prints a temporary password once; the person changes it at /account after signing in.
 // It refuses if the database already has an active chief editor or owner, and it never
@@ -26,6 +28,8 @@ const fail = (m) => {
 const name = String(args.name ?? "").trim();
 const email = String(args.email ?? "").trim().toLowerCase();
 if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Give --name "Full name" and --email person@example.com');
+const role = args.role === undefined ? "chief" : String(args.role);
+if (!["owner", "chief"].includes(role)) fail("--role must be owner or chief.");
 
 let app;
 if (args.emulator === true) {
@@ -50,13 +54,13 @@ const hash = (await promisify(crypto.scrypt)(password, salt, 64)).toString("hex"
 // Same id as the Hub gives (src/server/staff.ts), so an address can only have one account.
 const id = `p-${crypto.createHash("sha256").update(email).digest("hex").slice(0, 20)}`;
 try {
-  await staff.doc(id).create({ name, email, role: "chief", active: true, salt, hash });
+  await staff.doc(id).create({ name, email, role, active: true, salt, hash });
 } catch (e) {
   if (e.code === 6) fail(`${email} already has an account in ${project}.`);
   throw e;
 }
 
-console.log(`Created chief editor ${name} <${email}> in ${project}.`);
+console.log(`Created ${role === "owner" ? "owner" : "chief editor"} ${name} <${email}> in ${project}.`);
 console.log(`Temporary password (shown once, give it to them privately): ${password}`);
 console.log("They sign in at /signin, then change it at /account.");
 process.exit(0);

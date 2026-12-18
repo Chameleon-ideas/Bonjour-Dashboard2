@@ -62,10 +62,11 @@ the role decides what opens (`AREAS` in `src/lib/newsroom.ts`):
 | Owner | yes | yes | yes |
 
 Still public: advertiser report links (`/r/...`) and ad delivery and counting (`/api/serve`, `/api/track`, `/api/creatives`).
-Everyone changes their own password at `/account`. The first chief editor on a new database:
-`node scripts/create-first-chief.mjs --key <service-account.json> --name "..." --email ...` (prints a temporary password
-once; refuses if a chief editor or owner already exists, and refuses the reader app's project). After that, the chief
-editor adds people from the newsroom's Team page.
+Everyone changes their own password at `/account`. The first account on a new database should be the owner (only the
+owner can add ad sales people and owners):
+`node scripts/create-first-chief.mjs --key <service-account.json> --role owner --name "..." --email ...` (prints a
+temporary password once; refuses if a chief editor or owner already exists, and refuses the reader app's project).
+After that, people are added from the newsroom's Team page.
 
 ## Newsroom
 

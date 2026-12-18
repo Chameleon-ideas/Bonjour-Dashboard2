@@ -36,7 +36,8 @@ Where things live (decided 2026-12-18):
 - [ ] C1. Deploy the Hub's security rules to `altomedia-hub` only (they block all direct access).
 - [ ] C2. Create the Hub's server key; put it in Vercel with the bucket name and `HUB_PUBLIC_URL`. Never in git.
 - [ ] C3. Merge `feature/newsroom` into `main`: Vercel builds and the Hub is online. Rollback possible.
-- [ ] C4. Run the setup command: first chief editor account. They add the rest of the team.
+- [ ] C4. Run the setup command with `--role owner`: the first account is the owner, who adds the chief editor and
+      ad sales; the chief editor adds the newsroom.
 - [ ] C5. Check on the live Hub: sign in, write, submit, send back, approve (no website connected yet).
 
 ## Phase D: connect to readers (later, one at a time, ask twice each)
