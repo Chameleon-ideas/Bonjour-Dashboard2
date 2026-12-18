@@ -25,9 +25,10 @@ Where things live (decided 2026-12-18):
 
 ## Phase B: accounts and consoles (Faiz, in the browser, guided)
 - [x] B1. the Chameleon developers account added as Owner of `altomedia-hub`.
-- [ ] B2. Add Firebase to `altomedia-hub` (Analytics off).
-- [ ] B3. Firestore database: production mode, `northamerica-northeast1` (Montréal). Location is permanent.
-- [ ] B4. Billing linked + budget alert ($25/month). Needed for Storage. Decide whose card.
+- [x] B2. Firebase added to `altomedia-hub` (2026-12-18). Google Analytics not linked.
+- [x] B3. Firestore `(default)`, Standard, `northamerica-northeast1`, production rules, daily backups kept 7 days
+      (checked from the CLI, 2026-12-18). Delete protection: off, to turn on.
+- [ ] B4. Billing: Blaze is on (2026-12-18). Budget alert ($25/month) still to set.
 - [ ] B5. Storage: same location.
 - [ ] B6. Vercel project linked to the GitHub repo, `main` = live. Team account: to decide.
 
