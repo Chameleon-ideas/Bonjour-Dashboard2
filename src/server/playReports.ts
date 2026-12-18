@@ -1,4 +1,5 @@
 import "server-only";
+import { serviceAccountText } from "./db";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { GoogleAuth } from "google-auth-library";
@@ -28,7 +29,7 @@ function auth(): GoogleAuth | null {
   const raw = process.env.HUB_PLAY_SERVICE_ACCOUNT;
   if (raw) {
     try {
-      return new GoogleAuth({ credentials: JSON.parse(raw), scopes });
+      return new GoogleAuth({ credentials: JSON.parse(serviceAccountText(raw)), scopes });
     } catch {
       throw new Error("HUB_PLAY_SERVICE_ACCOUNT is not valid JSON"); // never echo the value
     }

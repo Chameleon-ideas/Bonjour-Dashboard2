@@ -439,4 +439,5 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .no-ads #live-monthly,.no-ads [data-live="lang"]{pointer-events:none;opacity:.6}
 
 /* The Articles page is for the chief editor and the owner. */
-.no-articles #nav button[data-page="articles"] { display: none; }
+.no-articles #nav button[data-page="articles"], .no-articles #nav .proto { display: none; }
+.pill.proto { background: #fff4d6; color: #7a5600; border-color: #f0d68a; }

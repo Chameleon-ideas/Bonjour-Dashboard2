@@ -39,9 +39,12 @@
     { id: "builder", label: "Page editor", eyebrow: "Fine-tune the pages" },
     { id: "learned", label: "What we learned", eyebrow: "From the files Denis sent" },
   ];
-  // Real data only. Add a page back here once its numbers come from a real source.
-  const SHOWN = ["overview", "articles", "inventory", "reports"];
-  const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id)).flatMap((p, i, a) => (p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : [p]));
+  // Real data, plus the print production prototype (sample data, clearly marked, chief editor and owner only).
+  // Add a sample page back here once its numbers come from a real source.
+  const PROTO = ["production", "builder", "learned"];
+  const SHOWN = ["overview", "articles", "inventory", "reports", ...PROTO];
+  const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id)).flatMap(p =>
+    p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : p.id === "production" ? [{ sep: "Print production · prototype", proto: true }, p] : [p]);
   const TITLES = {
     overview: "Readers, listens and ad results",
     acquisition: "Installs by channel",
@@ -220,7 +223,7 @@
 
   // ---------- Wiring ----------
   function renderNav() {
-    $("#nav").innerHTML = PAGES.map(p => (p.sep ? `<p class="nav-sep">${p.sep}</p>` : `<button data-page="${p.id}" ${p.id === state.page ? 'aria-current="page"' : ""}><span class="dot"></span>${p.label}</button>`)).join("");
+    $("#nav").innerHTML = PAGES.map(p => (p.sep ? `<p class="nav-sep${p.proto ? " proto" : ""}">${p.sep}</p>` : `<button data-page="${p.id}" class="${PROTO.includes(p.id) ? "proto" : ""}" ${p.id === state.page ? 'aria-current="page"' : ""}><span class="dot"></span>${p.label}</button>`)).join("");
   }
   function render() {
     const meta = PAGES.find(p => p.id === state.page);
@@ -229,6 +232,7 @@
     $(".filters").style.display = ["reports", "production", "builder", "learned"].includes(state.page) ? "none" : "";
     $(".refresh").textContent = ["production", "builder", "learned"].includes(state.page) ? "Updates as files arrive" : "Updated daily · 6:00 a.m.";
     document.body.classList.toggle("editor-mode", state.page === "builder");
+    $(".pill.proto").hidden = !PROTO.includes(state.page);
     $("#page").innerHTML = RENDER[state.page]();
     if (state.page === "builder") window.BOEditor.mount();
     renderNav();
