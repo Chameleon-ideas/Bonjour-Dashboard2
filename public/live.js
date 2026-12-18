@@ -333,8 +333,8 @@ window.BOLive = (() => {
    Roles without the ad pages (the chief editor) do not get links to them. */
 (() => {
   "use strict";
-  const ROLE = { writer: "Writer", sales: "Ad sales", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" };
-  const NEWSROOM = ["writer", "subeditor", "editor", "chief", "owner"], ADS = ["sales", "owner"];
+  const ROLE = { writer: "Writer", sales: "Ad sales", layout: "Layout", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" };
+  const NEWSROOM = ["writer", "subeditor", "editor", "chief", "owner"], ADS = ["sales", "owner"], PRINT = ["layout", "sales", "chief", "owner"];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me }) => {
     if (!me) return;
@@ -345,6 +345,7 @@ window.BOLive = (() => {
     const links = [
       NEWSROOM.includes(me.role) && `<a href="/newsroom">Newsroom</a>`,
       ADS.includes(me.role) && `<a href="/campaigns">Ad pages</a>`,
+      PRINT.includes(me.role) && `<a href="/print">Print</a>`,
       `<a href="/account">My password</a>`,
       `<a href="#" data-signout>Sign out</a>`,
     ].filter(Boolean);

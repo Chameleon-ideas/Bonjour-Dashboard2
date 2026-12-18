@@ -18,6 +18,7 @@ const under = (path: string, prefixes: string[]) => prefixes.some((p) => path ==
 /** Which part of the Hub a path belongs to. null: any signed-in person (the functions behind it decide). */
 function areaOf(path: string): Area | null {
   if (under(path, ["/newsroom", "/api/newsroom"])) return "newsroom";
+  if (under(path, ["/print", "/api/print"])) return "print";
   // The dashboard is static files in public/ plus the figures it reads.
   if (["/", "/index.html", "/app.js", "/live.js", "/prod.js", "/editor.js", "/tour.js", "/styles.css"].includes(path)) return "dashboard";
   if (["/api/dashboard", "/api/dashboard/articles", "/api/downloads", "/api/ads", "/api/report-links"].includes(path)) return "dashboard";

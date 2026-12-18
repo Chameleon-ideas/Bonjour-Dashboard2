@@ -53,6 +53,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             → {nt.title}
           </Link>
         )}
+        {me && canUse(me, "print") && (
+          <Link href="/print" className="block text-[13px] text-[#d9e4de] hover:text-paper">
+            → {nt.printTitle}
+          </Link>
+        )}
 
         <nav aria-label={t.nav.menu} className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-0 lg:w-auto lg:flex-col lg:gap-0.5 lg:overflow-visible">
           {groups.map((g, i) => (

@@ -1,0 +1,112 @@
+// Print issues and print ads: shared rules, safe for server and browser.
+// Measurements come from Le Métropolitain's printer PDFs (3 and 10 Dec 2026), as in the dashboard prototype
+// (public/prod.js): tabloid page, ads on the rate card's 10 columns × 200 agate lines, text on 5 columns
+// (1 text column = 2 ad columns), body 10.5/12 pt at about 5.2 words a line.
+
+import type { PaperId } from "./data";
+import type { Role } from "./newsroom";
+
+export const PRINT_PAPERS: { id: PaperId; name: string; pages: number }[] = [
+  { id: "metropolitain", name: "Le Métropolitain", pages: 12 },
+  { id: "regional", name: "Le Régional", pages: 12 },
+  { id: "rempart", name: "Le Rempart", pages: 12 },
+  { id: "laction", name: "L'Action", pages: 8 },
+];
+export const PRINT_PAPER_IDS = PRINT_PAPERS.map((p) => p.id);
+export const printPaper = (id: string) => PRINT_PAPERS.find((p) => p.id === id);
+
+export const PAGE_COUNTS = [4, 8, 12, 16, 20, 24] as const;
+
+/** Rate-card sizes: [ad columns, agate lines]. The first shape is the usual one. */
+export const AD_SIZES: Record<string, [number, number][]> = {
+  "Full page": [[10, 200]],
+  "3/4 page": [[10, 150], [8, 187]],
+  "2/3 page": [[8, 166]],
+  "1/2 page": [[10, 100], [8, 125], [6, 167]],
+  "1/3 page": [[6, 111], [4, 166]],
+  "1/4 page": [[6, 83], [4, 125]],
+  "1/5 page": [[4, 100]],
+  "1/6 page": [[4, 83]],
+  "1/8 page": [[4, 62]],
+  "1/10 page": [[4, 50]],
+  Card: [[4, 28]],
+};
+export const AD_SIZE_NAMES = Object.keys(AD_SIZES);
+
+/** Who plans issues, and who books print ads. */
+export const PLANNERS: Role[] = ["layout", "chief", "owner"];
+export const BOOKERS: Role[] = ["sales", "owner"];
+/** Who may add or replace a print ad's file: those who book it, and layout (files often arrive by email). */
+export const FILERS: Role[] = ["sales", "layout", "owner"];
+
+export interface Issue {
+  /** `${paper}-${date}` */
+  id: string;
+  rev: number;
+  paper: PaperId;
+  /** Publication day, YYYY-MM-DD. */
+  date: string;
+  pages: number;
+  /** Last day to book and send print ads. */
+  adDeadline: string;
+  /** When the pages go to the printer. */
+  printerDeadline: string;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PrintAdFile {
+  name: string;
+  type: "pdf" | "jpg" | "png" | "tif";
+  size: number;
+  by: string;
+  at: string;
+}
+
+export interface PrintAd {
+  id: string;
+  rev: number;
+  advertiser: string;
+  paper: PaperId;
+  /** Issue dates it runs in, YYYY-MM-DD, sorted. */
+  dates: string[];
+  size: string;
+  colour: boolean;
+  /** CAD before tax for all its dates. null = not entered. */
+  price: number | null;
+  notes: string;
+  file: PrintAdFile | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Cancelled: hidden, kept. */
+  deletedAt?: string;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export const isIsoDate = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s + "T12:00:00Z"));
+export const shiftDate = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Usual deadlines for a Thursday paper: ads the Friday before, printer the Wednesday. */
+export const defaultDeadlines = (date: string) => ({ adDeadline: shiftDate(date, -6), printerDeadline: shiftDate(date, -1) });
+
+/** An article planned for any day in the week ending on the issue date goes in that issue. */
+export const inIssueWeek = (planned: string, issueDate: string) => !!planned && planned > shiftDate(issueDate, -7) && planned <= issueDate;
+
+// ---------- Space estimate, in ad-grid units (one ad column × one agate line) ----------
+const LINES = 200, COLS = 10;
+const AGATE_PER_TEXT_LINE = 12 / 5.04; // 12 pt leading on a 5.04 pt agate line
+const WORDS_PER_LINE = 5.2;
+/** Masthead, page headers and fixed features (staff box, puzzles…), measured from the two editions: about 12%. */
+const FURNITURE = 0.12;
+
+export const pageArea = (pages: number) => pages * COLS * LINES * (1 - FURNITURE);
+export const adArea = (size: string) => {
+  const s = AD_SIZES[size]?.[0];
+  return s ? s[0] * s[1] : 0;
+};
+/** A story set on one text column (2 ad columns): its text, a headline, and each photo at 2 columns × 60 lines. */
+export const storyArea = (words: number, photos: number) =>
+  Math.round((words / WORDS_PER_LINE) * AGATE_PER_TEXT_LINE * 2 + 2 * 24 + Math.min(photos, 3) * 2 * 60);

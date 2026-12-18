@@ -111,7 +111,7 @@ export const stamp = () => new Date().toISOString().slice(0, 19).replace("T", " 
 
 // ---------- files ----------
 
-export type Folder = "uploads" | "outbox" | "media";
+export type Folder = "uploads" | "outbox" | "media" | "print";
 
 const object = (folder: Folder, name: string) => {
   connect();

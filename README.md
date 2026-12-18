@@ -53,13 +53,14 @@ from daily impression and click rows in the database.
 One sign-in for the whole Hub at `/signin`; the shared `HUB_PASSWORD` is gone. `src/proxy.ts` checks every request and
 the role decides what opens (`AREAS` in `src/lib/newsroom.ts`):
 
-| Role | Newsroom | Ad pages (`/campaigns`, `/place`, `/reports`...) | Dashboard (`/`) |
-|---|---|---|---|
-| Writer | own articles | no | no |
-| Sub-editor, editor | yes | no | no |
-| Chief editor | yes, manages the team | no | yes |
-| Ad sales | no | yes | yes |
-| Owner | yes | yes | yes |
+| Role | Newsroom | Ad pages (`/campaigns`, `/place`, `/reports`...) | Dashboard (`/`) | Print (`/print`) |
+|---|---|---|---|---|
+| Writer | own articles | no | no | no |
+| Sub-editor, editor | yes | no | no | no |
+| Layout | no | no | no | plans issues, ad files |
+| Chief editor | yes, manages the team | no | yes | plans issues |
+| Ad sales | no | yes | yes | books print ads |
+| Owner | yes | yes | yes | everything |
 
 Still public: advertiser report links (`/r/...`) and ad delivery and counting (`/api/serve`, `/api/track`, `/api/creatives`).
 Everyone changes their own password at `/account`. The first account on a new database should be the owner (only the

@@ -2,7 +2,7 @@ import type { Lang } from "./i18n";
 import type { Channel, Move, Role, Stage } from "./newsroom";
 
 const fr = {
-  title: "Salle de rédaction", articles: "Articles", team: "Équipe", ads: "Publicité", signOut: "Se déconnecter", loading: "Chargement…", retry: "Réessayer",
+  title: "Salle de rédaction", printTitle: "Impression", print: "Impression", printAds: "Annonces imprimées", articles: "Articles", team: "Équipe", ads: "Publicité", signOut: "Se déconnecter", loading: "Chargement…", retry: "Réessayer",
   email: "Courriel", password: "Mot de passe", signIn: "Se connecter", signInTitle: "Connexion au Hub Altomédia", dashboard: "Tableau de bord", myPassword: "Mon mot de passe", currentPassword: "Mot de passe actuel", newPassword: "Nouveau mot de passe (10 caractères ou plus)", change: "Changer", changed: "Mot de passe changé. Vos autres sessions sont fermées.", newPasswordFor: "Nouveau mot de passe", passwordSet: (n: string) => `Nouveau mot de passe enregistré pour ${n}. Ses sessions ouvertes sont fermées : donnez-lui le mot de passe en privé.`, ownerOnly: "Géré par le propriétaire",
   newArticle: "Nouvel article", all: "Tous", allPapers: "Tous les journaux", week: "Cette semaine", none: "Aucun article ici.", untitled: "Sans titre",
   words: "mots", photos: "photos", planned: "Date de parution", by: "par", back: "Tous les articles",
@@ -32,7 +32,7 @@ const fr = {
   online: "En ligne", view: "Voir", takeOffline: "Retirer des sites", backOnline: "Remettre en ligne", tryAgain: "Réessayer", heldBack: "Retiré des sites à la main.",
   release: { scheduled: "Programmé", published: "Publié", offline: "Retiré", notConnected: "Site pas relié", error: "Erreur" } as Record<string, string>,
   name: "Nom", role: "Rôle", addPerson: "Ajouter une personne", tempPassword: "Mot de passe (10 caractères ou plus)", active: "Actif", off: "Désactivé", turnOff: "Désactiver", turnOn: "Réactiver", you: "vous",
-  roles: { writer: "Rédacteur", sales: "Ventes publicitaires", subeditor: "Réviseur", editor: "Éditeur", chief: "Rédacteur en chef", owner: "Propriétaire" } as Record<Role, string>,
+  roles: { writer: "Rédacteur", sales: "Ventes publicitaires", layout: "Mise en page", subeditor: "Réviseur", editor: "Éditeur", chief: "Rédacteur en chef", owner: "Propriétaire" } as Record<Role, string>,
   stages: { draft: "Brouillon", returned: "À corriger", submitted: "Soumis", selected: "Choisi", checked: "Vérifié", approved: "Approuvé" } as Record<Stage, string>,
   moves: { submit: "Soumettre à la rédaction", withdraw: "Retirer pour modifier", select: "Choisir pour parution", return: "Renvoyer à l'auteur", check: "Marquer comme vérifié", approve: "Approuver", reopen: "Rouvrir" } as Record<Move, string>,
   channel: { print: "Journal imprimé", web: "Site web", app: "App mobile" } as Record<Channel, string>,
@@ -47,7 +47,7 @@ const fr = {
 };
 
 const en: typeof fr = {
-  title: "Newsroom", articles: "Articles", team: "Team", ads: "Advertising", signOut: "Sign out", loading: "Loading…", retry: "Try again",
+  title: "Newsroom", printTitle: "Print", print: "Print", printAds: "Print ads", articles: "Articles", team: "Team", ads: "Advertising", signOut: "Sign out", loading: "Loading…", retry: "Try again",
   email: "Email", password: "Password", signIn: "Sign in", signInTitle: "Sign in to the Altomédia Hub", dashboard: "Dashboard", myPassword: "My password", currentPassword: "Current password", newPassword: "New password (10 characters or more)", change: "Change", changed: "Password changed. Your other sessions are signed out.", newPasswordFor: "New password", passwordSet: (n: string) => `New password saved for ${n}. They are signed out everywhere: give them the password privately.`, ownerOnly: "Managed by the owner",
   newArticle: "New article", all: "All", allPapers: "All newspapers", week: "This week", none: "No articles here.", untitled: "Untitled",
   words: "words", photos: "photos", planned: "Publication date", by: "by", back: "All articles",
@@ -77,7 +77,7 @@ const en: typeof fr = {
   online: "Online", view: "View", takeOffline: "Take off the websites", backOnline: "Put back online", tryAgain: "Try again", heldBack: "Taken off the websites by hand.",
   release: { scheduled: "Scheduled", published: "Published", offline: "Taken off", notConnected: "Site not connected", error: "Error" },
   name: "Name", role: "Role", addPerson: "Add a person", tempPassword: "Password (10 characters or more)", active: "Active", off: "Switched off", turnOff: "Switch off", turnOn: "Switch on", you: "you",
-  roles: { writer: "Writer", sales: "Ad sales", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" },
+  roles: { writer: "Writer", sales: "Ad sales", layout: "Layout", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" },
   stages: { draft: "Draft", returned: "Sent back", submitted: "Submitted", selected: "Selected", checked: "Checked", approved: "Approved" },
   moves: { submit: "Submit to the editors", withdraw: "Withdraw to change it", select: "Select for publication", return: "Send back to the writer", check: "Mark as checked", approve: "Approve", reopen: "Reopen" },
   channel: { print: "Printed newspaper", web: "Website", app: "Mobile app" },

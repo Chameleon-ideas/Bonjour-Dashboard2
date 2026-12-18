@@ -16,6 +16,7 @@ const PEOPLE = [
   ["chief", "Irène Dubois (test)", "chief"],
   ["owner", "Propriétaire (test)", "owner"],
   ["sales", "Marc Ventes (test)", "sales"],
+  ["layout", "Léa Mise-en-page (test)", "layout"],
 ] as const;
 
 const testPerson = ([id, name, role]: (typeof PEOPLE)[number]) => {
@@ -65,7 +66,7 @@ async function run(fs: Firestore) {
     w.set(fs.collection("articles").doc(`test-${i + 1}`), {
       rev: 1, stage, authorId, authorName: PEOPLE.find((p) => p[0] === authorId)![1], title, summary: "Article inventé pour l'essai.", body: TEXT, words: countWords(TEXT),
       category, papers, media: [], channels: stage === "approved" ? ["print", "web", "app"] : [], planned, proofread: done, factChecked: done, notes: [],
-      history: [{ by: "Test", at, move: "create" }], updatedAt: at,
+      history: [{ by: "Test", at, move: "create" }, ...(stage === "approved" ? [{ by: "Test", at, move: "submit" }, { by: "Paul Gagnon (test)", at, move: "approve" }] : [])], updatedAt: at,
     });
   });
   w.set(flag, { value: { at, sample: true } });

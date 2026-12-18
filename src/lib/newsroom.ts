@@ -3,7 +3,7 @@
 
 import type { PaperId } from "./data";
 
-export const ROLES = ["writer", "sales", "subeditor", "editor", "chief", "owner"] as const;
+export const ROLES = ["writer", "sales", "layout", "subeditor", "editor", "chief", "owner"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const STAGES = ["draft", "returned", "submitted", "selected", "checked", "approved"] as const;
@@ -154,7 +154,7 @@ export const canTakeOffline = (me: Me) => LEAD.includes(me.role) || me.role === 
 export const canManageStaff = (me: Me) => me.role === "chief" || me.role === "owner";
 
 /** Roles this person may give. The chief editor runs the newsroom; only the owner gives access to the ads or makes owners. */
-export const rolesToGive = (me: Me): Role[] => (me.role === "owner" ? [...ROLES] : me.role === "chief" ? ["writer", "subeditor", "editor", "chief"] : []);
+export const rolesToGive = (me: Me): Role[] => (me.role === "owner" ? [...ROLES] : me.role === "chief" ? ["writer", "layout", "subeditor", "editor", "chief"] : []);
 
 /** Whether this person may change someone's role, access or password. Never their own here (see /account). */
 export const canManagePerson = (me: Me, p: Pick<Person, "id" | "role">) => p.id !== me.id && rolesToGive(me).includes(p.role);
@@ -170,11 +170,13 @@ export const AREAS = {
   ads: ["sales", "owner"],
   /** The dashboard at "/": readers, downloads, ad revenue. */
   dashboard: ["chief", "sales", "owner"],
+  /** Print issues and print ads: layout plans, ad sales books, the chief editor and owner oversee. */
+  print: ["layout", "sales", "chief", "owner"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Area = keyof typeof AREAS;
 
 export const canUse = (me: Pick<Person, "role">, area: Area) => (AREAS[area] as readonly Role[]).includes(me.role);
 
 /** Where someone lands after signing in, or when they open a part that is not theirs. */
-export const homeFor = (me: Pick<Person, "role">) => (canUse(me, "newsroom") ? "/newsroom" : "/campaigns");
+export const homeFor = (me: Pick<Person, "role">) => (canUse(me, "newsroom") ? "/newsroom" : canUse(me, "ads") ? "/campaigns" : "/print");
 export const countWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;

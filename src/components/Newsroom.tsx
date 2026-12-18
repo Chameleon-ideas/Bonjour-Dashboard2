@@ -118,15 +118,17 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const inPrint = path.startsWith("/print");
   const links = [
-    { href: "/newsroom", label: t.articles, on: path !== "/newsroom/team" },
+    ...(me && canUse(me, "newsroom") ? [{ href: "/newsroom", label: t.articles, on: path.startsWith("/newsroom") && path !== "/newsroom/team" }] : []),
+    ...(me && canUse(me, "print") ? [{ href: "/print", label: t.print, on: inPrint && !path.startsWith("/print/ads") }, { href: "/print/ads", label: t.printAds, on: path.startsWith("/print/ads") }] : []),
     ...(me && canManageStaff(me) ? [{ href: "/newsroom/team", label: t.team, on: path === "/newsroom/team" }] : []),
   ];
 
   return (
     <div className="hub min-h-screen">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-brand px-4 py-3.5 text-paper sm:px-6">
-        <span className="font-display text-xl">{t.title}</span>
+        <span className="font-display text-xl">{inPrint ? t.printTitle : t.title}</span>
         {me && (
           <nav aria-label={t.title} className="flex gap-1 text-sm">
             {links.map((l) => (

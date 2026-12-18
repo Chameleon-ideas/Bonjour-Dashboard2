@@ -1,0 +1,215 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useNews } from "@/components/Newsroom";
+import { longDay, perr, pt } from "@/components/printUi";
+import { btnPrimary, Card, inputCls } from "@/components/ui";
+import { canUse } from "@/lib/newsroom";
+import { PAGE_COUNTS, printPaper, type Issue, type PrintAdFile } from "@/lib/print";
+import { api } from "@/lib/store";
+
+interface Plan {
+  issue: Issue;
+  canPlan: boolean;
+  articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; area: number }[];
+  ads: { id: string; advertiser: string; size: string; colour: boolean; file: PrintAdFile | null; area: number }[];
+  space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
+}
+
+const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
+
+export default function IssuePlan() {
+  const { id } = useParams<{ id: string }>();
+  const { me, lang } = useNews();
+  const t = pt(lang);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [form, setForm] = useState<Pick<Issue, "pages" | "adDeadline" | "printerDeadline" | "notes"> | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const newsroom = canUse(me, "newsroom");
+
+  const [tick, setTick] = useState(0);
+  const load = () => setTick((n) => n + 1);
+  useEffect(() => {
+    let live = true;
+    void api<Plan>("GET", `/api/print/issues/${encodeURIComponent(id)}`).then((r) => {
+      if (!live) return;
+      if (r.error) setError(r.error);
+      else {
+        setPlan(r);
+        setForm({ pages: r.issue.pages, adDeadline: r.issue.adDeadline, printerDeadline: r.issue.printerDeadline, notes: r.issue.notes });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, tick]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const r = await api("PATCH", `/api/print/issues/${encodeURIComponent(id)}`, { ...form, rev: plan!.issue.rev });
+    setBusy(false);
+    setError(r.error ?? "");
+    setNotice(r.error ? "" : t.saved);
+    if (!r.error) load();
+  }
+
+  if (!plan || !form)
+    return error ? (
+      <p role="alert" className="text-warn">
+        {perr(lang, error)}
+      </p>
+    ) : null;
+  const { issue, space } = plan;
+  const used = space.ads + space.ready + space.atDesk;
+  const fill = pct(used, space.capacity);
+  const bars = [
+    { label: t.usedAds, value: space.ads, cls: "bg-[#0A3268]" },
+    { label: t.usedReady, value: space.ready, cls: "bg-good" },
+    { label: t.usedDesk, value: space.atDesk, cls: "bg-[#e0b84a]" },
+  ];
+
+  return (
+    <>
+      <Link href="/print" className="text-sm underline">
+        ← {t.allIssues}
+      </Link>
+      <h1 className="mb-5 mt-2 font-display text-3xl">
+        {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
+      </h1>
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-warn">
+          {perr(lang, error)}
+        </p>
+      )}
+
+      <div className="mb-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
+        <Card>
+          <div className="mb-2 flex items-baseline justify-between">
+            <h2 className="font-semibold">{t.space}</h2>
+            <span className={`text-sm font-semibold ${fill > 100 ? "text-warn" : ""}`}>{t.full(fill)}</span>
+          </div>
+          <div className="flex h-4 overflow-hidden rounded-full bg-panel" role="img" aria-label={t.full(fill)}>
+            {bars.map((b) => (
+              <span key={b.label} className={b.cls} style={{ width: `${Math.min(100, pct(b.value, space.capacity))}%` }} />
+            ))}
+          </div>
+          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-secondary">
+            {bars.map((b) => (
+              <li key={b.label}>
+                <span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-full ${b.cls}`} />
+                {b.label} {pct(b.value, space.capacity)} %
+              </li>
+            ))}
+            <li>
+              {t.free} {Math.max(0, 100 - fill)} %
+            </li>
+          </ul>
+          <p className="mt-3 text-sm">{fill > 100 ? t.over : fill < 85 ? t.short : ""}</p>
+          <p className="mt-1 text-sm text-secondary">
+            {[space.colourAds ? t.colourAds(space.colourAds) : "", space.missingFiles ? t.missingFiles(space.missingFiles) : ""].filter(Boolean).join(" · ")}
+          </p>
+          <p className="mt-3 text-xs text-secondary">{t.spaceHint}</p>
+        </Card>
+
+        <Card>
+          <form onSubmit={save} className="grid gap-3 text-sm">
+            <h2 className="font-semibold">{t.deadlines}</h2>
+            <label className="grid gap-1">
+              {t.pages}
+              <select className={inputCls} disabled={!plan.canPlan} value={form.pages} onChange={(e) => setForm({ ...form, pages: Number(e.target.value) })}>
+                {PAGE_COUNTS.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              {t.adDeadline}
+              <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.adDeadline} max={issue.date} onChange={(e) => setForm({ ...form, adDeadline: e.target.value })} />
+            </label>
+            <label className="grid gap-1">
+              {t.printerDeadline}
+              <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.printerDeadline} max={issue.date} onChange={(e) => setForm({ ...form, printerDeadline: e.target.value })} />
+            </label>
+            <label className="grid gap-1">
+              {t.notes}
+              <textarea className={inputCls} rows={3} disabled={!plan.canPlan} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </label>
+            {plan.canPlan && (
+              <div className="flex items-center gap-3">
+                <button className={btnPrimary} disabled={busy}>
+                  {t.save}
+                </button>
+                {notice && <span className="text-good">{notice}</span>}
+              </div>
+            )}
+          </form>
+        </Card>
+      </div>
+
+      <Card className="mb-5">
+        <h2 className="font-semibold">
+          {t.articles} ({plan.articles.length})
+        </h2>
+        <p className="mb-3 text-sm text-secondary">{t.articlesHint}</p>
+        {plan.articles.length ? (
+          <ul className="divide-y divide-rule text-sm">
+            {plan.articles.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-2.5">
+                <span className="min-w-0 flex-1 basis-64 font-semibold">
+                  {newsroom ? <Link href={`/newsroom/${a.id}`} className="hover:underline">{a.title || t.untitled}</Link> : a.title || t.untitled}
+                  <span className="block font-normal text-secondary">
+                    {a.author}
+                    {a.category && ` · ${a.category}`}
+                  </span>
+                </span>
+                <span className="w-40 text-secondary">
+                  {a.words} {t.words} · {a.photos} {t.photos}
+                </span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${a.ready ? "bg-ok-tint text-good" : "bg-[#fff4d6] text-[#6a4d00]"}`}>{a.ready ? t.ready : t.atDesk}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-secondary">{t.noArticles}</p>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">
+            {t.ads} ({plan.ads.length})
+          </h2>
+          <Link href="/print/ads" className="text-sm underline">
+            {t.printAds}
+          </Link>
+        </div>
+        <p className="mb-3 text-sm text-secondary">{t.adsHint}</p>
+        {plan.ads.length ? (
+          <ul className="divide-y divide-rule text-sm">
+            {plan.ads.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-2.5">
+                <span className="min-w-0 flex-1 basis-56 font-semibold">{a.advertiser}</span>
+                <span className="w-24">{a.size}</span>
+                <span className="w-32 text-secondary">{a.colour ? t.colour : t.bw}</span>
+                {a.file ? (
+                  <a href={`/api/print/ads/${a.id}/file`} className="rounded-full bg-ok-tint px-2.5 py-0.5 text-xs font-semibold text-good hover:underline">
+                    {t.fileOk} · {t.download}
+                  </a>
+                ) : (
+                  <span className="rounded-full bg-warn-tint px-2.5 py-0.5 text-xs font-semibold text-warn">{t.fileMissing}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-secondary">{t.noAds}</p>
+        )}
+      </Card>
+    </>
+  );
+}
