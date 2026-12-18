@@ -208,6 +208,8 @@ window.BOLive = (() => {
 
   async function saveAdvertiser(patch, done) {
     if (busy) return;
+    // Advertiser settings are ad sales' and the owner's; others see them read-only.
+    if (document.body.classList.contains("no-ads")) { ui.toast("Only ad sales or the owner can change this."); await load(); return; }
     busy = true;
     const r = await send("PATCH", `/api/advertisers/${encodeURIComponent(picked().c.advertiserId)}`, patch);
     busy = false;

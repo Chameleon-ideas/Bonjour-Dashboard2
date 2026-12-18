@@ -18,8 +18,10 @@ Where things live (decided 2026-12-18):
       switch the owner off (now newsroom roles only; ad sales and owners are the owner's); password reset for others;
       a changed or reset password signs out old sessions; desk "Waiting for you" list; "Before …" hints; desk sees the
       earlier request on a corrected article.
-- [ ] A4. Decide: campaign-end reminder 7 days (now) or 14 (demo).
-- [ ] A5. Final local test of everything, `next build`, then commit.
+- [x] A4. Campaign-end reminder: kept at 7 days (`REMIND_DAYS` in `src/server/email.ts`); 14 is a one-line change.
+- [x] A5. Final test on the production build (`next start`, local emulator), 2026-12-18: roles 21, writer 20, desk and
+      team 34, ad side and public links 21, all passing. Found and fixed: the chief editor's report downloads on the
+      dashboard were refused; advertiser settings there are now read-only for roles without the ad pages.
 
 ## Phase B: accounts and consoles (Faiz, in the browser, guided)
 - [x] B1. the Chameleon developers account added as Owner of `altomedia-hub`.

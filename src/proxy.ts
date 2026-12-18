@@ -21,9 +21,11 @@ function areaOf(path: string): Area | null {
   // The dashboard is static files in public/ plus the figures it reads.
   if (["/", "/index.html", "/app.js", "/live.js", "/prod.js", "/editor.js", "/tour.js", "/styles.css"].includes(path)) return "dashboard";
   if (["/api/dashboard", "/api/downloads", "/api/ads", "/api/report-links"].includes(path)) return "dashboard";
+  // Report files: the dashboard's "Advertiser reports" page offers them too.
+  if (under(path, ["/api/reports"])) return "dashboard";
   if (
     under(path, ["/advertisers", "/campaigns", "/inventory", "/outbox", "/place", "/placements", "/reports"]) ||
-    under(path, ["/api/admanager", "/api/ads", "/api/advertisers", "/api/campaigns", "/api/emails", "/api/hub", "/api/reports", "/api/simulate", "/api/slots", "/api/stats"])
+    under(path, ["/api/admanager", "/api/ads", "/api/advertisers", "/api/campaigns", "/api/emails", "/api/hub", "/api/simulate", "/api/slots", "/api/stats"])
   ) {
     return "ads";
   }
