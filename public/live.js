@@ -2,7 +2,7 @@
    Inventory & ads and Advertiser reports: the Hub's own records, from /api/dashboard.
    Downloads on Overview: Google Play, from /api/downloads.
    Ad revenue and ad impressions on Overview: the Hub's own records, from /api/ads.
-   Everything else still shows the demo's sample figures. */
+   Pages without real data are not shown (app.js SHOWN). */
 window.BOLive = (() => {
   "use strict";
   const PAGES = ["inventory", "reports"];
@@ -250,15 +250,12 @@ window.BOLive = (() => {
 
   /** After every render: say honestly where this page's figures come from, and switch off filters that do nothing here. */
   function frame(page) {
-    const live = PAGES.includes(page), sample = document.querySelector(".pill.sample"), foot = document.querySelector(".foot");
-    foot.dataset.demo ??= foot.textContent;
-    sample.hidden = live;
-    sample.dataset.demo ??= sample.textContent;
-    sample.textContent = page === "overview" ? adsReady() && ads.sample ? "Figures marked Sample or Test data are not real" : "Figures marked Sample are not real" : sample.dataset.demo;
+    const live = PAGES.includes(page), foot = document.querySelector(".foot");
+    foot.dataset.base ??= foot.textContent;
     if (page === "overview") document.querySelector(".refresh").textContent = dlReady() && dl.android.to ? `Google Play · to ${day(dl.android.to)}` : "Google Play";
     if (live) document.querySelector(".refresh").textContent = loadedAt ? `From the Hub · ${loadedAt.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}` : "From the Hub";
-    foot.textContent = live ? "Inventory and reports come from the Hub's database. Except for the downloads and ad figures on Overview, the other dashboard pages still show invented sample figures."
-      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Ad revenue spreads each campaign's price over its dates, websites and app together. Sample figures are invented to show the layout; Test data is calculated from the Hub's made-up advertisers." : foot.dataset.demo;
+    foot.textContent = live ? "Inventory and reports come from the Hub's database."
+      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Ad revenue spreads each campaign's price over its dates, websites and app together." : foot.dataset.base;
     for (const id of ["f-range", "f-channel"]) { const s = document.getElementById(id); s.disabled = live; s.title = live ? "Does not apply to this page" : ""; }
     document.querySelector(".compare").hidden = live;
   }

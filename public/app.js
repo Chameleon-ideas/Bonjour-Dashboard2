@@ -1,6 +1,7 @@
-/* Bonjour Ontario · Audience & Advertising Dashboard (demo)
-   Every number in this file is invented sample data, scaled by the filters so the demo feels live.
-   Inventory & ads, Advertiser reports, and the downloads and ad figures on Overview, do not use these numbers: see live.js. */
+/* Bonjour Ontario · Audience & Advertising Dashboard
+   Only pages backed by real data are shown (see SHOWN): Overview's downloads and ad figures, Inventory & ads, and
+   Advertiser reports, all from live.js. The other pages' functions below still draw the demo's invented sample
+   figures; they are kept, unlisted, until their real data sources (Firebase, Search Console, print files) are connected. */
 (() => {
   "use strict";
 
@@ -23,7 +24,7 @@
   const RANGE = { 30: 0.36, 90: 1, 365: 3.7 };
   const BASE = { ios: 1840, android: 2260, mau: 2950, listens: 21400, impressions: 148000, revenue: 18420 };
 
-  const PAGES = [
+  const ALL_PAGES = [
     { id: "overview", label: "Overview", eyebrow: "Network at a glance" },
     { id: "acquisition", label: "Acquisition", eyebrow: "Where readers come from" },
     { id: "search", label: "Search", eyebrow: "Google Search Console · six sites" },
@@ -37,6 +38,9 @@
     { id: "builder", label: "Page editor", eyebrow: "Fine-tune the pages" },
     { id: "learned", label: "What we learned", eyebrow: "From the files Denis sent" },
   ];
+  // Real data only. Add a page back here once its numbers come from a real source.
+  const SHOWN = ["overview", "inventory", "reports"];
+  const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id)).flatMap((p, i, a) => (p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : [p]));
   const TITLES = {
     overview: "Readers, listens and ad results",
     acquisition: "Installs by channel",
@@ -109,26 +113,12 @@
 
   // ---------- Pages ----------
   function overview() {
-    const f = appFactor(), noApp = state.platform === "web";
-    const listenRows = papersOnly().map(p => ({ label: p.name, value: BASE.listens * p.share * RANGE[state.range] * PLATFORM[state.platform] * chan() * (p.id === "rempart" ? 1.25 : 1), color: p.color }));
-    const top = [
-      ["Le pont Gordie-Howe : ce qui change pour les navetteurs", "Le Rempart", 1840, 0.81],
-      ["Mois de la Francophonie : la programmation dévoilée", "Bonjour Ontario", 1610, 0.77],
-      ["Hamilton : la nouvelle école secondaire ouvre ses portes", "Le Régional", 1325, 0.74],
-      ["Toronto : un café-librairie francophone à Leslieville", "Le Métropolitain", 1190, 0.69],
-      ["Lakeshore : les producteurs de serre face à l'hiver", "L'Action", 960, 0.72],
-    ].filter(r => state.paper === "all" || r[1] === paper().name);
     return `
       ${window.BOLive.downloadKpis()}
-      ${kpi("Monthly active readers" + SAMPLE, noApp ? "—" : fmt(BASE.mau * paper().share * PLATFORM[state.platform] * chan()), noApp ? na() : delta(0.163))}
-      ${kpi("Articles listened to" + SAMPLE, noApp ? "—" : fmt(BASE.listens * f), noApp ? na() : delta(0.291))}
       ${window.BOLive.adKpis()}
       ${window.BOLive.downloadChart()}
-      <div class="card span-4"><h2>Listens by paper${SAMPLE}</h2><p class="sub">Narrated articles played in the app</p>${hbars(listenRows)}</div>
-      <div class="card span-12"><h2>Most-listened articles${SAMPLE}</h2><p class="sub">Firebase · listens and average completion</p>
-        <table><thead><tr><th>Article</th><th>Paper</th><th class="num">Listens</th><th class="num">Completion</th></tr></thead><tbody>
-        ${top.map(r => `<tr><td>${r[0]}</td><td>${chip(r[1])}</td><td class="num">${fmt(r[2] * RANGE[state.range] * PLATFORM[state.platform])}</td><td class="num">${pct(r[3], 0)}</td></tr>`).join("")}
-        </tbody></table></div>`;
+      <div class="card span-4"><h2>Readers and listens</h2><p class="sub">From the app's Firebase analytics</p>
+        <p class="muted">Not connected yet. Active readers, listens and the most-listened articles will appear here once the app's analytics are linked.</p></div>`;
   }
   function chip(name) { const p = PAPERS.find(x => x.name === name) || PAPERS[0]; return `<span class="chip"><b style="background:${p.color}"></b>${name}</span>`; }
 
@@ -242,7 +232,7 @@
     renderNav();
     window.BOLive.frame(state.page);
     window.BOTour && window.BOTour.afterRender(state.page);
-    document.title = `${meta.label} · Bonjour Ontario dashboard (demo)`;
+    document.title = `${meta.label} · Bonjour Ontario dashboard`;
   }
   $("#f-paper").innerHTML = PAPERS.map(p => `<option value="${p.id}">${p.id === "all" ? p.name : `${p.name} · ${p.region}`}</option>`).join("");
   ["range", "paper", "platform", "channel"].forEach(k => $(`#f-${k}`).addEventListener("change", e => { state[k] = e.target.value; render(); window.BOLive.open(state.page); }));
@@ -254,7 +244,7 @@
     if (window.BOLive.onClick(e)) return;
     window.BOProd.onClick(e, render, go);
   });
-  const fromHash = () => { const h = location.hash.slice(1); if (RENDER[h]) state.page = h; };
+  const fromHash = () => { const h = location.hash.slice(1); if (SHOWN.includes(h)) state.page = h; };
   window.addEventListener("hashchange", () => { fromHash(); render(); window.BOLive.open(state.page); });
   window.BOLive.init({ state, render, kpi, fmt, money, pct, hbars, lineChart, na, paper, toast });
   fromHash();

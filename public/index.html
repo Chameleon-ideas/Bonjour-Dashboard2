@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Bonjour Ontario · Audience & Advertising Dashboard (demo)</title>
+<title>Bonjour Ontario · Audience & Advertising Dashboard</title>
 <link rel="icon" href="/logos/bonjourontario.png">
 <link rel="stylesheet" href="/styles.css?v=14">
 </head>
@@ -29,7 +29,6 @@
         <h1 id="page-title"></h1>
       </div>
       <div class="top-right">
-        <span class="pill sample">Sample data for illustration</span>
         <span class="pill refresh">Updated daily · 6:00 a.m.</span>
       </div>
     </header>
@@ -53,7 +52,7 @@
           <option value="web">Web</option>
         </select>
       </label>
-      <label>Channel
+      <label hidden>Channel
         <select id="f-channel">
           <option value="all">All channels</option>
           <option value="qr">Print QR code</option>
@@ -68,16 +67,15 @@
     <div id="page" class="page"></div>
 
     <footer class="foot">
-      Demo built by Chameleon Ideas for Altomédia. All figures, advertisers and campaigns are invented to show the layout.
-      Analytics pages are built in Looker Studio on daily BigQuery data, with aggregated numbers only. Print production is a separate web tool inside the same dashboard.
+      Figures come from the Hub's own records and Google Play, with aggregated numbers only. Pages for app analytics,
+      search and print production are added as their data sources are connected.
     </footer>
   </main>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/prod.js?v=11"></script>
 <script src="/editor.js?v=11"></script>
-<script src="/tour.js?v=11"></script>
-<script src="/live.js?v=5"></script>
-<script src="/app.js?v=14"></script>
+<script src="/live.js?v=6"></script>
+<script src="/app.js?v=15"></script>
 </body>
 </html>
