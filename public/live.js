@@ -234,6 +234,7 @@ window.BOLive = (() => {
     if (act === "retry") { data = null; load(); ui.render(); }
     if (act === "retry-downloads") { dl = null; loadDownloads(); ui.render(); }
     if (act === "retry-ads") { ads = null; loadAds(); ui.render(); }
+    if (act === "retry-articles") { art = null; loadArticles(); ui.render(); }
     if (act === "pick") { campaignId = b.dataset.id; month = ""; ui.render(); }
     if (act === "lang" && b.getAttribute("aria-pressed") !== "true") saveAdvertiser({ reportLang: b.dataset.value }, "Report language saved for this advertiser.");
     if (act === "link") makeLink();
@@ -254,10 +255,67 @@ window.BOLive = (() => {
     foot.dataset.base ??= foot.textContent;
     if (page === "overview") document.querySelector(".refresh").textContent = dlReady() && dl.android.to ? `Google Play · to ${day(dl.android.to)}` : "Google Play";
     if (live) document.querySelector(".refresh").textContent = loadedAt ? `From the Hub · ${loadedAt.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}` : "From the Hub";
-    foot.textContent = live ? "Inventory and reports come from the Hub's database."
+    if (page === "articles") document.querySelector(".refresh").textContent = "From the newsroom";
+    foot.textContent = page === "articles" ? "Articles come from the Hub's newsroom. Drafts are never counted." : live ? "Inventory and reports come from the Hub's database."
       : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Ad revenue spreads each campaign's price over its dates, websites and app together." : foot.dataset.base;
     for (const id of ["f-range", "f-channel"]) { const s = document.getElementById(id); s.disabled = live; s.title = live ? "Does not apply to this page" : ""; }
+    const pf = document.getElementById("f-platform"); pf.disabled = page === "articles"; pf.title = pf.disabled ? "Does not apply to this page" : "";
     document.querySelector(".compare").hidden = live;
+  }
+
+  // ---------- Articles (chief editor and owner) ----------
+  let art = null, artKey = "", artFailed = false, artDenied = false, artTurn = 0;
+  const artWanted = () => `range=${ui.state.range}&paper=${HUB_ID[ui.state.paper] || ui.state.paper}`;
+  async function loadArticles() {
+    const mine = ++artTurn, k = artWanted();
+    artFailed = false; artDenied = false;
+    try {
+      const r = await fetch("/api/dashboard/articles?" + k, { cache: "no-store" });
+      if (r.status === 403) artDenied = true;
+      else if (!r.ok) throw new Error(r.status);
+      else { const d = await r.json(); if (mine !== artTurn) return; art = d; artKey = k; }
+    } catch {
+      if (mine !== artTurn) return;
+      artFailed = true;
+    }
+    if (ui.state.page === "articles") ui.render();
+  }
+  const STAGE = { submitted: "Submitted, not picked yet", selected: "Being edited", checked: "Checked, waiting for approval" };
+  const RELEASE = {
+    published: ["ok", "Published"], scheduled: ["", "Scheduled"], notConnected: ["", "Site not connected"],
+    printOnly: ["", "Print only"], offline: ["soon", "Taken offline"], error: ["soon", "Failed"],
+  };
+  const ago = iso => { const d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
+  const hours = h => h == null ? "—" : h < 48 ? `${Math.round(h)} h` : `${(h / 24).toFixed(1).replace(/\.0$/, "")} days`;
+
+  function articles() {
+    if (artDenied) return `<div class="card span-12"><h2>For the chief editor and the owner</h2><p class="sub">This page shows the newsroom's work.</p></div>`;
+    if (artFailed) return `<div class="card span-12"><h2>The articles could not be loaded</h2><p class="sub">The Hub's database did not answer.</p><button class="mini" data-live="retry-articles">Try again</button></div>`;
+    if (!art || artKey !== artWanted()) return `<div class="card span-12"><p class="muted">Loading articles…</p></div>`;
+    const { kpi, fmt, hbars } = ui, A = art;
+    const diff = A.approved - A.approvedBefore;
+    const change = A.approvedBefore || A.approved ? `<p class="delta ${diff > 0 ? "up" : diff < 0 ? "down" : "flat"}">${diff > 0 ? "▲" : diff < 0 ? "▼" : "■"} ${fmt(Math.abs(diff))} <span>vs previous ${A.days} days</span></p>` : flat("Nothing approved yet");
+    const waitingTotal = A.waiting.reduce((n, w) => n + w.count, 0);
+    const tag = st => { const [cls, label] = RELEASE[st] || ["", st]; return `<span class="tag ${cls}">${label}</span>`; };
+    return `
+      ${kpi("Approved", fmt(A.approved), change, "span-3")}
+      ${kpi("On the websites", fmt(A.published), flat(`${fmt(A.scheduled)} scheduled · ${fmt(A.printOnly)} print only`), "span-3")}
+      ${kpi("Submission to approval", hours(A.medianHours), flat("Typical time (median)"), "span-3")}
+      ${kpi("Waiting at the desk", fmt(waitingTotal), flat("Submitted, being edited or checked"), "span-3")}
+      <div class="card span-5"><h2>Approved by paper</h2><p class="sub">Last ${A.days} days · an article can go to several papers</p>
+        ${A.byPaper.some(p => p.approved) ? hbars(A.byPaper.map(p => ({ label: esc(p.name), value: p.approved, color: p.color }))) : `<p class="muted">No article approved in this period.</p>`}</div>
+      <div class="card span-7"><div class="card-head"><div><h2>Waiting at each step</h2><p class="sub">Now, all dates · oldest first in the newsroom</p></div>
+        <div class="btns"><a class="mini" href="/newsroom">Open the newsroom</a></div></div>
+        <table><thead><tr><th>Step</th><th class="num">Articles</th><th class="num">Oldest waiting</th></tr></thead><tbody>
+        ${A.waiting.map(w => `<tr><td>${STAGE[w.stage]}</td><td class="num">${fmt(w.count)}</td><td class="num">${w.oldest ? ago(w.oldest) : "—"}</td></tr>`).join("")}
+        </tbody></table></div>
+      <div class="card span-12"><h2>Latest approved articles</h2><p class="sub">Newest first · ${esc(ui.paper().name)}</p>
+        ${A.latest.length ? `<table><thead><tr><th>Article</th><th>Writer</th><th>Approved</th><th>Planned</th><th>Papers</th></tr></thead><tbody>
+        ${A.latest.map(a => `<tr><td><a href="/newsroom/${encodeURIComponent(a.id)}">${esc(a.title)}</a></td><td>${esc(a.author)}</td>
+          <td>${a.approvedAt ? day(a.approvedAt.slice(0, 10)) : "—"}${a.approvedBy ? `<br><span class="muted">by ${esc(a.approvedBy)}</span>` : ""}</td>
+          <td>${a.planned ? day(a.planned) : "—"}</td>
+          <td>${a.papers.length ? a.papers.map(p => `${esc(p.name)} ${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${tag(p.state)}</a>` : tag(p.state)}`).join("<br>") : `<span class="muted">No paper chosen</span>`}</td></tr>`).join("")}
+        </tbody></table>` : `<p class="muted">No article has been approved yet. Approved articles appear here with where they were published.</p>`}</div>`;
   }
 
   function init(api) {
@@ -267,8 +325,8 @@ window.BOLive = (() => {
     addEventListener("pageshow", e => { if (e.persisted && PAGES.includes(ui.state.page)) load(); });
   }
   /** Called when a page is opened or a filter changes. */
-  const open = page => { if (PAGES.includes(page)) load(); if (page === "overview") { loadAds(); if (!dlReady()) loadDownloads(); } };
-  return { init, open, frame, onClick, inventory, reports, downloadKpis, downloadChart, adKpis };
+  const open = page => { if (PAGES.includes(page)) load(); if (page === "articles") loadArticles(); if (page === "overview") { loadAds(); if (!dlReady()) loadDownloads(); } };
+  return { init, open, frame, onClick, inventory, reports, articles, downloadKpis, downloadChart, adKpis };
 })();
 
 /* Who is signed in. One sign-in for the whole Hub (/signin); the role decides what opens.
@@ -281,6 +339,7 @@ window.BOLive = (() => {
   fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me }) => {
     if (!me) return;
     if (!ADS.includes(me.role)) document.body.classList.add("no-ads");
+    if (!["chief", "owner"].includes(me.role)) document.body.classList.add("no-articles");
     const foot = document.querySelector(".side-foot .role");
     if (!foot) return;
     const links = [

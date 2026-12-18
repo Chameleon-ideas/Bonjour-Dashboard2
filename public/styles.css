@@ -437,3 +437,6 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .no-ads a[href^="/campaigns"],.no-ads a[href^="/advertisers"],.no-ads a[href^="/outbox"]{pointer-events:none;color:inherit;text-decoration:none}
 .no-ads a.mini[href^="/place"],.no-ads a.mini[href^="/campaigns"]{display:none}
 .no-ads #live-monthly,.no-ads [data-live="lang"]{pointer-events:none;opacity:.6}
+
+/* The Articles page is for the chief editor and the owner. */
+.no-articles #nav button[data-page="articles"] { display: none; }

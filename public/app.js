@@ -29,6 +29,7 @@
     { id: "acquisition", label: "Acquisition", eyebrow: "Where readers come from" },
     { id: "search", label: "Search", eyebrow: "Google Search Console · six sites" },
     { id: "engagement", label: "Engagement", eyebrow: "How readers use the app" },
+    { id: "articles", label: "Articles", eyebrow: "What the newsroom published" },
     { id: "inventory", label: "Inventory & ads", eyebrow: "What you can sell" },
     { id: "insights", label: "Insights", eyebrow: "Talking points for advertiser meetings" },
     { sep: "Share with advertisers" },
@@ -39,13 +40,14 @@
     { id: "learned", label: "What we learned", eyebrow: "From the files Denis sent" },
   ];
   // Real data only. Add a page back here once its numbers come from a real source.
-  const SHOWN = ["overview", "inventory", "reports"];
+  const SHOWN = ["overview", "articles", "inventory", "reports"];
   const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id)).flatMap((p, i, a) => (p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : [p]));
   const TITLES = {
     overview: "Readers, listens and ad results",
     acquisition: "Installs by channel",
     search: "Search across the network",
     engagement: "Listening and retention",
+    articles: "Approved and published articles",
     inventory: "Ad slots, sold and available",
     insights: "What the data says this month",
     reports: "Campaign reports, sent by you",
@@ -214,7 +216,7 @@
       `<div class="card span-12"><p class="muted">Insights are short findings written from the dashboard data each month. They are suggestions for your sales team, and every number links back to the module it came from.</p></div>`;
   }
 
-  const RENDER = { overview, acquisition, search, engagement, inventory: () => window.BOLive.inventory(), insights, reports: () => window.BOLive.reports(), production: () => window.BOProd.production(), builder: () => window.BOEditor.render(), learned: () => window.BOProd.learned() };
+  const RENDER = { overview, acquisition, search, engagement, inventory: () => window.BOLive.inventory(), articles: () => window.BOLive.articles(), insights, reports: () => window.BOLive.reports(), production: () => window.BOProd.production(), builder: () => window.BOEditor.render(), learned: () => window.BOProd.learned() };
 
   // ---------- Wiring ----------
   function renderNav() {
