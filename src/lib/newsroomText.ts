@@ -2,6 +2,10 @@ import type { Lang } from "./i18n";
 import type { Channel, Move, Role, Stage } from "./newsroom";
 
 const fr = {
+  schedule: "Calendrier", sPending: "En attente", sScheduled: "Programmés", sPublished: "Publiés", sAttention: "À régler",
+  sPendingHint: "Soumis, en révision ou vérifiés : pas encore approuvés.", sScheduledHint: "Approuvés, à paraître. Sur le web à 6 h le jour prévu.",
+  sPublishedHint: "Déjà parus, les plus récents d'abord.", sAttentionHint: "Approuvés mais pas en ligne comme prévu : erreur, retiré ou site pas relié.",
+  sEmpty: "Rien ici.", today: "Aujourd'hui", tomorrow: "Demain", waiting: (d: string) => `en attente depuis ${d}`, noDate: "Sans date", printOnly: "Imprimé seulement",
   title: "Salle de rédaction", printTitle: "Impression", print: "Impression", printAds: "Annonces imprimées", articles: "Articles", team: "Équipe", ads: "Publicité", signOut: "Se déconnecter", loading: "Chargement…", retry: "Réessayer",
   email: "Courriel", password: "Mot de passe", signIn: "Se connecter", signInTitle: "Connexion au Hub Altomédia", dashboard: "Tableau de bord", myPassword: "Mon mot de passe", currentPassword: "Mot de passe actuel", newPassword: "Nouveau mot de passe (10 caractères ou plus)", change: "Changer", changed: "Mot de passe changé. Vos autres sessions sont fermées.", newPasswordFor: "Nouveau mot de passe", passwordSet: (n: string) => `Nouveau mot de passe enregistré pour ${n}. Ses sessions ouvertes sont fermées : donnez-lui le mot de passe en privé.`, ownerOnly: "Géré par le propriétaire",
   newArticle: "Nouvel article", all: "Tous", allPapers: "Tous les journaux", week: "Cette semaine", none: "Aucun article ici.", untitled: "Sans titre",
@@ -47,6 +51,10 @@ const fr = {
 };
 
 const en: typeof fr = {
+  schedule: "Schedule", sPending: "Pending", sScheduled: "Scheduled", sPublished: "Published", sAttention: "Needs attention",
+  sPendingHint: "Submitted, being edited or checked: not approved yet.", sScheduledHint: "Approved, coming out. On the web at 6:00 on the planned day.",
+  sPublishedHint: "Already out, newest first.", sAttentionHint: "Approved but not online as planned: failed, taken off, or site not connected.",
+  sEmpty: "Nothing here.", today: "Today", tomorrow: "Tomorrow", waiting: (d: string) => `waiting ${d}`, noDate: "No date", printOnly: "Print only",
   title: "Newsroom", printTitle: "Print", print: "Print", printAds: "Print ads", articles: "Articles", team: "Team", ads: "Advertising", signOut: "Sign out", loading: "Loading…", retry: "Try again",
   email: "Email", password: "Password", signIn: "Sign in", signInTitle: "Sign in to the Altomédia Hub", dashboard: "Dashboard", myPassword: "My password", currentPassword: "Current password", newPassword: "New password (10 characters or more)", change: "Change", changed: "Password changed. Your other sessions are signed out.", newPasswordFor: "New password", passwordSet: (n: string) => `New password saved for ${n}. They are signed out everywhere: give them the password privately.`, ownerOnly: "Managed by the owner",
   newArticle: "New article", all: "All", allPapers: "All newspapers", week: "This week", none: "No articles here.", untitled: "Untitled",

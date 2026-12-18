@@ -120,7 +120,8 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
 
   const inPrint = path.startsWith("/print");
   const links = [
-    ...(me && canUse(me, "newsroom") ? [{ href: "/newsroom", label: t.articles, on: path.startsWith("/newsroom") && path !== "/newsroom/team" }] : []),
+    ...(me && canUse(me, "newsroom") ? [{ href: "/newsroom", label: t.articles, on: path.startsWith("/newsroom") && !["/newsroom/team", "/newsroom/schedule"].includes(path) }] : []),
+    ...(me && canUse(me, "newsroom") && me.role !== "writer" ? [{ href: "/newsroom/schedule", label: t.schedule, on: path === "/newsroom/schedule" }] : []),
     ...(me && canUse(me, "print") ? [{ href: "/print", label: t.print, on: inPrint && !path.startsWith("/print/ads") }, { href: "/print/ads", label: t.printAds, on: path.startsWith("/print/ads") }] : []),
     ...(me && canManageStaff(me) ? [{ href: "/newsroom/team", label: t.team, on: path === "/newsroom/team" }] : []),
   ];
