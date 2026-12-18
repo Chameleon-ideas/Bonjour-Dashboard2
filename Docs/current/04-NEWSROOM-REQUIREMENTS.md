@@ -20,6 +20,16 @@ licensed fonts). The demo reads stories from a Google Sheet planner; the newsroo
 - Test people (emulator only): writer, writer2, subeditor, editor, chief, owner `@test.example`, password `journal-test`.
 - Checked: 48 API checks (`flow.mjs` in the session scratchpad), screens in Chrome, `next build`.
 
+## Corrected 2026-12-18: the writer's side
+- Withdraw: until an editor selects it, the writer can take a submitted article back to draft, change it and submit again.
+  After that, they ask for changes in a comment.
+- Sent back: the reason is shown at the top of the article and in a "For you to correct" box on the list (`lastReturn`).
+  The button then reads "Submit again".
+- Plain status on the writer's own articles ("Submitted, waiting for the editors", "Selected… for 8 Jan").
+- The desk changing the writer's words shows in the history ("Text changed by the editors", once per run of edits).
+- Delete draft: only the writer's own, only while a draft. Hidden (`deletedAt`), not deleted from the database.
+- Checked: 20 API checks (`writer-flow.mjs`, session scratchpad), screens in headless Chrome, `next build`.
+
 ## Built (step 3, local test WordPress): approval releases to the websites
 Decided 2026-12-18 (Faiz, "go ahead"; to confirm with Saad): editors and the chief editor approve and so release to the
 website and app; the owner approves the whole print issue (not built yet); nobody approves their own article.

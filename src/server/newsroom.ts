@@ -5,7 +5,7 @@ import { InputError } from "./repo";
 import { requireStaff } from "./staff";
 import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
-import { canEdit, canPlan, canRelease, canSee, canTakeOffline, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -23,7 +23,7 @@ export async function listArticles(): Promise<ArticleRow[]> {
   const me = await requireStaff();
   return (await (await articles()).get()).docs
     .map((d) => ({ ...d.data(), id: d.id }) as Article)
-    .filter((a) => canSee(me, a))
+    .filter((a) => !a.deletedAt && canSee(me, a))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((a) => {
       const row: Partial<Article> = { ...a };
@@ -38,7 +38,7 @@ export async function getArticle(id: string): Promise<Article> {
   const me = await requireStaff();
   const s = validId(id) ? await (await articles()).doc(id).get() : null;
   const a = s?.exists ? ({ ...s.data(), id } as Article) : null;
-  if (!a || !canSee(me, a)) throw new InputError("notFound");
+  if (!a || a.deletedAt || !canSee(me, a)) throw new InputError("notFound");
   return a;
 }
 
@@ -63,7 +63,7 @@ async function edit(id: string, rev: unknown, change: (a: Article, me: Person) =
   return fs.runTransaction(async (t) => {
     const s = await t.get(ref);
     const a = { ...s.data(), id } as Article;
-    if (!s.exists || !canSee(me, a)) throw new InputError("notFound");
+    if (!s.exists || a.deletedAt || !canSee(me, a)) throw new InputError("notFound");
     if (rev !== undefined && rev !== a.rev) throw new InputError("conflict");
     const patch = { ...change(a, me), rev: a.rev + 1, updatedAt: now() };
     t.update(ref, patch);
@@ -120,6 +120,9 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
     if (changed && a.stage === "checked") {
       return { ...p, proofread: false, factChecked: false, stage: "selected", history: log(a, me, "changedAfterCheck") };
     }
+    // The writer sees in the history that the desk changed their words (once per run of edits).
+    const last = a.history[a.history.length - 1];
+    if (changed && a.authorId !== me.id && !(last?.move === "deskEdit" && last.by === me.name)) return { ...p, history: log(a, me, "deskEdit") };
     return p;
   });
 }
@@ -141,10 +144,20 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
       // Approving is the decision to publish: it lifts an earlier "take offline".
       ...(move === "approve" ? { heldBack: false } : {}),
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
+      ...(move === "return" ? { lastReturn: { by: me.name, at: now(), text: note } } : {}),
     };
   });
   // Approval releases it. Reopening leaves what is online as it is until it is approved again.
   return move === "approve" ? releaseArticle(a) : a;
+}
+
+/** Hides a draft its writer no longer wants. It stays in the database, marked `deletedAt`. */
+export async function discardArticle(id: string, i: Record<string, unknown>) {
+  await edit(id, i.rev ?? -1, (a, me) => {
+    if (!canDiscard(me, a)) throw new InputError("forbidden");
+    return { deletedAt: now(), history: log(a, me, "discard") };
+  });
+  return { ok: true };
 }
 
 /** retry: publish again where it failed. offline / online: take it off the websites, or put it back. */

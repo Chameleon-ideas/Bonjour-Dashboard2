@@ -36,6 +36,7 @@ export default function Articles() {
   const until = addDays(from, 6);
   const pool = rows.filter((a) => (!paper || a.papers.includes(paper as never)) && (!week || (a.planned >= from && a.planned <= until)));
   const shown = pool.filter((a) => stage === "all" || a.stage === stage);
+  const toFix = rows.filter((a) => a.authorId === me.id && a.stage === "returned");
 
   return (
     <>
@@ -47,6 +48,27 @@ export default function Articles() {
           </button>
         )}
       </div>
+      {toFix.length > 0 && (
+        <section className="mb-5 rounded-xl border border-warn bg-warn-tint px-4 py-3">
+          <h2 className="font-semibold text-warn">
+            {t.yourTurn} · {toFix.length}
+          </h2>
+          <ul className="mt-2 space-y-2">
+            {toFix.map((a) => (
+              <li key={a.id}>
+                <Link href={`/newsroom/${a.id}`} className="block rounded-lg bg-paper px-3 py-2 hover:underline">
+                  <span className="font-semibold">{a.title || t.untitled}</span>
+                  {a.lastReturn && (
+                    <span className="mt-0.5 line-clamp-2 block text-[13px] text-secondary">
+                      {a.lastReturn.by}: {a.lastReturn.text}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Chip on={stage === "all"} onClick={() => setStage("all")}>
           {t.all} {pool.length}
@@ -83,6 +105,7 @@ export default function Articles() {
                     {a.media.length ? ` · ${a.media.length} ${t.photos}` : ""}
                     {a.category ? ` · ${a.category}` : ""}
                   </span>
+                  {a.authorId === me.id && <span className={`block text-[13px] ${a.stage === "returned" ? "text-warn" : "text-ink"}`}>{t.status[a.stage]}</span>}
                 </span>
                 <span className="text-[13px] text-secondary">{a.papers.map((p) => surface(p).name).join(", ")}</span>
                 {a.planned && <span className="tabular text-[13px]">{fmtDate(a.planned, DICTS[lang], true)}</span>}

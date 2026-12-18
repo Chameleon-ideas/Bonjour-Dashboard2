@@ -15,7 +15,7 @@ export type Channel = (typeof CHANNELS)[number];
 /** Spelled exactly as on the five papers' websites (read 2026-12-18), so posts and ads match by name. */
 export const CATEGORIES = ["Actualités", "Société", "Culture", "Éducation", "Affaires", "Santé", "Politique", "Sports & Loisirs", "Ontario & Canada", "Jeunesse", "Emplois"] as const;
 
-export const MOVES = ["submit", "select", "return", "check", "approve", "reopen"] as const;
+export const MOVES = ["submit", "withdraw", "select", "return", "check", "approve", "reopen"] as const;
 export type Move = (typeof MOVES)[number];
 
 export interface Person {
@@ -60,6 +60,10 @@ export interface Article {
   notes: Note[];
   history: { by: string; at: string; move: string }[];
   updatedAt: string;
+  /** Why it was last sent back to the writer, kept after it is submitted again. */
+  lastReturn?: Note;
+  /** Thrown away by its writer before it was ever with the editors. Hidden, not deleted. */
+  deletedAt?: string;
   /** Taken off the websites by hand; stays off until put back. */
   heldBack?: boolean;
   /** Where it stands on each paper's website. Written by the server only. */
@@ -88,6 +92,8 @@ type Me = Pick<Person, "id" | "role">;
 
 const RULES: Record<Move, { from: Stage[]; to: Stage; roles: Role[] }> = {
   submit: { from: ["draft", "returned"], to: "submitted", roles: ["writer", "subeditor", "editor", "chief"] },
+  // Until an editor picks it up, the writer may take it back to change it.
+  withdraw: { from: ["submitted"], to: "draft", roles: ["writer", "subeditor", "editor", "chief"] },
   select: { from: ["submitted"], to: "selected", roles: LEAD },
   return: { from: ["submitted", "selected", "checked"], to: "returned", roles: DESK },
   check: { from: ["selected"], to: "checked", roles: DESK },
@@ -102,7 +108,7 @@ export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId">): Move[]
   return MOVES.filter((m) => {
     const r = RULES[m];
     if (!r.from.includes(a.stage) || !r.roles.includes(me.role)) return false;
-    if (m === "submit") return a.authorId === me.id;
+    if (m === "submit" || m === "withdraw") return a.authorId === me.id;
     // Nobody checks or approves their own article.
     if (m === "check" || m === "approve") return a.authorId !== me.id;
     return true;
@@ -131,6 +137,9 @@ export function canEdit(me: Me, a: Pick<Article, "stage" | "authorId">): boolean
 
 /** The desk's own fields: date, channels and checks. Writers never set them. */
 export const canPlan = (me: Me, a: Pick<Article, "stage" | "authorId">) => DESK.includes(me.role) && canEdit(me, a) && a.stage !== "draft" && a.stage !== "returned";
+
+/** A draft its writer may throw away: theirs, and never sent back by the editors. */
+export const canDiscard = (me: Me, a: Pick<Article, "stage" | "authorId">) => a.stage === "draft" && a.authorId === me.id;
 
 export function canSee(me: Me, a: Pick<Article, "stage" | "authorId">): boolean {
   if (a.authorId === me.id) return true;

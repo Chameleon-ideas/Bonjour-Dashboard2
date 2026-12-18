@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, todayIso, type PaperId } from "@/lib/data";
-import { canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
@@ -30,6 +30,8 @@ export default function ArticlePage() {
   const [returning, setReturning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [connected, setConnected] = useState<PaperId[]>([]);
+  const [discarding, setDiscarding] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     void api<Article>("GET", `/api/newsroom/articles/${id}`).then((r) => (r.error ? setError(r.error) : setA(r)));
@@ -109,6 +111,15 @@ export default function ArticlePage() {
   const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "long" });
   const releases = Object.entries(a.releases ?? {});
 
+  async function discard() {
+    setBusy(true);
+    const r = await api("DELETE", `/api/newsroom/articles/${id}`, { rev: a!.rev });
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    setDirty(false);
+    router.push("/newsroom");
+  }
+
   async function comment() {
     const base = dirty ? await save() : a;
     if (
@@ -132,6 +143,22 @@ export default function ArticlePage() {
         <StageTag stage={a.stage} />
         <span className="text-sm text-secondary">{a.authorName}</span>
       </div>
+      {a.stage === "returned" && a.lastReturn && (
+        <div role="status" className="mb-4 rounded-xl border border-warn bg-warn-tint px-4 py-3 text-sm">
+          <p className="font-semibold text-warn">{t.sentBackBy(a.lastReturn.by, when(a.lastReturn.at))}</p>
+          <p className="mt-1 whitespace-pre-wrap">{a.lastReturn.text}</p>
+          {own && <p className="mt-2 text-secondary">{t.fixThen}</p>}
+        </div>
+      )}
+      {own && (a.stage === "submitted" || a.stage === "selected" || a.stage === "checked") && (
+        <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">
+          <span className="font-semibold">
+            {t.status[a.stage]}
+            {a.planned ? ` ${t.forDate(day(a.planned))}` : ""}.
+          </span>{" "}
+          {a.stage === "submitted" ? t.waitingDesk : t.withDesk}
+        </p>
+      )}
       {a.stage === "approved" && a.channels.includes("print") && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{t.notLive}</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -206,7 +233,7 @@ export default function ArticlePage() {
         </Card>
 
         <div className="space-y-4 text-sm">
-          {(open || error || confirming || movesFor(me, a).length > 0) && (
+          {(open || error || confirming || movesFor(me, a).length > 0 || canDiscard(me, a)) && (
             <Card className="space-y-3">
               {error && (
                 <p role="alert" className="text-warn">
@@ -243,11 +270,29 @@ export default function ArticlePage() {
                 </div>
               ) : (
                 movesFor(me, a).map((m) => (
-                  <button key={m} disabled={busy} onClick={() => void move(m)} className={`block w-full ${m === "return" || m === "reopen" ? btnGhost : btnPrimary}`}>
-                    {t.moves[m]}
+                  <button key={m} disabled={busy} onClick={() => void move(m)} className={`block w-full ${m === "return" || m === "reopen" || m === "withdraw" ? btnGhost : btnPrimary}`}>
+                    {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
                   </button>
                 ))
               )}
+              {canDiscard(me, a) &&
+                (discarding ? (
+                  <div className="space-y-2 rounded-lg border border-warn p-3">
+                    <p>{t.discardSure}</p>
+                    <div className="flex gap-2">
+                      <button disabled={busy} onClick={() => void discard()} className={`${btnGhost} border-warn! text-warn`}>
+                        {t.discard}
+                      </button>
+                      <button onClick={() => setDiscarding(false)} className={btnGhost}>
+                        {t.cancel}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button onClick={() => setDiscarding(true)} className="text-xs text-warn underline">
+                    {t.discard}
+                  </button>
+                ))}
             </Card>
           )}
 
