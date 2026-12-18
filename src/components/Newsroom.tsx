@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { btnPrimary, Card, inputCls } from "@/components/ui";
 import type { Lang } from "@/lib/i18n";
-import { canManageStaff, type Person, type Stage } from "@/lib/newsroom";
+import { canManageStaff, canUse, type Person, type Stage } from "@/lib/newsroom";
 import { NEWS_TEXT } from "@/lib/newsroomText";
 import { api } from "@/lib/store";
 
@@ -38,7 +38,7 @@ export function StageTag({ stage }: { stage: Stage }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${STAGE_COLOUR[stage]}`}>{t.stages[stage]}</span>;
 }
 
-function SignIn({ lang, onDone }: { lang: Lang; onDone: (p: Person) => void }) {
+export function SignIn({ lang, onDone }: { lang: Lang; onDone: (p: Person) => void }) {
   const t = NEWS_TEXT[lang];
   const [f, setF] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
@@ -137,7 +137,13 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
           </nav>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[#d9e4de]">
-          {me && me.role !== "writer" && (
+          {me && canUse(me, "dashboard") && (
+            // A plain link: "/" is a static page, outside the Next.js app.
+            <a href="/" className="hover:text-paper">
+              {t.dashboard}
+            </a>
+          )}
+          {me && canUse(me, "ads") && (
             <Link href="/campaigns" className="hover:text-paper">
               {t.ads}
             </Link>
@@ -151,10 +157,10 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
           </span>
           {me && (
             <>
-              <span>
+              <Link href="/account" title={t.myPassword} className="hover:text-paper">
                 {me.name} · {t.roles[me.role]}
-              </span>
-              <button onClick={() => void api("POST", "/api/staff/logout").then(() => setMe(null))} className="underline hover:text-paper">
+              </Link>
+              <button onClick={() => void api("POST", "/api/staff/logout").then(() => window.location.assign("/signin"))} className="underline hover:text-paper">
                 {t.signOut}
               </button>
             </>

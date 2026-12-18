@@ -1,0 +1,44 @@
+# Go-live plan: from local to live
+
+Written 2026-12-18. Tick items here as they are done. "Ask twice" = production step: explain, then two yeses.
+
+Where things live (decided 2026-12-18):
+- Hub database and files: Firebase on the Google Cloud project `altomedia-hub` (owners: the Altomedia developer Gmail account
+  and the Chameleon developers account). Never the reader app's `alto-media-9ba4f`.
+- Articles and ads for readers: each paper's existing WordPress site. The app reads from those sites.
+- Hosting: Vercel (project not created yet).
+
+## Phase A: finish the development (Claude, local only, no risk)
+- [x] A1. One personal sign-in with roles for the whole Hub, replacing the shared `HUB_PASSWORD`; add the ad sales role.
+      Who sees what: writer (own articles), sub-editor and editor (newsroom), chief (newsroom, team, dashboard),
+      ad sales (ads, advertisers, dashboard), owner (everything; can take articles offline). Built 2026-12-18; table in README.
+      Also built: everyone changes their own password at `/account`.
+- [x] A2. One-time setup command that creates the first chief editor's account: `scripts/create-first-chief.mjs`.
+- [ ] A3. Go through the sub-editor, editor, chief editor and owner flows, as was done for writers.
+- [ ] A4. Decide: campaign-end reminder 7 days (now) or 14 (demo).
+- [ ] A5. Final local test of everything, `next build`, then commit.
+
+## Phase B: accounts and consoles (Faiz, in the browser, guided)
+- [x] B1. the Chameleon developers account added as Owner of `altomedia-hub`.
+- [ ] B2. Add Firebase to `altomedia-hub` (Analytics off).
+- [ ] B3. Firestore database: production mode, `northamerica-northeast1` (Montréal). Location is permanent.
+- [ ] B4. Billing linked + budget alert ($25/month). Needed for Storage. Decide whose card.
+- [ ] B5. Storage: same location.
+- [ ] B6. Vercel project linked to the GitHub repo, `main` = live. Team account: to decide.
+
+## Phase C: deploy (Claude, ask twice for each)
+- [ ] C1. Deploy the Hub's security rules to `altomedia-hub` only (they block all direct access).
+- [ ] C2. Create the Hub's server key; put it in Vercel with the bucket name and `HUB_PUBLIC_URL`. Never in git.
+- [ ] C3. Merge `feature/newsroom` into `main`: Vercel builds and the Hub is online. Rollback possible.
+- [ ] C4. Run the setup command: first chief editor account. They add the rest of the team.
+- [ ] C5. Check on the live Hub: sign in, write, submit, send back, approve (no website connected yet).
+
+## Phase D: connect to readers (later, one at a time, ask twice each)
+- [ ] D1. Each paper's WordPress: Author account + Application Password (client's admin). Approving then publishes.
+- [ ] D2. Ad plugin `alto-hub-ads.php` on each site.
+- [ ] D3. Real email sending (cannot be undone once sent).
+- [ ] D4. App privacy policy updated before app ad views are counted.
+
+## Phase E: features not built yet
+Print issue planning and the printer PDF, owner's "ready to print", Word file import, audio sponsor booking,
+app side of targeted ads and the sponsor line, remaining dashboard pages (need the client's access, doc 03).

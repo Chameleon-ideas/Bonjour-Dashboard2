@@ -48,10 +48,29 @@ from daily impression and click rows in the database.
 | `POST /api/simulate` | Demo: adds a burst of today's traffic to running campaigns |
 
 
+## Sign-in and roles
+
+One sign-in for the whole Hub at `/signin`; the shared `HUB_PASSWORD` is gone. `src/proxy.ts` checks every request and
+the role decides what opens (`AREAS` in `src/lib/newsroom.ts`):
+
+| Role | Newsroom | Ad pages (`/campaigns`, `/place`, `/reports`...) | Dashboard (`/`) |
+|---|---|---|---|
+| Writer | own articles | no | no |
+| Sub-editor, editor | yes | no | no |
+| Chief editor | yes, manages the team | no | yes |
+| Ad sales | no | yes | yes |
+| Owner | yes | yes | yes |
+
+Still public: advertiser report links (`/r/...`) and ad delivery and counting (`/api/serve`, `/api/track`, `/api/creatives`).
+Everyone changes their own password at `/account`. The first chief editor on a new database:
+`node scripts/create-first-chief.mjs --key <service-account.json> --name "..." --email ...` (prints a temporary password
+once; refuses if a chief editor or owner already exists, and refuses the reader app's project). After that, the chief
+editor adds people from the newsroom's Team page.
+
 ## Newsroom
 
 `/newsroom`: writers submit articles with photos; editors select, check and approve them, and choose print, website and app.
-Separate sign-in with roles. On the emulator, test accounts are `writer|subeditor|editor|chief|owner@test.example`, password
+On the emulator, test accounts are `writer|subeditor|editor|chief|owner|sales@test.example`, password
 `journal-test` (invented people). Approving publishes to the papers' websites listed in `HUB_WP_NEWS`; locally that is the
 test WordPress (run `tool/local_wp_news_user.sh` in the app repo once, then put its line in `.env.development.local`).
 See `Docs/current/04-NEWSROOM-REQUIREMENTS.md`.
@@ -96,6 +115,6 @@ In development it uses the key at `~/.altomedia-keys/play-reports.json`. Elsewhe
 
 ## Not built yet (needs the backend and a signed change request)
 
-The real Firebase project, staff sign-in (company SSO, in that same separate project), counting ad views in the app (needs an app release), reading Ad Manager's own numbers.
+The real Firebase project (see `Docs/current/05-GO-LIVE-PLAN.md`), counting ad views in the app (needs an app release), reading Ad Manager's own numbers.
 
 Fonts are the app's bundled Archivo and Libre Caslon Display (OFL, licences in `src/fonts/`).

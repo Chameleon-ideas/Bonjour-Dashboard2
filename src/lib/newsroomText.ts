@@ -3,7 +3,7 @@ import type { Channel, Move, Role, Stage } from "./newsroom";
 
 const fr = {
   title: "Salle de rédaction", articles: "Articles", team: "Équipe", ads: "Publicité", signOut: "Se déconnecter", loading: "Chargement…", retry: "Réessayer",
-  email: "Courriel", password: "Mot de passe", signIn: "Se connecter", signInTitle: "Connexion à la salle de rédaction",
+  email: "Courriel", password: "Mot de passe", signIn: "Se connecter", signInTitle: "Connexion au Hub Altomédia", dashboard: "Tableau de bord", myPassword: "Mon mot de passe", currentPassword: "Mot de passe actuel", newPassword: "Nouveau mot de passe (10 caractères ou plus)", change: "Changer", changed: "Mot de passe changé.",
   newArticle: "Nouvel article", all: "Tous", allPapers: "Tous les journaux", week: "Cette semaine", none: "Aucun article ici.", untitled: "Sans titre",
   words: "mots", photos: "photos", planned: "Date de parution", by: "par", back: "Tous les articles",
   fTitle: "Titre", fSummary: "Résumé", fBody: "Texte", bodyHint: "Écrivez ici ou collez depuis Word. Laissez une ligne vide entre les paragraphes.",
@@ -29,13 +29,13 @@ const fr = {
   online: "En ligne", view: "Voir", takeOffline: "Retirer des sites", backOnline: "Remettre en ligne", tryAgain: "Réessayer", heldBack: "Retiré des sites à la main.",
   release: { scheduled: "Programmé", published: "Publié", offline: "Retiré", notConnected: "Site pas relié", error: "Erreur" } as Record<string, string>,
   name: "Nom", role: "Rôle", addPerson: "Ajouter une personne", tempPassword: "Mot de passe (10 caractères ou plus)", active: "Actif", off: "Désactivé", turnOff: "Désactiver", turnOn: "Réactiver", you: "vous",
-  roles: { writer: "Rédacteur", subeditor: "Réviseur", editor: "Éditeur", chief: "Rédacteur en chef", owner: "Propriétaire" } as Record<Role, string>,
+  roles: { writer: "Rédacteur", sales: "Ventes publicitaires", subeditor: "Réviseur", editor: "Éditeur", chief: "Rédacteur en chef", owner: "Propriétaire" } as Record<Role, string>,
   stages: { draft: "Brouillon", returned: "À corriger", submitted: "Soumis", selected: "Choisi", checked: "Vérifié", approved: "Approuvé" } as Record<Stage, string>,
   moves: { submit: "Soumettre à la rédaction", withdraw: "Retirer pour modifier", select: "Choisir pour parution", return: "Renvoyer à l'auteur", check: "Marquer comme vérifié", approve: "Approuver", reopen: "Rouvrir" } as Record<Move, string>,
   channel: { print: "Journal imprimé", web: "Site web", app: "App mobile" } as Record<Channel, string>,
   log: { create: "Créé", submit: "Soumis", withdraw: "Retiré par l'auteur", deskEdit: "Texte modifié par la rédaction", discard: "Supprimé", select: "Choisi", return: "Renvoyé", check: "Vérifié", approve: "Approuvé", reopen: "Rouvert", offline: "Retiré des sites", online: "Remis en ligne", changedAfterCheck: "Modifié après vérification, à revérifier" } as Record<string, string>,
   errors: {
-    login: "Courriel ou mot de passe incorrect.", locked: "Trop d'essais. Réessayez dans 15 minutes.", signIn: "Votre session est terminée. Connectez-vous de nouveau.", forbidden: "Vous n'avez pas accès à cette action.",
+    login: "Courriel ou mot de passe incorrect.", currentPassword: "Le mot de passe actuel est incorrect.", locked: "Trop d'essais. Réessayez dans 15 minutes.", signIn: "Votre session est terminée. Connectez-vous de nouveau.", forbidden: "Vous n'avez pas accès à cette action.",
     conflict: "Quelqu'un d'autre a modifié cet article. Copiez vos changements, puis rechargez la page.", notFound: "Article introuvable.", title: "Ajoutez un titre.", body: "Ajoutez le texte.", papers: "Choisissez au moins un journal.",
     category: "Choisissez une catégorie.", planned: "Choisissez une date de parution.", checks: "Cochez la relecture et la vérification des faits.", channels: "Choisissez où publier.", appNeedsWeb: "L'app lit les articles du site web : choisissez aussi le site.",
     note: "Écrivez un commentaire.", fileType: "Photo JPG, PNG ou WebP seulement.", photoSize: "Photo trop lourde (10 Mo maximum).", file: "Choisissez une photo.", tooMany: "20 photos maximum.", name: "Le nom est obligatoire.", email: "Courriel invalide.",
@@ -45,7 +45,7 @@ const fr = {
 
 const en: typeof fr = {
   title: "Newsroom", articles: "Articles", team: "Team", ads: "Advertising", signOut: "Sign out", loading: "Loading…", retry: "Try again",
-  email: "Email", password: "Password", signIn: "Sign in", signInTitle: "Sign in to the newsroom",
+  email: "Email", password: "Password", signIn: "Sign in", signInTitle: "Sign in to the Altomédia Hub", dashboard: "Dashboard", myPassword: "My password", currentPassword: "Current password", newPassword: "New password (10 characters or more)", change: "Change", changed: "Password changed.",
   newArticle: "New article", all: "All", allPapers: "All newspapers", week: "This week", none: "No articles here.", untitled: "Untitled",
   words: "words", photos: "photos", planned: "Publication date", by: "by", back: "All articles",
   fTitle: "Title", fSummary: "Summary", fBody: "Text", bodyHint: "Write here or paste from Word. Leave an empty line between paragraphs.",
@@ -71,13 +71,13 @@ const en: typeof fr = {
   online: "Online", view: "View", takeOffline: "Take off the websites", backOnline: "Put back online", tryAgain: "Try again", heldBack: "Taken off the websites by hand.",
   release: { scheduled: "Scheduled", published: "Published", offline: "Taken off", notConnected: "Site not connected", error: "Error" },
   name: "Name", role: "Role", addPerson: "Add a person", tempPassword: "Password (10 characters or more)", active: "Active", off: "Switched off", turnOff: "Switch off", turnOn: "Switch on", you: "you",
-  roles: { writer: "Writer", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" },
+  roles: { writer: "Writer", sales: "Ad sales", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" },
   stages: { draft: "Draft", returned: "Sent back", submitted: "Submitted", selected: "Selected", checked: "Checked", approved: "Approved" },
   moves: { submit: "Submit to the editors", withdraw: "Withdraw to change it", select: "Select for publication", return: "Send back to the writer", check: "Mark as checked", approve: "Approve", reopen: "Reopen" },
   channel: { print: "Printed newspaper", web: "Website", app: "Mobile app" },
   log: { create: "Created", submit: "Submitted", withdraw: "Withdrawn by the writer", deskEdit: "Text changed by the editors", discard: "Deleted", select: "Selected", return: "Sent back", check: "Checked", approve: "Approved", reopen: "Reopened", offline: "Taken off the websites", online: "Put back online", changedAfterCheck: "Changed after checking, check again" },
   errors: {
-    login: "Wrong email or password.", locked: "Too many tries. Try again in 15 minutes.", signIn: "Your session has ended. Sign in again.", forbidden: "You can't do this.",
+    login: "Wrong email or password.", currentPassword: "The current password is wrong.", locked: "Too many tries. Try again in 15 minutes.", signIn: "Your session has ended. Sign in again.", forbidden: "You can't do this.",
     conflict: "Someone else changed this article. Copy your changes, then reload the page.", notFound: "Article not found.", title: "Add a title.", body: "Add the text.", papers: "Choose at least one newspaper.",
     category: "Choose a category.", planned: "Choose a publication date.", checks: "Tick proofread and facts checked.", channels: "Choose where to publish.", appNeedsWeb: "The app reads articles from the website: choose the website too.",
     note: "Write a comment.", fileType: "JPG, PNG or WebP photos only.", photoSize: "Photo too large (10 MB at most).", file: "Choose a photo.", tooMany: "20 photos at most.", name: "A name is required.", email: "Invalid email.",

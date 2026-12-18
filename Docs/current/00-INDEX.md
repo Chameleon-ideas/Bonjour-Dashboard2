@@ -10,5 +10,8 @@ Dashboard (scope 2.1):
 - `02-EVENT-DICTIONARY.md`: every tracked event
 - `03-CLIENT-ACCESS-REQUEST.md`: draft email to the client, not sent
 
+Going live:
+- `05-GO-LIVE-PLAN.md`: every step from local to live, in order, who does it, ticked as done
+
 Newsroom (approved by Saad, steps 1-2 built locally):
 - `04-NEWSROOM-REQUIREMENTS.md`: writers, editorial review, print and ad inventory in one portal

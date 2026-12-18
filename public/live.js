@@ -271,3 +271,29 @@ window.BOLive = (() => {
   const open = page => { if (PAGES.includes(page)) load(); if (page === "overview") { loadAds(); if (!dlReady()) loadDownloads(); } };
   return { init, open, frame, onClick, inventory, reports, downloadKpis, downloadChart, adKpis };
 })();
+
+/* Who is signed in. One sign-in for the whole Hub (/signin); the role decides what opens.
+   Roles without the ad pages (the chief editor) do not get links to them. */
+(() => {
+  "use strict";
+  const ROLE = { writer: "Writer", sales: "Ad sales", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" };
+  const NEWSROOM = ["writer", "subeditor", "editor", "chief", "owner"], ADS = ["sales", "owner"];
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me }) => {
+    if (!me) return;
+    if (!ADS.includes(me.role)) document.body.classList.add("no-ads");
+    const foot = document.querySelector(".side-foot .role");
+    if (!foot) return;
+    const links = [
+      NEWSROOM.includes(me.role) && `<a href="/newsroom">Newsroom</a>`,
+      ADS.includes(me.role) && `<a href="/campaigns">Ad pages</a>`,
+      `<a href="/account">My password</a>`,
+      `<a href="#" data-signout>Sign out</a>`,
+    ].filter(Boolean);
+    foot.innerHTML = `Signed in as <b>${esc(me.name)}</b> · ${esc(ROLE[me.role] || me.role)}<br><span class="who-links">${links.join(" · ")}</span>`;
+    foot.querySelector("[data-signout]").addEventListener("click", e => {
+      e.preventDefault();
+      fetch("/api/staff/logout", { method: "POST" }).finally(() => location.assign("/signin"));
+    });
+  }).catch(() => {});
+})();

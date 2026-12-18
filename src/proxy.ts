@@ -1,38 +1,53 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { canUse, homeFor, type Area } from "@/lib/newsroom";
+import { COOKIE, staffForToken } from "@/server/staff";
 
-// Optional team password for the Hub (HTTP Basic auth: any username, password = HUB_PASSWORD).
-// With no password set the Hub is open to anyone with the URL. That is acceptable only
-// while it holds sample data.
+// Every request passes here. Staff sign in once (/signin) and their role decides which
+// parts of the Hub they may open (AREAS in src/lib/newsroom.ts). The functions behind
+// the newsroom and the staff list check again.
 //
 // Left public on purpose: advertiser report links and the ad delivery/counting
 // routes, which the websites, the app and advertisers reach without a login.
-const PUBLIC = [/^\/r\//, /^\/api\/serve$/, /^\/api\/track$/, /^\/api\/creatives\//, /^\/logos\//];
+const PUBLIC = [/^\/r\//, /^\/api\/serve$/, /^\/api\/track$/, /^\/api\/creatives\//, /^\/logos\//, /^\/fonts\//];
 
-function same(a: string, b: string) {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
+/** Open without signing in: the sign-in page and its calls. Changing one's password checks the sign-in itself. */
+const SIGN_IN = [/^\/signin$/, /^\/api\/staff\/(login|logout|me|password)$/];
+
+const under = (path: string, prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(p + "/"));
+
+/** Which part of the Hub a path belongs to. null: any signed-in person (the functions behind it decide). */
+function areaOf(path: string): Area | null {
+  if (under(path, ["/newsroom", "/api/newsroom"])) return "newsroom";
+  // The dashboard is static files in public/ plus the figures it reads.
+  if (["/", "/index.html", "/app.js", "/live.js", "/prod.js", "/editor.js", "/tour.js", "/styles.css"].includes(path)) return "dashboard";
+  if (["/api/dashboard", "/api/downloads", "/api/ads", "/api/report-links"].includes(path)) return "dashboard";
+  if (
+    under(path, ["/advertisers", "/campaigns", "/inventory", "/outbox", "/place", "/placements", "/reports"]) ||
+    under(path, ["/api/admanager", "/api/ads", "/api/advertisers", "/api/campaigns", "/api/emails", "/api/hub", "/api/reports", "/api/simulate", "/api/slots", "/api/stats"])
+  ) {
+    return "ads";
+  }
+  return null;
 }
 
-export function proxy(req: NextRequest) {
-  if (PUBLIC.some((r) => r.test(req.nextUrl.pathname))) return NextResponse.next();
+export async function proxy(req: NextRequest) {
+  const path = req.nextUrl.pathname;
+  if (PUBLIC.some((r) => r.test(path)) || SIGN_IN.some((r) => r.test(path))) return NextResponse.next();
 
-  // Optional by decision (2026-11-21): the demo deploy runs open, with sample data only.
-  // Set HUB_PASSWORD before any real advertiser data goes in.
-  const password = process.env.HUB_PASSWORD;
-  if (!password) return NextResponse.next();
-
-  const header = req.headers.get("authorization") ?? "";
-  if (header.startsWith("Basic ")) {
-    const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
-    const given = decoded.slice(decoded.indexOf(":") + 1);
-    if (same(given, password)) return NextResponse.next();
+  const api = path.startsWith("/api/");
+  const me = await staffForToken(req.cookies.get(COOKIE)?.value);
+  if (!me) {
+    if (api) return NextResponse.json({ error: "signIn" }, { status: 401 });
+    const to = new URL("/signin", req.url);
+    to.searchParams.set("next", path + req.nextUrl.search);
+    return NextResponse.redirect(to);
   }
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Advertiser Hub", charset="UTF-8"' },
-  });
+  const area = areaOf(path);
+  if (area && !canUse(me, area)) {
+    if (api) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    return NextResponse.redirect(new URL(homeFor(me), req.url));
+  }
+  return NextResponse.next();
 }
 
 export const config = {

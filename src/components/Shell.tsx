@@ -2,12 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useHub } from "@/lib/store";
+import { useEffect, useState } from "react";
+import { canUse, type Person } from "@/lib/newsroom";
+import { NEWS_TEXT } from "@/lib/newsroomText";
+import { api, useHub } from "@/lib/store";
 
 // Frame of the Hub's working pages. The dashboard itself ("/") is the static demo in public/.
 export function Shell({ children }: { children: React.ReactNode }) {
   const { t, lang, setLang, data, loadError, refresh } = useHub();
   const path = usePathname();
+  const [me, setMe] = useState<Person | null>(null);
+  const nt = NEWS_TEXT[lang];
+  useEffect(() => {
+    void api<{ me: Person | null }>("GET", "/api/staff/me").then((r) => setMe(r.me ?? null));
+  }, []);
 
   const groups = [
     {
@@ -40,9 +48,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span className="mt-2.5 hidden text-xs uppercase tracking-[0.06em] text-mint lg:block">Altomédia · {t.hub}</span>
           <span className="mt-3 block text-[13px] text-[#d9e4de] hover:text-paper">← {t.nav.dashboard}</span>
         </a>
-        <Link href="/newsroom" className="block text-[13px] text-[#d9e4de] hover:text-paper">
-          → {lang === "fr" ? "Salle de rédaction" : "Newsroom"}
-        </Link>
+        {me && canUse(me, "newsroom") && (
+          <Link href="/newsroom" className="block text-[13px] text-[#d9e4de] hover:text-paper">
+            → {nt.title}
+          </Link>
+        )}
 
         <nav aria-label={t.nav.menu} className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-0 lg:w-auto lg:flex-col lg:gap-0.5 lg:overflow-visible">
           {groups.map((g, i) => (
@@ -78,6 +88,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </button>
             ))}
           </div>
+          {me && (
+            <p className="mt-3 text-[#d9e4de]">
+              <Link href="/account" title={nt.myPassword} className="hover:text-paper">
+                {me.name} · {nt.roles[me.role]}
+              </Link>
+              <button onClick={() => void api("POST", "/api/staff/logout").then(() => window.location.assign("/signin"))} className="ml-3 underline hover:text-paper">
+                {nt.signOut}
+              </button>
+            </p>
+          )}
           <p className="mt-3 hidden text-[#b5c7be] lg:block">{t.teamOnly}</p>
         </div>
       </aside>

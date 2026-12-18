@@ -3,7 +3,7 @@
 
 import type { PaperId } from "./data";
 
-export const ROLES = ["writer", "subeditor", "editor", "chief", "owner"] as const;
+export const ROLES = ["writer", "sales", "subeditor", "editor", "chief", "owner"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const STAGES = ["draft", "returned", "submitted", "selected", "checked", "approved"] as const;
@@ -152,4 +152,20 @@ export const canRelease = (me: Me) => LEAD.includes(me.role);
 export const canTakeOffline = (me: Me) => LEAD.includes(me.role) || me.role === "owner";
 
 export const canManageStaff = (me: Me) => me.role === "chief" || me.role === "owner";
+
+// The Hub's parts, and who may open each. Checked for every request (src/proxy.ts) and
+// again by the newsroom's own functions.
+export const AREAS = {
+  newsroom: ["writer", "subeditor", "editor", "chief", "owner"],
+  /** Advertisers, campaigns, placing ads, reports, outbox. */
+  ads: ["sales", "owner"],
+  /** The dashboard at "/": readers, downloads, ad revenue. */
+  dashboard: ["chief", "sales", "owner"],
+} as const satisfies Record<string, readonly Role[]>;
+export type Area = keyof typeof AREAS;
+
+export const canUse = (me: Pick<Person, "role">, area: Area) => (AREAS[area] as readonly Role[]).includes(me.role);
+
+/** Where someone lands after signing in, or when they open a part that is not theirs. */
+export const homeFor = (me: Pick<Person, "role">) => (canUse(me, "newsroom") ? "/newsroom" : "/campaigns");
 export const countWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;

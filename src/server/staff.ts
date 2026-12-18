@@ -5,14 +5,14 @@ import { cookies } from "next/headers";
 import { db, validId } from "./db";
 import { InputError } from "./repo";
 import { seedNewsroom } from "./newsroomSeed";
-import { canManageStaff, ROLES, type Person, type Role } from "@/lib/newsroom";
+import { canManageStaff, canUse, ROLES, type Area, type Person, type Role } from "@/lib/newsroom";
 
-// Staff accounts for the newsroom.
+// Staff accounts: one sign-in for the whole Hub, the role decides what each person may open.
 //   staff/{id}              name, email, role, active, salt + hash (never sent to a browser)
 //   staffSessions/{sha256}  one sign-in; the browser holds the only copy of the token
 // Accounts are switched off, not deleted.
 
-const COOKIE = "hub_staff";
+export const COOKIE = "hub_staff";
 const HOURS = 12;
 const MAX_TRIES = 8;
 const LOCK_MS = 15 * 60 * 1000;
@@ -70,9 +70,8 @@ export async function logout() {
   jar.delete(COOKIE);
 }
 
-/** The signed-in person, or null. Read every time, so switching someone off works at once. */
-export async function currentStaff(): Promise<Person | null> {
-  const token = (await cookies()).get(COOKIE)?.value;
+/** Who holds this sign-in token, or null. Read every time, so switching someone off works at once. */
+export async function staffForToken(token: string | undefined): Promise<Person | null> {
   if (!token) return null;
   const s = await (await db()).collection("staffSessions").doc(sha(token)).get();
   if (!s.exists || s.get("expires") < Date.now()) return null;
@@ -80,10 +79,32 @@ export async function currentStaff(): Promise<Person | null> {
   return p.exists && p.get("active") ? toPerson(p.id, p.data()!) : null;
 }
 
+/** The signed-in person, or null. */
+export async function currentStaff(): Promise<Person | null> {
+  return staffForToken((await cookies()).get(COOKIE)?.value);
+}
+
 export async function requireStaff(): Promise<Person> {
   const me = await currentStaff();
   if (!me) throw new InputError("signIn");
   return me;
+}
+
+/** The signed-in person, if their role may use this part of the Hub. */
+export async function requireArea(area: Area): Promise<Person> {
+  const me = await requireStaff();
+  if (!canUse(me, area)) throw new InputError("forbidden");
+  return me;
+}
+
+/** Anyone may change their own password; the current one is asked again. */
+export async function changeOwnPassword(i: Record<string, unknown>) {
+  const me = await requireStaff();
+  const ref = (await people()).doc(me.id);
+  const d = (await ref.get()).data()!;
+  const given = await scrypt(String(i.current ?? "").slice(0, 200), d.salt, 64);
+  if (!crypto.timingSafeEqual(given, Buffer.from(d.hash, "hex"))) throw new InputError("currentPassword");
+  await ref.update(await hashPassword(checkPassword(i.password)));
 }
 
 async function requireManager() {

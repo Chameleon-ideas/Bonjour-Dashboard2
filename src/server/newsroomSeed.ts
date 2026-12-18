@@ -15,7 +15,13 @@ const PEOPLE = [
   ["editor", "Paul Gagnon (test)", "editor"],
   ["chief", "Irène Dubois (test)", "chief"],
   ["owner", "Propriétaire (test)", "owner"],
+  ["sales", "Marc Ventes (test)", "sales"],
 ] as const;
+
+const testPerson = ([id, name, role]: (typeof PEOPLE)[number]) => {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return { name, email: `${id}@test.example`, role, active: true, salt, hash: crypto.scryptSync(TEST_PASSWORD, salt, 64).toString("hex") };
+};
 
 const TEXT =
   "Ceci est un article inventé pour tester la salle de rédaction.\n\nLe texte ne décrit aucun événement réel. Il sert à vérifier la relecture, les faits et l'approbation.\n\n« Une citation inventée », dit une personne inventée.";
@@ -42,12 +48,16 @@ export function seedNewsroom(fs: Firestore): Promise<void> {
 
 async function run(fs: Firestore) {
   const flag = fs.collection("meta").doc("newsroom_setup");
-  if ((await flag.get()).exists) return;
-  const w = fs.batch();
-  for (const [id, name, role] of PEOPLE) {
-    const salt = crypto.randomBytes(16).toString("hex");
-    w.set(fs.collection("staff").doc(id), { name, email: `${id}@test.example`, role, active: true, salt, hash: crypto.scryptSync(TEST_PASSWORD, salt, 64).toString("hex") });
+  if ((await flag.get()).exists) {
+    // Test people added after the first setup (ad sales, 2026-12-18).
+    for (const p of PEOPLE) {
+      const ref = fs.collection("staff").doc(p[0]);
+      if (!(await ref.get()).exists) await ref.set(testPerson(p));
+    }
+    return;
   }
+  const w = fs.batch();
+  for (const p of PEOPLE) w.set(fs.collection("staff").doc(p[0]), testPerson(p));
   const at = new Date().toISOString();
   ARTICLES.forEach(([title, authorId, category, papers, stage], i) => {
     const planned = ["selected", "checked", "approved"].includes(stage) ? addDays(todayIso(), i + 1) : "";

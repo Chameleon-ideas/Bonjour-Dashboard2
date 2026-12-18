@@ -75,7 +75,7 @@ website and app; the owner approves the whole print issue (not built yet); nobod
 ## Not built yet
 Print issue planning, layout and the printer PDF; owner sign-off;
 Word file import; audio sponsor booking; the ad pages
-still use the optional shared `HUB_PASSWORD`, not staff roles (ad sales role to add).
+now use the same staff sign-in (2026-12-18, see README "Sign-in and roles").
 A real (non-emulator) project starts with no staff: a way to create the first chief editor is still needed.
 
 ## Flow

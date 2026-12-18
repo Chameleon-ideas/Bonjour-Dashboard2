@@ -2,7 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { db, readFile, saveFile, validId } from "./db";
 import { InputError } from "./repo";
-import { requireStaff } from "./staff";
+import { requireArea } from "./staff";
 import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
 import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
@@ -20,7 +20,7 @@ const now = () => new Date().toISOString();
 const text = (v: unknown, max: number) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 
 export async function listArticles(): Promise<ArticleRow[]> {
-  const me = await requireStaff();
+  const me = await requireArea("newsroom");
   return (await (await articles()).get()).docs
     .map((d) => ({ ...d.data(), id: d.id }) as Article)
     .filter((a) => !a.deletedAt && canSee(me, a))
@@ -35,7 +35,7 @@ export async function listArticles(): Promise<ArticleRow[]> {
 }
 
 export async function getArticle(id: string): Promise<Article> {
-  const me = await requireStaff();
+  const me = await requireArea("newsroom");
   const s = validId(id) ? await (await articles()).doc(id).get() : null;
   const a = s?.exists ? ({ ...s.data(), id } as Article) : null;
   if (!a || a.deletedAt || !canSee(me, a)) throw new InputError("notFound");
@@ -43,7 +43,7 @@ export async function getArticle(id: string): Promise<Article> {
 }
 
 export async function createArticle(): Promise<string> {
-  const me = await requireStaff();
+  const me = await requireArea("newsroom");
   if (me.role === "owner") throw new InputError("forbidden");
   const ref = (await articles()).doc(`a-${crypto.randomBytes(6).toString("hex")}`);
   const blank: Omit<Article, "id"> = {
@@ -56,7 +56,7 @@ export async function createArticle(): Promise<string> {
 
 /** Reads the article, lets `change` alter it, and saves. `rev` guards against a stale page. */
 async function edit(id: string, rev: unknown, change: (a: Article, me: Person) => Partial<Article>): Promise<Article> {
-  const me = await requireStaff();
+  const me = await requireArea("newsroom");
   if (!validId(id)) throw new InputError("notFound");
   const fs = await db();
   const ref = fs.collection("articles").doc(id);
@@ -191,7 +191,7 @@ export async function addPhoto(id: string, rev: number, bytes: Buffer) {
   const type = photoType(bytes);
   if (!type) throw new InputError("fileType");
   const before = await getArticle(id);
-  const me = await requireStaff();
+  const me = await requireArea("newsroom");
   if (!canEdit(me, before)) throw new InputError("forbidden");
   const file = `${crypto.randomBytes(12).toString("hex")}.${type.ext}`;
   await saveFile("media", file, bytes, type.mime);
@@ -204,7 +204,7 @@ export async function addPhoto(id: string, rev: number, bytes: Buffer) {
 }
 
 export async function readPhoto(file: string) {
-  await requireStaff();
+  await requireArea("newsroom");
   const m = file.match(/^[a-f0-9]{24}\.(jpg|png|webp)$/);
   const bytes = m && (await readFile("media", file));
   return bytes ? { bytes, mime: m[1] === "jpg" ? "image/jpeg" : `image/${m[1]}` } : null;
