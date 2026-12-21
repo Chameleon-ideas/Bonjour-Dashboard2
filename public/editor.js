@@ -16,7 +16,25 @@ window.BOEditor = (() => {
   let undo = [], redo = [];
   let uid = 1;
 
-  function keyOf() { const S = P().S; return `${S.paper}|${S.version}|${S.plate}`; }
+  const R = () => window.BOReal; // a real issue from the Hub (printlive.js), or null in the prototype
+  function keyOf() { const S = P().S; return `${R() ? "real" : S.paper}|${S.version}|${S.plate}`; }
+
+  /** The saved pages of a real issue, matched to its current articles and ads: anything gone is removed,
+      anything new waits in the inbox. Returns null when the page count changed (a fresh draft then). */
+  function fromSaved(saved, issue) {
+    if (!saved || !Array.isArray(saved.pages) || saved.pages.length !== issue.paper.pages) return null;
+    const sids = new Set(issue.stories.map(s => s.id)), aids = new Set(issue.ads.map(a => a.id));
+    const pages = saved.pages.map(pg => ({ ...pg, items: pg.items.filter(i => (i.kind !== "frame" || sids.has(i.sid)) && (i.kind !== "ad" || aids.has(i.aid))) }));
+    const all = pages.flatMap(p => p.items);
+    all.forEach(i => { const n = +String(i.id).slice(1); if (n >= uid) uid = n + 1; });
+    const onPage = new Set(all.map(i => i.sid || i.aid));
+    const inbox = {
+      stories: issue.stories.filter(s => !onPage.has(s.id)).map(s => s.id),
+      ads: issue.ads.filter(a => !onPage.has(a.id)).map(a => a.id),
+    };
+    const params = Object.fromEntries(Object.entries(saved.params || {}).filter(([k]) => sids.has(k)));
+    return { key: keyOf(), issue, pages, params, inbox, seq: Math.max(1, ...all.map(i => i.seq || 0)) + 1 };
+  }
   function makeDoc() {
     const X = P(), S = X.S, issue = X.issueFor(S.paper), L = X.layout(issue, S);
     const doc = { key: keyOf(), issue, pages: [], params: {}, inbox: { stories: [], ads: [] }, seq: 1 };
@@ -38,6 +56,13 @@ window.BOEditor = (() => {
     return doc;
   }
   function ensureDoc() {
+    const r = R();
+    if (r && r.saved && !r.savedApplied) {
+      r.savedApplied = true;
+      const S = P().S; S.version = r.saved.version ?? 0; S.plate = r.saved.plate ?? true;
+      const doc = fromSaved(r.saved, P().issueFor(S.paper));
+      if (doc) docs[keyOf()] = doc; else setTimeout(() => window.BOToast("The page count changed since the last save: this is a fresh draft."), 300);
+    }
     const k = keyOf();
     if (!docs[k]) docs[k] = makeDoc();
     if (D !== docs[k]) { D = docs[k]; undo = []; redo = []; sel = null; }
@@ -49,7 +74,7 @@ window.BOEditor = (() => {
   const itemById = id => { for (const p of D.pages) { const i = p.items.find(x => x.id === id); if (i) return [p, i]; } return [null, null]; };
   const framesOf = sid => D.pages.flatMap(p => p.items.filter(i => i.kind === "frame" && i.sid === sid).map(i => ({ p, i }))).sort((a, b) => a.i.seq - b.i.seq);
   const snapshot = () => JSON.stringify({ pages: D.pages, params: D.params, inbox: D.inbox });
-  function commit() { undo.push(snapshot()); if (undo.length > 80) undo.shift(); redo = []; }
+  function commit() { if (R()) R().dirty = true; undo.push(snapshot()); if (undo.length > 80) undo.shift(); redo = []; }
   function restore(json) { const o = JSON.parse(json); D.pages = o.pages; D.params = o.params; D.inbox = o.inbox; }
 
   // Geometry in ad columns (x, w) and agate rows (y, h). Frames use text columns: x = 2t, w = 2w.
@@ -120,6 +145,13 @@ window.BOEditor = (() => {
 
   // ---------- Rendering ----------
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  /** Characters of a real story already set before column c of frame idx. */
+  function textOff(f, idx, c, colTop) {
+    let n = 0;
+    f.fr.slice(0, idx).forEach(({ i }) => { n += i.w * Math.floor((i.h * K.AGATE) / K.LEAD) * 31; });
+    for (let k = 0; k < c; k++) n += Math.floor(Math.max(0, f.fr[idx].i.h * K.AGATE - 6 - colTop[k]) / K.LEAD) * 31;
+    return n;
+  }
   function frameHTML(pg, i, f) {
     const left = tx(i.t), top = K.LIVE_Y + i.y * K.AGATE, W = tw(i.w), H = i.h * K.AGATE - 6;
     const idx = f.fr.findIndex(x => x.i === i), isHead = idx === 0, isLast = idx === f.fr.length - 1;
@@ -141,8 +173,11 @@ window.BOEditor = (() => {
       else { headline(); const y0 = y; photo(); for (let c = f.pc; c < i.w; c++) colTop[c] = Math.max(colTop[c], y0); }
     }
     for (let c = 0; c < i.w; c++) {
-      const off = ((idx * 5 + c) * 211) % 900;
-      inner += `<div class="col" style="left:${c * (K.TCOL_W + K.TGUT)}px;top:${colTop[c]}px;width:${K.TCOL_W}px;height:${Math.max(0, H - colTop[c])}px">${!isHead || c ? "" : "<span class=\"lead\"></span>"}${TEXT.slice(off, off + 2400)}</div>`;
+      const real = f.st.text != null && R();
+      // Real text runs on from column to column and frame to frame (about 31 characters a line); sample text is scattered.
+      const off = real ? textOff(f, idx, c, colTop) : ((idx * 5 + c) * 211) % 900;
+      const body = real ? esc(f.st.text.slice(off, off + Math.ceil(Math.max(0, H - colTop[c]) / K.LEAD) * 31)) : TEXT.slice(off, off + 2400);
+      inner += `<div class="col" style="left:${c * (K.TCOL_W + K.TGUT)}px;top:${colTop[c]}px;width:${K.TCOL_W}px;height:${Math.max(0, H - colTop[c])}px">${!isHead || c ? "" : "<span class=\"lead\"></span>"}${body}</div>`;
     }
     const tag = f.fr.length > 1 ? `<span class="thread">${idx + 1}/${f.fr.length}</span>` : "";
     const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="${-f.diff} words of space left">−${-f.diff}</span>` : "";
@@ -159,11 +194,11 @@ window.BOEditor = (() => {
     if (baseline && !preview) h += `<div class="g-base" style="left:${K.LIVE_X}px;top:${K.LIVE_Y}px;width:${K.LIVE_W}px;height:${K.LIVE_H}px"></div>`;
     pg.items.forEach(i => {
       if (i.kind === "header") {
-        const even = pg.n % 2 === 0, date = "le 17 décembre 2026";
+        const even = pg.n % 2 === 0, date = window.BOReal && window.BOReal.data ? window.BOReal.runDate() : "le 17 décembre 2026";
         h += even ? `<div class="run" style="left:${K.LIVE_X}px"><b>${pg.n}</b> ${esc(paper.name.toUpperCase())} • <i>${paper.url}</i> | ${date}</div>`
           : `<div class="run r" style="right:${K.PAGE_W - K.LIVE_X - K.LIVE_W}px">${date} | <i>${paper.url}</i> • ${esc(paper.name.toUpperCase())} <b>${pg.n}</b></div>`;
       } else if (i.kind === "mast") {
-        h += `<div class="mast" style="left:${K.LIVE_X}px;top:${K.LIVE_Y - 8}px;width:${K.LIVE_W}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt=""><span>Le jeudi 17 décembre 2026 • Vol. 34 no 40</span></div>`;
+        h += `<div class="mast" style="left:${K.LIVE_X}px;top:${K.LIVE_Y - 8}px;width:${K.LIVE_W}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt=""><span>${R() && R().data ? R().mastDate() : "Le jeudi 17 décembre 2026 • Vol. 34 no 40"}</span></div>`;
       } else if (i.kind === "fixed") {
         h += `<div class="it fixed${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(i.label)}</b><span>Weekly feature · filled from this week's file</span></div>`;
       } else if (i.kind === "ad") {
@@ -264,7 +299,7 @@ window.BOEditor = (() => {
     const X = P(), S = X.S, n = allIssues();
     return `<div class="ed-top">
       <button class="tb back" data-a="back" title="Back to the edition">←</button>
-      <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>17 déc. 2026</span></div>
+      <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>${R() ? R().dayShort(D.issue.paper.date) : "17 déc. 2026"}</span></div>
       <span class="tb-sep"></span>
       <button class="tb" data-a="undo" title="Undo (⌘Z)" ${undo.length ? "" : "disabled"}>↶</button><button class="tb" data-a="redo" title="Redo (⇧⌘Z)" ${redo.length ? "" : "disabled"}>↷</button>
       <span class="tb-sep"></span>
@@ -279,7 +314,8 @@ window.BOEditor = (() => {
       <span class="tb-grow"></span>
       <button class="tb issues${n ? "" : " zero"}" data-a="nextissue" title="Go to the next issue">${n ? `${n} to fix` : "No issues"}</button>
       <button class="tb" data-a="approve">${page().approved ? "Approved ✓" : "Approve page"}</button>
-      <button class="tb primary" data-a="export">Send to printer</button>
+      ${R() && R().versions.length ? `<select class="tb" data-a="history" aria-label="Open an earlier save"><option value="">History</option>${R().versions.map(v => `<option value="${v.rev}">Version ${v.rev} · ${esc(v.savedBy)} · ${R().when(v.savedAt)}${v.rev === R().rev ? " (current)" : ""}</option>`).join("")}</select>` : ""}
+      ${R() ? `<button class="tb primary" data-a="save" title="Save these pages for everyone (⌘S)">${R().dirty || !R().rev ? "Save pages" : "Saved"}</button>` : `<button class="tb primary" data-a="export">Send to printer</button>`}
     </div>`;
   }
 
@@ -288,12 +324,13 @@ window.BOEditor = (() => {
     const approved = D.pages.filter(p => p.approved).length;
     return `<div class="ed-status"><span>Page ${pageN} of ${D.pages.length}</span><span>${page().colour ? "Colour" : "Black & white"}</span><span>Snap to columns and agate lines</span>
       <span>${i ? (i.kind === "frame" ? `Story frame · ${i.w} col × ${(i.h / 14).toFixed(2)} in` : i.kind === "ad" ? `Ad · ${i.w} col × ${(i.h / 14).toFixed(2)} in` : "Weekly feature") : "Nothing selected"}</span>
-      <span class="grow"></span><span>${approved} of ${D.pages.length} pages approved</span><span class="sample">Sample data</span></div>`;
+      <span class="grow"></span><span>${approved} of ${D.pages.length} pages approved</span>${R() ? `<span>${R().dirty ? "Unsaved changes" : R().savedAt ? `Version ${R().rev}, saved by ${esc(R().savedBy)}, ${R().when(R().savedAt)}` : "Not saved yet"}</span>` : '<span class="sample">Sample data</span>'}</div>`;
   }
 
   let root = null;
   function render() {
     K = P().K; tx = P().tx; tw = P().tw; ay = P().ay;
+    const wait = P().realWaiting(); if (wait) return wait;
     ensureDoc();
     return `<div class="ed" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
@@ -421,7 +458,8 @@ window.BOEditor = (() => {
       case "baseline": baseline = !baseline; break;
       case "preview": preview = !preview; sel = null; break;
       case "plate": S.plate = !S.plate; sel = null; window.BOToast(`Colour plate ${S.plate ? "on" : "off"}: a fresh draft for this setting.`); break;
-      case "approve": page().approved = !page().approved; if (page().approved) window.BOToast(`Page ${pageN} approved.`); break;
+      case "save": if (R()) R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }).then(rerender); return;
+      case "approve": if (R()) R().dirty = true; page().approved = !page().approved; if (page().approved) window.BOToast(`Page ${pageN} approved.`); break;
       case "export": { const open = D.pages.filter(p => !p.approved).length; window.BOToast(open ? `${open} page${open > 1 ? "s" : ""} still to approve before sending.` : "In the live tool this checks every page and sends the printer PDF."); return; }
       case "nextissue": {
         for (let k = 0; k < D.pages.length; k++) { const p = D.pages[(pageN - 1 + k + (sel ? 1 : 0)) % D.pages.length]; const iss = pageIssues(p).find(x => x.id); if (iss) { pageN = p.n; sel = iss.id; break; } }
@@ -479,6 +517,18 @@ window.BOEditor = (() => {
     const a = e.target.dataset.a; if (!a) return;
     const [pg, i] = sel ? itemById(sel) : [null, null];
     if (a === "ph") return rerender();
+    if (a === "history" && R() && e.target.value) {
+      const rev = +e.target.value;
+      return R().loadVersion(rev).then(v => {
+        if (!v) return rerender();
+        const doc = fromSaved(v.doc, D.issue);
+        if (!doc) { window.BOToast("That version has a different page count: it cannot be opened."); return rerender(); }
+        commit(); // undo goes back to the pages before
+        D.pages = doc.pages; D.params = doc.params; D.inbox = doc.inbox; D.seq = Math.max(D.seq, doc.seq); sel = null;
+        window.BOToast(`Version ${rev} (${v.savedBy}) opened. Save to make it the current pages.`);
+        rerender();
+      });
+    }
     if (a === "nophoto") { commit(); const pr = (D.params[i.sid] = D.params[i.sid] || {}); pr.noPhoto = !e.target.checked; return rerender(); }
     if (a === "contpage" && e.target.value) {
       const to = D.pages[+e.target.value - 1], area = firstFree(to);
@@ -502,6 +552,7 @@ window.BOEditor = (() => {
     if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if (document.querySelector(".tour.on")) return;
     const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "s" && R()) { e.preventDefault(); return act("save"); }
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return act(e.shiftKey ? "redo" : "undo"); }
     if (e.key === "Escape") { sel = null; return rerender(); }
     if (e.key === "g" || e.key === "G") return act("guides");
@@ -521,5 +572,23 @@ window.BOEditor = (() => {
   window.addEventListener("resize", () => { if (document.getElementById("ed")) { fitZoom(); rerender(); } });
 
   function openPage(n) { pageN = n; sel = null; }
-  return { render, mount, openPage };
+
+  /** For the overview on a real issue: the editor's pages as the flat plan, and where each ad and story is. */
+  function summary() {
+    K = P().K; tx = P().tx; tw = P().tw; ay = P().ay;
+    ensureDoc();
+    const ads = {}, stories = {};
+    D.pages.forEach(pg => pg.items.forEach(i => {
+      if (i.kind === "ad") ads[i.aid] = { page: pg.n, w: i.w, colourPage: pg.colour };
+      if (i.kind === "frame" && !stories[i.sid]) { const f = fitStory(i.sid); stories[i.sid] = { page: pg.n, fit: f.fit, diff: f.diff, story: i.sid }; }
+    }));
+    const flat = D.pages.map(pg => {
+      const flag = pageIssues(pg).length ? "flag" : "ok";
+      return `<button class="fp-page ${pg.colour ? "is-colour" : ""}" data-pg="${pg.n}" aria-label="Open page ${pg.n}">${thumbPage(pg)}
+        <span class="fp-n">${pg.n}${pg.colour ? '<i class="cdot" title="Colour page"></i>' : ""}</span>
+        <span class="fp-flag ${pg.approved ? "ok" : flag}">${pg.approved ? "Approved" : flag === "ok" ? "Ready" : "Check"}</span></button>`;
+    }).join("");
+    return { flat, ads, stories };
+  }
+  return { render, mount, openPage, summary };
 })();

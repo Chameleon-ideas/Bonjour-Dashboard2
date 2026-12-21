@@ -44,7 +44,7 @@
   const PROTO = ["production", "builder", "learned"];
   const SHOWN = ["overview", "articles", "inventory", "reports", ...PROTO];
   const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id)).flatMap(p =>
-    p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : p.id === "production" ? [{ sep: "Print production · prototype", proto: true }, p] : [p]);
+    p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : p.id === "production" ? [{ sep: window.BOReal ? "Print production" : "Print production · prototype", proto: true }, p] : [p]);
   const TITLES = {
     overview: "Readers, listens and ad results",
     acquisition: "Installs by channel",
@@ -232,7 +232,7 @@
     $(".filters").style.display = ["reports", "production", "builder", "learned"].includes(state.page) ? "none" : "";
     $(".refresh").textContent = ["production", "builder", "learned"].includes(state.page) ? "Updates as files arrive" : "Updated daily · 6:00 a.m.";
     document.body.classList.toggle("editor-mode", state.page === "builder");
-    $(".pill.proto").hidden = !PROTO.includes(state.page);
+    $(".pill.proto").hidden = !PROTO.includes(state.page) || !!window.BOReal; // a real issue is not sample data
     $("#page").innerHTML = RENDER[state.page]();
     if (state.page === "builder") window.BOEditor.mount();
     renderNav();

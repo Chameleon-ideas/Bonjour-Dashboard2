@@ -78,9 +78,17 @@ export default function IssuePlan() {
       <Link href="/print" className="text-sm underline">
         ← {t.allIssues}
       </Link>
-      <h1 className="mb-5 mt-2 font-display text-3xl">
-        {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
-      </h1>
+      <div className="mb-5 mt-2 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl">
+          {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
+        </h1>
+        {plan.canPlan && (
+          // A plain link: the layout tools are the dashboard's static pages, opened on this issue.
+          <a href={`/?issue=${encodeURIComponent(issue.id)}#production`} className={btnPrimary} title={t.openPagesHint}>
+            {t.openPages}
+          </a>
+        )}
+      </div>
       {error && (
         <p role="alert" className="mb-3 text-sm text-warn">
           {perr(lang, error)}

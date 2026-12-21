@@ -15,4 +15,4 @@ Going live:
 
 Newsroom (approved by Saad, steps 1-2 built locally):
 - `04-NEWSROOM-REQUIREMENTS.md`: writers, editorial review, print and ad inventory in one portal
-- [06-PRINT-PLAN.md](06-PRINT-PLAN.md): print production, roles, step 1 (issue plan) built, next steps.
+- [06-PRINT-PLAN.md](06-PRINT-PLAN.md): print production, roles, steps 1 (issue plan) and 2 (layout, saves, versions) built, next steps.

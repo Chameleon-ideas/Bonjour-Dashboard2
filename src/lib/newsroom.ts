@@ -170,6 +170,8 @@ export const AREAS = {
   ads: ["sales", "owner"],
   /** The dashboard at "/": readers, downloads, ad revenue. */
   dashboard: ["chief", "sales", "owner"],
+  /** The dashboard's static page and scripts. Layout gets only its print pages there; the figures stay "dashboard". */
+  board: ["chief", "sales", "owner", "layout"],
   /** Print issues and print ads: layout plans, ad sales books, the chief editor and owner oversee. */
   print: ["layout", "sales", "chief", "owner"],
 } as const satisfies Record<string, readonly Role[]>;

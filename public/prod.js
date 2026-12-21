@@ -80,7 +80,7 @@ window.BOProd = (() => {
   // Fixed weekly furniture measured from the two editions: [page, adCol, row, adCols, rows, label, kind]
   const HEADER_ROWS = 5; // page header band (y 30-51 pt) before the first headline at about 62 pt
   function furniture(N) {
-    const f = [[1, 0, 0, 10, 23, "Masthead · Le jeudi 17 décembre 2026 · Vol. 34 no 40", "mast"]];
+    const f = [[1, 0, 0, 10, 23, `Masthead · ${window.BOReal && window.BOReal.data ? window.BOReal.mastDate() : "Le jeudi 17 décembre 2026 · Vol. 34 no 40"}`, "mast"]];
     for (let n = 2; n <= N; n++) f.push([n, 0, 0, 10, HEADER_ROWS, "Page header", "header"]);
     f.push([2, 0, HEADER_ROWS, 4, LINES - HEADER_ROWS, "Éphémérides", "fixed"]);
     f.push([2, 4, 128, 6, 72, "Sudoku", "fixed"]);
@@ -98,6 +98,7 @@ window.BOProd = (() => {
 
   // ---------- Issue data ----------
   function issueFor(paperId) {
+    if (window.BOReal && window.BOReal.data) return window.BOReal.data; // a real issue from the Hub (printlive.js)
     const p = PRINT_PAPERS.find(x => x.id === paperId);
     const r = rng(p.seed);
     const adCount = p.pages === 8 ? 7 : 10;
@@ -249,7 +250,7 @@ window.BOProd = (() => {
     const lines = (x, w, y0, y1) => { let s = ""; for (let y = y0 + 9; y < y1 - 2; y += step) s += `<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y}" class="st-line"/>`; return s; };
     pg.items.forEach(it => {
       if (it.type === "header") {
-        const even = pg.n % 2 === 0, date = "le 17 décembre 2026";
+        const even = pg.n % 2 === 0, date = window.BOReal && window.BOReal.data ? window.BOReal.runDate() : "le 17 décembre 2026";
         const label = `${paper.name.toUpperCase()} • ${paper.url} | ${date}`;
         o += even
           ? `<text x="${LIVE_X}" y="51" class="h-num">${pg.n}</text><text x="${LIVE_X + 16}" y="47" class="h-run">${esc(label)}</text>`
@@ -260,7 +261,7 @@ window.BOProd = (() => {
       if (it.type === "mast") {
         o += `<image href="${paper.logo}" x="${LIVE_X}" y="${LIVE_Y - 6}" width="${LIVE_W * 0.62}" height="90" preserveAspectRatio="xMinYMid meet"/>`;
         o += `<line x1="${LIVE_X}" y1="${Y + H - 12}" x2="${LIVE_X + LIVE_W}" y2="${Y + H - 12}" class="mast-rule"/>`;
-        if (big) o += `<text x="${LIVE_X}" y="${Y + H - 20}" class="m-date">Le jeudi 17 décembre 2026 • Vol. 34 no 40</text>`;
+        if (big) o += `<text x="${LIVE_X}" y="${Y + H - 20}" class="m-date">${window.BOReal && window.BOReal.data ? window.BOReal.mastDate() : "Le jeudi 17 décembre 2026 • Vol. 34 no 40"}</text>`;
       } else if (it.type === "ad") {
         const colourAd = it.ad.colour && !it.printsBW;
         o += `<g class="pg-ad${colourAd ? " colour" : ""}${it.printsBW ? " warn" : ""}"><rect x="${X}" y="${Y}" width="${W}" height="${H}"/>`;
@@ -308,23 +309,45 @@ window.BOProd = (() => {
   }
 
   function header(issue) {
+    const R = window.BOReal;
+    if (R) return `<div class="card span-12 pp-bar"><div class="pp-tabs"><button aria-pressed="true" title="${esc(issue.paper.name)}"><img src="${issue.paper.logo}" alt="${esc(issue.paper.name)}"></button></div>
+      <div class="pp-issue"><b>Edition of ${R.dayLong(issue.paper.date)} · ${issue.paper.pages} pages</b><span>Ad deadline ${R.dayShort(issue.paper.adDeadline)} · Printer ${R.dayShort(issue.paper.printerDeadline)} · <a href="/print/${encodeURIComponent(R.id)}">Back to the issue plan</a></span></div></div>`;
     const tabs = PRINT_PAPERS.map(p => `<button data-pp="${p.id}" ${p.id === S.paper ? 'aria-pressed="true"' : ""} aria-label="${p.name}" title="${p.name}"><img src="${p.logo}" alt="${p.name}"></button>`).join("");
     return `<div class="card span-12 pp-bar"><div class="pp-tabs">${tabs}</div>
       <div class="pp-issue"><b>Edition of Thursday, December 17</b><span>Ad deadline Fri Dec 11 · Printer Wed Dec 16, 3 p.m.</span></div></div>`;
   }
 
+  function realWaiting() {
+    const R = window.BOReal;
+    if (!R || R.data) return "";
+    if (!R.failed) { if (!R.loading) { R.loading = true; R.load(); } return `<div class="card span-12"><p class="muted">Loading the issue…</p></div>`; }
+    const why = { forbidden: "Only layout, the chief editor and the owner can open an issue's pages.", notFound: "This issue does not exist." }[R.failed] || "The Hub did not answer.";
+    return `<div class="card span-12"><h2>The issue could not be opened</h2><p class="sub">${why}</p><a class="mini" href="/print">Print issues</a></div>`;
+  }
+
   function production() {
+    const wait = realWaiting(); if (wait) return wait;
+    const real = !!window.BOReal;
     const issue = issueFor(S.paper); S._paperName = issue.paper.name;
     const L = layout(issue, S);
-    const adsPlaced = L.placed.length, adsTotal = issue.ads.length;
+    // On a real issue the page editor's pages (saved or drafted) are the plan.
+    const E = real ? window.BOEditor.summary() : null;
+    const adsPlaced = E ? Object.keys(E.ads).length : L.placed.length, adsTotal = issue.ads.length;
     const colourAds = issue.ads.filter(a => a.colour);
     const premium = colourAds.length * 295, plateCost = 460;
-    const fits = L.pages.flatMap(p => p.items.filter(i => i.type === "story"));
-    const waiting = issue.stories.filter(s => !fits.some(f => f.story === s)).length;
+    const fits = E ? Object.values(E.stories) : L.pages.flatMap(p => p.items.filter(i => i.type === "story"));
+    const waiting = issue.stories.filter(s => !fits.some(f => f.story === s || f.story === s.id)).length;
     const needWork = fits.filter(f => f.fit !== "fits").length;
     const photos = issue.stories.reduce((s, x) => s + x.photos, 0);
 
-    const steps = [
+    const R = window.BOReal;
+    const steps = real ? [
+      [R.dayShort(issue.paper.adDeadline), "Ad deadline", "Print ads booked with their files", "done"],
+      ["Then", "Pages drafted", "Ads placed on the rate-card grid, colour plate decided", "done"],
+      ["Until " + R.dayShort(issue.paper.printerDeadline), "Articles flow in", "From the newsroom as they are approved for print", "now"],
+      [R.dayShort(issue.paper.printerDeadline), "Pages checked", "Fix flagged pages, approve each one", "next"],
+      [R.dayShort(issue.paper.printerDeadline), "Printer PDF", "Owner sign-off and printer file: coming next", "next"],
+    ] : [
       ["Fri", "Ad deadline", "Ads checked against the rate card as they arrive", "done"],
       ["Fri", "Flat plan drafted", "Ads placed, colour plate decided", "done"],
       ["Mon–Tue", "Stories flow in", "From the planner sheet as they turn Ready", "now"],
@@ -332,7 +355,7 @@ window.BOProd = (() => {
       ["Wed 3 p.m.", "Printer PDF", "Checked and sent; web edition published", "next"],
     ];
 
-    const flat = L.pages.map(pg => {
+    const flat = E ? E.flat : L.pages.map(pg => {
       const st = pg.items.filter(i => i.type === "story");
       const flag = st.some(s => s.fit !== "fits") || pg.items.some(i => i.printsBW || i.type === "gap") ? "flag" : "ok";
       return `<button class="fp-page ${pg.colour ? "is-colour" : ""}" data-pg="${pg.n}" aria-label="Open page ${pg.n}">
@@ -341,16 +364,16 @@ window.BOProd = (() => {
         <span class="fp-flag ${flag}">${flag === "ok" ? "Ready" : "Check"}</span></button>`;
     }).join("");
 
-    const fileLabel = { ok: ["Ready", "ok"], rgb: ["RGB file, converted to CMYK", "fixed"], colourfile: ["Colour file, booked B&W: converted", "fixed"], missing: ["File missing · reminder sent", "bad"], size: ["Wrong size (4.5 × 4 in) · flagged to sales", "bad"] };
+    const fileLabel = { awaiting: ["File missing · space held", "bad"], ok: [real ? "File received" : "Ready", "ok"], rgb: ["RGB file, converted to CMYK", "fixed"], colourfile: ["Colour file, booked B&W: converted", "fixed"], missing: ["File missing · reminder sent", "bad"], size: ["Wrong size (4.5 × 4 in) · flagged to sales", "bad"] };
     const adRows = issue.ads.map(a => {
-      const p = L.placed.find(x => x.ad.id === a.id); const [lab, cls] = fileLabel[a.file];
-      const bw = p && a.colour && !L.pages[p.page - 1].colour;
+      const p = E ? E.ads[a.id] : L.placed.find(x => x.ad.id === a.id); const [lab, cls] = fileLabel[a.file];
+      const bw = p && a.colour && !(E ? p.colourPage : L.pages[p.page - 1].colour);
       return `<tr><td>${esc(a.name)}</td><td class="nowrap">${a.size}${p ? ` <span class="muted">${p.w} col</span>` : ""}</td><td>${a.colour ? '<span class="tag colour">Colour</span>' : '<span class="tag">B&amp;W</span>'}</td><td><span class="st ${cls}">${lab}</span>${bw ? ' <span class="st bad">Prints B&amp;W without plate</span>' : ""}</td><td class="num">${p ? "p. " + p.page : '<span class="muted">waiting</span>'}</td></tr>`;
     }).join("");
 
     const storyRows = issue.stories.map(s => {
-      const pg = L.pages.find(p => p.items.some(i => i.story === s));
-      const it = pg && pg.items.find(i => i.story === s);
+      const pg = E ? (E.stories[s.id] && { n: E.stories[s.id].page }) : L.pages.find(p => p.items.some(i => i.story === s));
+      const it = E ? E.stories[s.id] : pg && pg.items.find(i => i.story === s);
       const fit = !it ? '<span class="muted">not placed yet</span>' : it.fit === "fits" ? '<span class="st ok">Fits</span>' : it.fit === "over" ? `<span class="st warn">${it.diff} words over</span>` : `<span class="st warn">${-it.diff} words short</span>`;
       return `<tr><td>${esc(s.title)}${s.front ? ' <span class="tag front">Front</span>' : ""}${s.brief ? ' <span class="tag">Brief</span>' : ""}</td><td>${s.author}</td><td class="num">${s.words}</td><td class="num">${s.photos}</td><td>${s.status === "Ready" ? '<span class="st ok">Ready</span>' : '<span class="st fixed">Editing</span>'}</td><td class="num">${pg ? "p. " + pg.n : "–"}</td><td>${fit}</td></tr>`;
     }).join("");
@@ -381,12 +404,12 @@ window.BOProd = (() => {
         <li class="ok">Colour only on plate pages</li>
         <li class="ok">All photos at print resolution</li>
         <li class="ok">Fonts embedded</li>
-        <li class="${L.unplaced.length ? "warn" : "ok"}">${L.unplaced.length ? L.unplaced.length + " booked ad not placed yet (file missing)" : "Every booked ad placed"}</li>
+        ${real ? `<li class="${adsTotal - adsPlaced ? "warn" : "ok"}">${adsTotal - adsPlaced ? adsTotal - adsPlaced + " booked ad(s) not on a page yet" : "Every booked ad placed"}</li><li class="${issue.ads.some(a => a.file !== "ok") ? "warn" : "ok"}">${issue.ads.filter(a => a.file !== "ok").length ? issue.ads.filter(a => a.file !== "ok").length + " ad file(s) still missing" : "Every ad file received"}</li>` : `<li class="${L.unplaced.length ? "warn" : "ok"}">${L.unplaced.length ? L.unplaced.length + " booked ad not placed yet (file missing)" : "Every booked ad placed"}</li>`}
         <li class="${needWork ? "warn" : "ok"}">${needWork ? needWork + " story(ies) to trim or expand" : "Every story fits"}</li>
       </ul>
       <div class="btns"><button class="mini primary" data-act="printpdf">Export printer PDF</button><button class="mini" data-act="webpdf">Publish web edition</button></div></div>
 
-    <div class="card span-12" id="t-stories"><h2>Stories from the planner</h2><p class="sub">Pulled from the shared planning sheet. Word and photo counts read from each story folder.</p>
+    <div class="card span-12" id="t-stories"><h2>${real ? "Articles from the newsroom" : "Stories from the planner"}</h2><p class="sub">${real ? "Approved for print are laid out; those still at the desk wait in the page editor's inbox." : "Pulled from the shared planning sheet. Word and photo counts read from each story folder."}</p>
       <table class="tbl"><thead><tr><th>Story</th><th>Author</th><th class="num">Words</th><th class="num">Photos</th><th>Status</th><th class="num">Page</th><th>Fit</th></tr></thead><tbody>${storyRows}</tbody></table></div>`;
   }
 
@@ -482,7 +505,7 @@ window.BOProd = (() => {
   }
 
   function onClick(e, rerender, go) {
-    const pp = e.target.closest("[data-pp]"); if (pp) { S.paper = pp.dataset.pp; S.page = Math.min(S.page, issueFor(S.paper).paper.pages); rerender(); return true; }
+    const pp = e.target.closest("[data-pp]"); if (pp && !window.BOReal) { S.paper = pp.dataset.pp; S.page = Math.min(S.page, issueFor(S.paper).paper.pages); rerender(); return true; }
     const pgb = e.target.closest("[data-pg]"); if (pgb) { S.page = +pgb.dataset.pg; window.BOEditor.openPage(S.page); go("builder"); return true; }
     const pg2 = e.target.closest("[data-pg2]"); if (pg2) { S.page = +pg2.dataset.pg2; rerender(); return true; }
     const gt = e.target.closest("[data-goto]"); if (gt) { go(gt.dataset.goto); return true; }
@@ -490,12 +513,13 @@ window.BOProd = (() => {
     const a = act.dataset.act;
     if (a === "plate") { S.plate = !S.plate; rerender(); return true; }
     if (a === "version") { S.version = (S.version + 1) % 3; rerender(); return true; }
+    if (window.BOReal && ["printpdf", "webpdf"].includes(a)) { window.BOToast("The printer PDF comes in a later step: owner sign-off, then the printer file."); return true; }
     const msg = { printpdf: "In the live tool this checks every page and sends the printer PDF.", webpdf: "In the live tool this publishes the web edition to the site and app.", fix: "In the live tool this reflows the page and re-checks the fit.", approve: "Page approved (demo).", pagepdf: "In the live tool this opens a print-quality preview." }[a];
     if (msg) { window.BOToast(msg); return true; }
     return false;
   }
 
   return { production, builder, learned, onClick,
-    _x: { issueFor, layout, pageSVG, S, PRINT_PAPERS, SIZES, inch, esc,
+    _x: { realWaiting, issueFor, layout, pageSVG, S, PRINT_PAPERS, SIZES, inch, esc,
       K: { PAGE_W, PAGE_H, LIVE_X, LIVE_Y, LIVE_W, LIVE_H, COLS, LINES, AGATE, TCOLS, TCOL_W, TGUT, LEAD, WPL, HEAD_PT, HEAD_LEAD, FRONT_PT, FRONT_LEAD, HEADER_ROWS }, tx, tw, ay, adX, adW } };
 })();

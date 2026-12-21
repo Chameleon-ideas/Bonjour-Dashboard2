@@ -29,6 +29,11 @@ import { requireArea } from "./staff";
 const now = () => new Date().toISOString();
 const text = (v: unknown, max: number) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 const col = async (name: "printIssues" | "printAds" | "articles") => (await db()).collection(name);
+/** Issue ids are `<paper>-YYYY-MM-DD`. Anything else (a slash would even break the database path) is simply not found. */
+const issueId = (id: string) => {
+  if (!/^[a-z]+-\d{4}-\d{2}-\d{2}$/.test(id)) throw new InputError("notFound");
+  return id;
+};
 const may = (me: Person, roles: readonly string[]) => {
   if (!roles.includes(me.role)) throw new InputError("forbidden");
 };
@@ -65,7 +70,7 @@ export async function updateIssue(id: string, i: Record<string, unknown>) {
   const me = await requireArea("print");
   may(me, PLANNERS);
   const fs = await db();
-  const ref = fs.collection("printIssues").doc(id);
+  const ref = fs.collection("printIssues").doc(issueId(id));
   return fs.runTransaction(async (t) => {
     const s = await t.get(ref);
     if (!s.exists) throw new InputError("notFound");
@@ -91,7 +96,7 @@ export async function updateIssue(id: string, i: Record<string, unknown>) {
 /** The issue with what goes in it: print articles for its week, the ads booked for its date, and how full it is. */
 export async function getIssue(id: string) {
   const me = await requireArea("print");
-  const s = await (await col("printIssues")).doc(id).get();
+  const s = await (await col("printIssues")).doc(issueId(id)).get();
   if (!s.exists) throw new InputError("notFound");
   const issue = { ...s.data(), id } as Issue;
 
@@ -247,4 +252,67 @@ export async function readPrintAdFile(id: string) {
   if (!a?.file || a.deletedAt) return null;
   const bytes = await readFile("print", `${id}.${a.file.type}`);
   return bytes ? { bytes, mime: MIME[a.file.type], name: a.file.name } : null;
+}
+
+// ---------- Layout (step 2): the page editor's document, saved per issue ----------
+// printLayouts/{issueId}: { rev, doc (JSON text: pages, params, inbox, version, plate), savedBy, savedAt }.
+// Every save is also kept as printLayouts/{issueId}/versions/{rev}, so layout can go back to an earlier one.
+// Kept as text: Firestore cannot store the editor's arrays of arrays, and the editor owns its shape.
+
+const MAX_LAYOUT = 800_000;
+
+/** Everything the layout tools need: the issue plan, each article's text, and the saved pages if any. */
+export async function getLayout(id: string) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  const plan = await getIssue(id);
+  const texts = await Promise.all(
+    plan.articles.map(async (a) => {
+      const d = (await (await col("articles")).doc(a.id).get()).data() as Article | undefined;
+      return { id: a.id, summary: d?.summary ?? "", body: d?.body ?? "" };
+    }),
+  );
+  const ref = (await db()).collection("printLayouts").doc(id);
+  const [s, v] = await Promise.all([ref.get(), ref.collection("versions").orderBy("rev", "desc").limit(VERSIONS_LISTED).select("rev", "savedBy", "savedAt").get()]);
+  const saved = s.exists ? (s.data() as { rev: number; doc: string; savedBy: string; savedAt: string }) : null;
+  return {
+    ...plan,
+    texts,
+    saved: saved && { rev: saved.rev, doc: JSON.parse(saved.doc), savedBy: saved.savedBy, savedAt: saved.savedAt },
+    versions: v.docs.map((d) => d.data() as { rev: number; savedBy: string; savedAt: string }),
+  };
+}
+
+const VERSIONS_LISTED = 30;
+
+/** One earlier save of an issue's pages. */
+export async function getLayoutVersion(id: string, rev: number) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  if (!Number.isInteger(rev) || rev < 1) throw new InputError("notFound");
+  const s = await (await db()).collection("printLayouts").doc(issueId(id)).collection("versions").doc(String(rev)).get();
+  if (!s.exists) throw new InputError("notFound");
+  const v = s.data() as { rev: number; doc: string; savedBy: string; savedAt: string };
+  return { rev: v.rev, doc: JSON.parse(v.doc), savedBy: v.savedBy, savedAt: v.savedAt };
+}
+
+export async function saveLayout(id: string, i: Record<string, unknown>) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  const doc = JSON.stringify(i.doc ?? null);
+  if (!i.doc || typeof i.doc !== "object" || !Array.isArray((i.doc as { pages?: unknown }).pages)) throw new InputError("layout");
+  if (doc.length > MAX_LAYOUT) throw new InputError("layoutSize");
+  const fs = await db();
+  const issueRef = fs.collection("printIssues").doc(issueId(id));
+  const ref = fs.collection("printLayouts").doc(id);
+  return fs.runTransaction(async (t) => {
+    const [is, s] = await Promise.all([t.get(issueRef), t.get(ref)]);
+    if (!is.exists) throw new InputError("notFound");
+    const cur = s.exists ? (s.data() as { rev: number }).rev : 0;
+    if (i.rev !== cur) throw new InputError("conflict");
+    const out = { rev: cur + 1, doc, savedBy: me.name, savedAt: now() };
+    t.set(ref, out);
+    t.set(ref.collection("versions").doc(String(out.rev)), out);
+    return { rev: out.rev, savedBy: out.savedBy, savedAt: out.savedAt };
+  });
 }

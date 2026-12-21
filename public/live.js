@@ -339,7 +339,12 @@ window.BOLive = (() => {
   fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me }) => {
     if (!me) return;
     if (!ADS.includes(me.role)) document.body.classList.add("no-ads");
-    if (!["chief", "owner"].includes(me.role)) document.body.classList.add("no-articles");
+    if (!["chief", "owner", "layout"].includes(me.role)) document.body.classList.add("no-articles");
+    // Layout opens the dashboard only for the print pages.
+    if (me.role === "layout") {
+      document.body.classList.add("layout-only");
+      if (!["production", "builder", "learned"].includes(location.hash.slice(1))) window.BOGo && window.BOGo("production");
+    }
     const foot = document.querySelector(".side-foot .role");
     if (!foot) return;
     const links = [

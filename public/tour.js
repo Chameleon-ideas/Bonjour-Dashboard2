@@ -71,7 +71,7 @@ window.BOTour = (() => {
     if (i >= 0) { if (STEPS[i].page === page) requestAnimationFrame(() => place(true)); return; }
     if (PAGES.includes(page)) {
       const runs = +(localStorage.getItem(KEY) || 0);
-      if (runs < AUTO_RUNS && !sessionStorage.getItem(KEY)) { localStorage.setItem(KEY, runs + 1); sessionStorage.setItem(KEY, "1"); setTimeout(() => start(page), 400); }
+      if (!window.BOReal && runs < AUTO_RUNS && !sessionStorage.getItem(KEY)) { localStorage.setItem(KEY, runs + 1); sessionStorage.setItem(KEY, "1"); setTimeout(() => start(page), 400); }
     }
   }
   return { start, afterRender };
