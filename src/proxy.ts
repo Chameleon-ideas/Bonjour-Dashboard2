@@ -21,7 +21,7 @@ function areaOf(path: string): Area | null {
   if (under(path, ["/print", "/api/print"])) return "print";
   // The figures page ("/") is static, in public/; its scripts are shared with the page editor (/print/<id>/pages).
   if (["/", "/index.html"].includes(path)) return "dashboard";
-  if (["/app.js", "/live.js", "/prod.js", "/editor.js", "/tour.js", "/printlive.js", "/pages.html", "/pagesapp.js", "/styles.css"].includes(path)) return "board";
+  if (["/app.js", "/live.js", "/prod.js", "/editor.js", "/tour.js", "/printlive.js", "/pages.html", "/pagesapp.js", "/typeset.js", "/styles.css"].includes(path)) return "board";
   if (["/api/dashboard", "/api/dashboard/articles", "/api/downloads", "/api/ads", "/api/report-links"].includes(path)) return "dashboard";
   // Report files: the dashboard's "Advertiser reports" page offers them too.
   if (under(path, ["/api/reports"])) return "dashboard";

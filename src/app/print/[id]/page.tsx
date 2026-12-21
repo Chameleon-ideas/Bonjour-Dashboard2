@@ -110,13 +110,13 @@ export default function IssuePlan() {
         </h1>
         {plan.canPlan && (
           <div className="flex flex-wrap items-center gap-2">
-            {/* A plain link: the page plan is a static page (public/pages.html), full screen. */}
-            <a href={`/print/${encodeURIComponent(issue.id)}/pages`} className={btnGhost} title={t.openPagesHint}>
-              {t.openPages}
-            </a>
-            <button onClick={() => void download()} disabled={!!pack} className={btnPrimary} title={t.packHint}>
+            {/* The package is the backup for InDesign. "Lay out pages" is a plain link: the editor is a static page (public/pages.html). */}
+            <button onClick={() => void download()} disabled={!!pack} className={btnGhost} title={t.packHint}>
               {pack ? t.packBusy(pack.done, pack.total) : t.pack}
             </button>
+            <a href={`/print/${encodeURIComponent(issue.id)}/pages`} className={btnPrimary} title={t.openPagesHint}>
+              {t.openPages}
+            </a>
           </div>
         )}
       </div>

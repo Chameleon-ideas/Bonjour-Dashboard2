@@ -84,6 +84,28 @@ package**; the page editor stays as **Page plan (preview)** to decide what goes 
 - Also: approved print articles with no issue are listed on Issues and Home with one-click (or "Create all") issues;
   "+ Add an article" in the page plan takes approved articles of any paper.
 
+## Decision 2026-12-21, later: the Hub lays out the pages itself (basic InDesign); the package stays as a backup
+The user wants the layout inside the Hub, basic first, enhanced later. The package above is kept ("Package for InDesign"
+on the issue page); **Lay out pages →** is the main button again, and Home's issue links open the pages.
+Built (local, phase 1):
+- **Text that fits.** `public/typeset.js` (BOType) measures text in the browser with the real fonts and flows the body
+  through every column of every frame of a story: whole lines only, paragraph by paragraph (indents, splits justified),
+  French hyphenation. What does not fit is counted as overset (+N words on the frame), space left as −N. Fonts are
+  preloaded and text is measured again when a font finishes loading. Headline, standfirst (the article's summary), byline
+  and caption heights are measured too. The prototype board keeps the old estimate (`fitSample`).
+- **Story controls** (stored per story in the saved layout, `params`): headline text for print, size ±2 pt, align
+  left/centre/right; standfirst and byline on/off; photo: which photo, width in columns, height, fill or whole photo,
+  crop top/centre/bottom, above or below the headline, caption on/off and caption text for print.
+- **Paper styles** (like InDesign paragraph styles): body, headline (inside pages and page 1), standfirst, byline, caption:
+  font (Source Serif 4, Libre Caslon Display, Bookman, Georgia, Archivo), size, leading, bold, italic. Changes show at once;
+  Save keeps them for the paper (`printStyles/{paper}`, `GET/PUT /api/print/styles?paper=`, planners save). Page setup is
+  shown read-only (11 × 15 in, 5 columns); editing the grid comes later.
+- **Export PDF** (top bar): every page at 11 × 15 in (792 × 1080 pt) in a print window; images and fonts load first, then
+  the browser's print dialog ("Save as PDF"). Ads sent as JPG/PNG are shown and printed; PDF/TIFF ads stay a box.
+  Limits: the PDF is RGB from the browser, no bleed or crop marks, fonts as the browser embeds them.
+Tested on the emulator with a real multi-paragraph article and photo: no column overflows (0 of 5) before and after the
+controls and a 12/14 body style; PDF 12 pages at 792 × 1080 pt, no editor labels.
+
 ## Next
 3. Checks on arrival: ad size and colour against the rate card, photo resolution; direct upload for large files.
 4. Owner sign-off: "Ready to print" locks the issue.

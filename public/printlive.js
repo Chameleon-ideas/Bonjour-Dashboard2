@@ -19,6 +19,12 @@ window.BOReal = (() => {
   R.mastDate = () => { const t = fr(R.data.paper.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return "Le " + t; };
 
   // "Add an article": approved articles of this paper not in the issue yet, whatever their date.
+  R.saveStyles = async styles => {
+    const r = await fetch(`/api/print/styles?paper=${encodeURIComponent(R.paperId)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ styles }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { window.BOToast("Styles not saved. Please try again."); return false; }
+    R.styles = d.styles; R.stylesBy = d.updatedBy || ""; return true;
+  };
   R.choices = async () => {
     const r = await fetch(`/api/print/issues/${encodeURIComponent(id)}/articles`, { cache: "no-store" });
     const d = await r.json().catch(() => ({}));
@@ -42,16 +48,23 @@ window.BOReal = (() => {
         const t = await (await fetch(`/api/print/templates?paper=${encodeURIComponent(d.issue.paper)}`, { cache: "no-store" })).json();
         R.templates = t.templates || []; R.ownDesign = t.ownDesign !== false;
       } catch { R.templates = []; }
-      const text = Object.fromEntries(d.texts.map(x => [x.id, [x.summary, x.body].filter(Boolean).join("\n\n")]));
+      // The paper's text styles (like InDesign paragraph styles): body, headline, standfirst, byline, caption.
+      try {
+        const st = await (await fetch(`/api/print/styles?paper=${encodeURIComponent(d.issue.paper)}`, { cache: "no-store" })).json();
+        R.styles = st.styles || null; R.styleFonts = st.fonts || {}; R.styleDefaults = st.defaults || null; R.stylesBy = st.updatedBy || "";
+      } catch { R.styles = null; }
+      // The standfirst (summary) is set under the headline; the body flows in the columns.
+      const text = Object.fromEntries(d.texts.map(x => [x.id, x.body || ""]));
+      const deck = Object.fromEntries(d.texts.map(x => [x.id, x.summary || ""]));
       const media = Object.fromEntries(d.texts.map(x => [x.id, x.media || []]));
       const ready = d.articles.filter(a => a.ready);
       R.data = {
         paper: { ...tpl, pages: d.issue.pages, date: d.issue.date, adDeadline: d.issue.adDeadline, printerDeadline: d.issue.printerDeadline },
         // A missing file still holds its booked space: it is placed, and flagged.
-        ads: d.ads.map(a => ({ id: a.id, name: a.advertiser, size: a.size, colour: a.colour, file: a.file ? "ok" : "awaiting" })),
+        ads: d.ads.map(a => ({ id: a.id, name: a.advertiser, size: a.size, colour: a.colour, file: a.file ? "ok" : "awaiting", ftype: a.file ? a.file.type : "" })),
         stories: d.articles.map(a => ({
           id: a.id, title: a.title || "Untitled", words: Math.max(1, a.words), photos: a.photos, brief: a.words < 150,
-          author: a.author, front: a === ready[0], status: a.ready ? "Ready" : "Editing", text: text[a.id] || "", media: media[a.id] || [],
+          author: a.author, front: a === ready[0], status: a.ready ? "Ready" : "Editing", text: text[a.id] || "", deck: deck[a.id] || "", media: media[a.id] || [],
         })),
       };
       R.versions = d.versions || [];

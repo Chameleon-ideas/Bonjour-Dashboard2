@@ -14,6 +14,7 @@ window.BOEditor = (() => {
   const docs = {};
   let D = null, sel = null, pageN = 3, zoom = 0, guides = true, baseline = false, preview = false, leftTab = "pages";
   let picking = null, openedEmpty = false;
+  let stylesOpen = false, stylesBefore = null; // the paper styles panel, and the styles as they were when it opened
   const PAPER_NAMES = { metropolitain: "Le Métropolitain", regional: "Le Régional", rempart: "Le Rempart", laction: "L'Action", bonjour: "Bonjour Ontario" };
   const paperName = id => PAPER_NAMES[id] || id; // "Add an article": null (closed), "loading", or the list
   let undo = [], redo = [];
@@ -100,8 +101,77 @@ window.BOEditor = (() => {
     return !pg.items.some(o => o.id !== exceptId && overlaps(b, box(o)));
   }
 
+  // ---------- Paper styles (like InDesign paragraph styles; saved per paper, see printlive.js) ----------
+  // Single quotes only: these go inside style="…" attributes.
+  const FONT_CSS = {
+    serif: "'Source Serif 4', Georgia, serif", caslon: "'Libre Caslon Display', Georgia, serif",
+    bookman: "'Bookman Old Style', 'URW Bookman', 'Source Serif 4', Georgia, serif", georgia: "Georgia, serif", sans: "Archivo, Arial, sans-serif",
+  };
+  const DEF_STYLES = {
+    body: { font: "serif", size: 10.5, lead: 12, bold: false, italic: false },
+    head: { font: "bookman", size: 29.24, lead: 29, bold: true, italic: false, front: 70 },
+    deck: { font: "serif", size: 13, lead: 15, bold: false, italic: true },
+    byline: { font: "serif", size: 10, lead: 12, bold: true, italic: false },
+    caption: { font: "sans", size: 8.5, lead: 10, bold: true, italic: false },
+  };
+  const styles = () => (R() && R().styles) || DEF_STYLES;
+  const cssOf = (st, size = st.size, lead = st.lead) => `font-family:${FONT_CSS[st.font] || FONT_CSS.serif};font-size:${size}px;line-height:${lead}px;font-weight:${st.bold ? 700 : 400};font-style:${st.italic ? "italic" : "normal"};`;
+  const isReal = st => !!(R() && st && st.text != null && window.BOType);
+
+  /** A real story set with the paper's styles: measured headline, standfirst, byline, photo and caption, and body text
+      flowed through its frames by BOType (whole lines only; what does not fit is overset). */
+  function fitReal(sid, st, fr, pr) {
+    const SS = styles();
+    const head = fr[0].i, front = fr[0].p.n === 1, cols = head.w, W = tw(cols);
+    const size = pr.head || (front ? SS.head.front : SS.head.size), lead = Math.round(size * (front ? 0.92 : 0.99) * 100) / 100;
+    const title = (pr.headText || "").trim() || st.title;
+    const headCss = cssOf(SS.head, size, lead) + "letter-spacing:-.01em;";
+    const hl = window.BOType.linesOf(title, W, headCss, lead);
+    const headH = hl * lead + 6;
+    const deck = pr.deck === false ? "" : (st.deck || "").trim();
+    const deckCss = cssOf(SS.deck);
+    const deckH = deck ? window.BOType.linesOf(deck, W, deckCss, SS.deck.lead) * SS.deck.lead + 6 : 0;
+    const byOn = pr.byline !== false, byH = byOn ? SS.byline.lead + 6 : 0;
+    const blockH = headH + deckH + byH + 4;
+    const media = st.media && st.media.length ? st.media[Math.min(pr.photo || 0, st.media.length - 1)] : null;
+    const defPc = st.photos ? (front ? cols : cols <= 2 ? cols : Math.min(cols, st.photos > 1 ? 3 : 2)) : 0;
+    const pc = pr.noPhoto ? 0 : Math.min(cols, pr.pc || defPc);
+    const pw = pc ? tw(pc) : 0;
+    const capOn = pr.cap !== false;
+    const capText = (pr.capText || "").trim() || (media ? `${media.caption || st.title}${media.credit ? ` (Photo : ${media.credit})` : ""}` : `Légende de la photo. (Photo : ${st.author})`);
+    const capCss = cssOf(SS.caption);
+    const caption = pc ? (capOn ? window.BOType.linesOf(capText, pw, capCss, SS.caption.lead) * SS.caption.lead + 8 : 6) : 0;
+    const Hpt = head.h * K.AGATE - 6;
+    const minH = pc ? Math.round(pw * 0.3) : 0, maxH = pc ? Math.max(minH, Math.round(Math.min(pw * 1.3, Hpt - blockH - caption - 24))) : 0;
+    const wpl = K.WPL * (12 / SS.body.lead) * (10.5 / SS.body.size);
+    const extra = fr.slice(1).reduce((n, x) => n + x.i.w * (x.i.h * K.AGATE - 6), 0);
+    const base = cols * (Hpt - blockH) + extra;
+    let photoH = 0;
+    if (pc) photoH = pr.ph != null ? Math.max(minH, Math.min(maxH, pr.ph)) : Math.max(minH, Math.min(maxH, Math.round((base - st.words / wpl * SS.body.lead) / pc - caption)));
+    const phAbove = pr.phPos ? pr.phPos === "above" : front;
+    // Where things sit in the first frame, and where each of its columns starts its text
+    let headY = 0, photoY = 0;
+    const colTop = Array(cols).fill(0);
+    if (pc && phAbove) { photoY = 0; headY = photoH + caption; colTop.fill(headY + blockH); }
+    else { headY = 0; photoY = blockH; for (let c = 0; c < cols; c++) colTop[c] = c < pc ? blockH + photoH + caption : blockH; }
+    const deckY = headY + headH, byY = deckY + deckH;
+    // Body text through every column of every frame, in order
+    const list = [];
+    fr.forEach(({ i: fi }, k) => { for (let c = 0; c < fi.w; c++) list.push({ w: K.TCOL_W, h: Math.max(0, fi.h * K.AGATE - 6 - (k === 0 ? colTop[c] : 0)) }); });
+    const flow = window.BOType.flow(sid, st.text, list, { css: cssOf(SS.body), lead: SS.body.lead });
+    const fit = flow.left > 0 ? "over" : flow.empty > 3 ? "short" : "fits";
+    const diff = flow.left > 0 ? flow.left : fit === "short" ? -Math.round(flow.empty * wpl) : 0;
+    return { real: true, st, fr, front, size, lead, hl, headH: blockH, pc, pw, photoH, caption, cap: flow.placed, diff, fit, minH, maxH, auto: pr.ph == null,
+      title, headCss, deck, deckCss, byOn, capOn, capText, capCss, media, phAbove, colTop, headY, deckY, byY, photoY, flow, align: pr.align || "left", SS };
+  }
+
   // ---------- Copy fit with editor overrides ----------
   function fitStory(sid) {
+    const st0 = story(sid), fr0 = framesOf(sid);
+    if (fr0.length && isReal(st0)) return fitReal(sid, st0, fr0, D.params[sid] || {});
+    return fitSample(sid);
+  }
+  function fitSample(sid) {
     const st = story(sid), fr = framesOf(sid);
     if (!fr.length) return null;
     const pr = D.params[sid] || {};
@@ -166,7 +236,35 @@ window.BOEditor = (() => {
     for (let k = 0; k < c; k++) n += Math.floor(Math.max(0, f.fr[idx].i.h * K.AGATE - 6 - colTop[k]) / K.LEAD) * 31;
     return n;
   }
+  /** A real story's frame: headline, standfirst, byline, photo with caption, and its share of the flowed text. */
+  function frameReal(pg, i, f) {
+    const left = tx(i.t), top = K.LIVE_Y + i.y * K.AGATE, W = tw(i.w), H = i.h * K.AGATE - 6;
+    const idx = f.fr.findIndex(x => x.i === i), isHead = idx === 0, isLast = idx === f.fr.length - 1;
+    const pr = D.params[i.sid] || {};
+    let inner = "";
+    const colTop = isHead ? f.colTop : Array(i.w).fill(0);
+    if (isHead) {
+      if (f.pc) {
+        const m = f.media, fitMode = pr.fitMode === "fit" ? "contain" : "cover", crop = pr.crop || "center";
+        const img = m ? `<img src="/api/newsroom/media/${encodeURIComponent(m.file)}" alt="" style="object-fit:${fitMode};object-position:${crop};filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
+        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}" style="left:0;top:${f.photoY}px;width:${f.pw}px;height:${f.photoH}px">${img}<span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span></div>`;
+        if (f.capOn) inner += `<div class="cap" style="left:0;top:${f.photoY + f.photoH + 4}px;width:${f.pw}px;${f.capCss}">${esc(f.capText)}</div>`;
+      }
+      inner += `<div class="hl" style="top:${f.headY}px;width:${W}px;${f.headCss}text-align:${f.align}">${esc(f.title)}</div>`;
+      if (f.deck) inner += `<div class="deck" style="top:${f.deckY}px;width:${W}px;${f.deckCss}text-align:${f.align}">${esc(f.deck)}</div>`;
+      if (f.byOn) inner += `<div class="by" style="top:${f.byY}px;width:${W}px;${cssOf(f.SS.byline)}text-align:${f.align}">${esc(f.st.author)}</div>`;
+    }
+    const off = f.fr.slice(0, idx).reduce((n, x) => n + x.i.w, 0);
+    for (let c = 0; c < i.w; c++) {
+      const col = f.flow.cols[off + c] || { html: "" };
+      inner += `<div class="col set" lang="fr" style="left:${c * (K.TCOL_W + K.TGUT)}px;top:${colTop[c]}px;width:${K.TCOL_W}px;height:${Math.max(0, H - colTop[c])}px;${cssOf(f.SS.body)}">${col.html}</div>`;
+    }
+    const tag = f.fr.length > 1 ? `<span class="thread">${idx + 1}/${f.fr.length}</span>` : "";
+    const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit: enlarge the frame, shrink the photo or continue on another page">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="About ${-f.diff} words of space left">−${-f.diff}</span>` : "";
+    return `<div class="it frame ${f.fit}${sel === i.id ? " sel" : ""}${sel && itemById(sel)[1]?.sid === i.sid && sel !== i.id ? " sib" : ""}" data-id="${i.id}" style="left:${left}px;top:${top}px;width:${W}px;height:${H}px"><div class="clip">${inner}</div>${tag}${port}${handles(i)}</div>`;
+  }
   function frameHTML(pg, i, f) {
+    if (f.real) return frameReal(pg, i, f);
     const left = tx(i.t), top = K.LIVE_Y + i.y * K.AGATE, W = tw(i.w), H = i.h * K.AGATE - 6;
     const idx = f.fr.findIndex(x => x.i === i), isHead = idx === 0, isLast = idx === f.fr.length - 1;
     let inner = "", colTop = Array(i.w).fill(0);
@@ -221,7 +319,9 @@ window.BOEditor = (() => {
         h += `<div class="it fixed${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(i.label)}</b><span>Weekly feature · filled from this week's file</span></div>`;
       } else if (i.kind === "ad") {
         const a = adOf(i.aid), bad = a.colour && !pg.colour;
-        h += `<div class="it ad${a.colour && pg.colour ? " c" : ""}${bad ? " bad" : ""}${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(a.name)}</b><span>${a.size} · ${i.w} col × ${X.inch(i.h)} in</span><em>PUBLICITÉ</em></div>`;
+        // A real ad sent as a picture is shown (and printed) as it is; a PDF or TIFF ad shows its box.
+        const pic = R() && /^(jpg|png)$/.test(a.ftype || "") ? `<img class="adimg" src="/api/print/ads/${encodeURIComponent(a.id)}/file" alt="" style="filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
+        h += `<div class="it ad${a.colour && pg.colour ? " c" : ""}${bad ? " bad" : ""}${pic ? " haspic" : ""}${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px">${pic}<b>${esc(a.name)}</b><span>${a.size} · ${i.w} col × ${X.inch(i.h)} in${R() && a.ftype && !pic ? ` · ${a.ftype.toUpperCase()} file` : ""}</span><em>PUBLICITÉ</em></div>`;
       }
     });
     const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
@@ -268,7 +368,24 @@ window.BOEditor = (() => {
     return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Drag onto an empty area of the page.</p></div>`;
   }
 
+  /** Paper styles, like InDesign's paragraph styles: changes show on the page at once; Save keeps them for the paper. */
+  function stylesPanel() {
+    const SS = styles(), fonts = Object.keys(FONT_CSS);
+    const rows = [["body", "Body text"], ["head", "Headline"], ["deck", "Standfirst"], ["byline", "Byline"], ["caption", "Caption"]];
+    const num = (k, f, v, step) => `<input class="in-num" type="number" step="${step}" data-a="sty" data-k="${k}.${f}" value="${v}" aria-label="${k} ${f}">`;
+    return `<div class="in-h"><p class="in-k">${esc(D.issue.paper.name)}</p><h3>Paper styles</h3><p class="in-s">Every page of this paper uses them.${R().stylesBy ? ` Last saved by ${esc(R().stylesBy)}.` : " Not changed yet: the paper's defaults."}</p></div>
+      ${rows.map(([k, label]) => `<div class="in-sec"><p class="in-t">${label}</p>
+        <div class="row2"><span>Font</span><select class="in-sel" data-a="sty" data-k="${k}.font">${fonts.map(f => `<option value="${f}" ${SS[k].font === f ? "selected" : ""}>${FONT_LABEL(f)}</option>`).join("")}</select></div>
+        <div class="row2"><span>${k === "head" ? "Size inside" : "Size"} / leading</span><span class="pair">${num(k, "size", SS[k].size, 0.5)}${k === "head" ? "" : num(k, "lead", SS[k].lead, 0.5)}</span></div>
+        ${k === "head" ? `<div class="row2"><span>Size on page 1</span>${num(k, "front", SS[k].front, 1)}</div>` : ""}
+        <div class="row2"><span>Style</span><span class="pair"><label class="sw"><input type="checkbox" data-a="sty" data-k="${k}.bold" ${SS[k].bold ? "checked" : ""}> Bold</label><label class="sw"><input type="checkbox" data-a="sty" data-k="${k}.italic" ${SS[k].italic ? "checked" : ""}> Italic</label></span></div>
+        <p class="sty-sample" style="${cssOf(SS[k], k === "head" ? Math.min(SS[k].size, 26) : SS[k].size, k === "head" ? Math.min(SS[k].size, 26) * 1.05 : SS[k].lead)}">${{ body: "Le marché de Noël a ouvert samedi sur la place de la Gare.", head: "Le marché attire les familles", deck: "Plus de 3 000 visiteurs samedi.", byline: "Claire Martel", caption: "Les kiosques du marché, samedi soir." }[k]}</p></div>`).join("")}
+      <div class="in-sec"><p class="in-t">Page setup</p><div class="row2"><span>Page</span><b>11 × 15 in</b></div><div class="row2"><span>Margins</span><b>0.25 in sides · 0.5 in top</b></div><div class="row2"><span>Grid</span><b>5 text columns · 0.13 in gutter</b></div><p class="in-s">The grid is the paper's printed format; changing it comes later.</p></div>
+      <div class="in-act"><button class="mini primary" data-a="stysave">Save styles</button><button class="mini" data-a="stycancel">Cancel</button><button class="mini" data-a="stydefault">Defaults</button></div>`;
+  }
+
   function inspector() {
+    if (stylesOpen && R()) return stylesPanel();
     const [pg, i] = sel ? itemById(sel) : [null, null];
     if (!i) {
       const p = page(), iss = pageIssues(p);
@@ -277,10 +394,12 @@ window.BOEditor = (() => {
         <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
         <div class="in-sec"><p class="in-t">Page</p><div class="row2"><span>Format</span><b>11 × 15 in</b></div><div class="row2"><span>Grid</span><b>5 text cols · 10 ad cols</b></div><div class="row2"><span>Body</span><b>Calisto 10.5/12</b></div></div>
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
-        ${R() ? `<div class="in-sec"><p class="in-t">A preview to plan the pages</p><p class="in-tip">Use it to decide what goes on which page, then <b>Save pages</b>: the print package follows this plan. Final layout is done in InDesign with the print package (<b>← Issue</b>, then <b>Download print package</b>). Stories are approved articles; to add one, open the Inbox and click <b>+ Add an article</b>.</p></div>` : ""}
+        ${R() ? `<div class="in-sec"><p class="in-t">Paper styles</p><p class="in-tip">Fonts and sizes of the body text, headlines, standfirsts, bylines and captions, for every page of ${esc(D.issue.paper.name)}.</p><div class="in-act"><button class="mini" data-a="styles">Edit paper styles</button></div></div>
+        <div class="in-sec"><p class="in-t">Where the content comes from</p><p class="in-tip">Stories are approved articles, with their photos and captions; to add one, open the Inbox and click <b>+ Add an article</b>. Click a story to adjust its headline, photo and caption. When the pages are done: <b>Save pages</b>, then <b>Export PDF</b> for the printer.</p></div>` : ""}
         ${templateSection(p)}
         <p class="in-tip">Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
     }
+    if (i.kind === "frame" && fitStory(i.sid).real) return inspectorReal(pg, i, fitStory(i.sid), D.params[i.sid] || {});
     if (i.kind === "frame") {
       const f = fitStory(i.sid), pr = D.params[i.sid] || {};
       const pct = Math.min(130, Math.round((f.st.words / Math.max(1, f.cap)) * 100));
@@ -319,6 +438,50 @@ window.BOEditor = (() => {
     return `<div class="in-h"><p class="in-k">Weekly feature</p><h3>${esc(i.label)}</h3><p class="in-s">Same place every week. Filled automatically from this week's file.</p></div>`;
   }
 
+  /** The story's controls on a real issue: like InDesign's, on the paper's styles. */
+  function inspectorReal(pg, i, f, pr) {
+    const pct = Math.min(130, Math.round((f.st.words / Math.max(1, f.cap)) * 100));
+    const pages = D.pages.filter(p => p.n !== pg.n && freeAreas(p).length).map(p => `<option value="${p.n}">Page ${p.n}</option>`).join("");
+    const k = f.fr.findIndex(x => x.i === i);
+    const seg = (key, opts, cur) => `<div class="seg sm">${opts.map(([v, l]) => `<button data-a="${key}=${v}" ${cur === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div>`;
+    const media = f.st.media || [];
+    return `<div class="in-h"><p class="in-k">Story${f.fr.length > 1 ? ` · frame ${k + 1} of ${f.fr.length}` : ""}</p><h3>${esc(f.title)}</h3><p class="in-s">${esc(f.st.author)} · ${f.st.words} words · ${f.st.photos} photo${f.st.photos === 1 ? "" : "s"}</p></div>
+      <div class="in-sec"><p class="in-t">Copy fit</p>
+        <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i></div>
+        <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.st.words} words set</span></p>
+        ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
+      </div>
+      <div class="in-sec"><p class="in-t">Frame</p>
+        <div class="row2"><span>Columns</span><span class="step"><button data-a="w-">−</button><b>${i.w}</b><button data-a="w+">+</button></span></div>
+        <div class="row2"><span>Height</span><span class="step"><button data-a="h-">−</button><b>${(i.h / 14).toFixed(1)} in</b><button data-a="h+">+</button></span></div>
+        <div class="row2"><span>Position</span><b>col ${i.t + 1} · ${(i.y / 14).toFixed(1)} in from top</b></div></div>
+      <div class="in-sec"><p class="in-t">Headline</p>
+        <input class="in-in" data-a="headtext" maxlength="200" value="${esc(pr.headText || "")}" placeholder="${esc(f.st.title)}" aria-label="Headline for print">
+        <div class="row2"><span>Size</span><span class="step"><button data-a="head-">−</button><b>${Math.round(f.size * 10) / 10} pt</b><button data-a="head+">+</button></span></div>
+        <div class="row2"><span>Align</span>${seg("align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], f.align)}</div>
+        <p class="in-s">${f.hl} line${f.hl > 1 ? "s" : ""} · empty box: the article's title</p></div>
+      <div class="in-sec"><p class="in-t">Under the headline</p>
+        <label class="sw"><input type="checkbox" data-a="deck" ${pr.deck === false ? "" : "checked"} ${f.st.deck ? "" : "disabled"}> Standfirst${f.st.deck ? "" : " (the article has none)"}</label>
+        <label class="sw"><input type="checkbox" data-a="byline" ${f.byOn ? "checked" : ""}> Byline</label></div>
+      ${f.st.photos ? `<div class="in-sec"><p class="in-t">Photo <label class="sw"><input type="checkbox" data-a="nophoto" ${pr.noPhoto ? "" : "checked"}> Show</label></p>
+        ${pr.noPhoto ? "" : `${media.length > 1 ? `<div class="row2"><span>Photo</span><select class="in-sel" data-a="photo">${media.map((m, n) => `<option value="${n}" ${(pr.photo || 0) === n ? "selected" : ""}>${n + 1}. ${esc((m.caption || "Photo").slice(0, 40))}</option>`).join("")}</select></div>` : ""}
+        <div class="row2"><span>Width</span><div class="seg sm">${[1, 2, 3, 4, 5].filter(n => n <= f.fr[0].i.w).map(n => `<button data-a="pc=${n}" ${f.pc === n ? 'aria-pressed="true"' : ""}>${n} col</button>`).join("")}</div></div>
+        <div class="row2"><span>Height</span><input type="range" data-a="ph" min="${f.minH}" max="${f.maxH}" value="${Math.round(f.photoH)}"></div>
+        <div class="row2"><span></span><button class="link" data-a="phauto" ${f.auto ? "disabled" : ""}>${f.auto ? "Sized to fit the text" : "Back to auto size"}</button></div>
+        <div class="row2"><span>Fit</span>${seg("fitmode", [["fill", "Fill frame"], ["fit", "Whole photo"]], pr.fitMode === "fit" ? "fit" : "fill")}</div>
+        ${pr.fitMode === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("crop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], pr.crop || "center")}</div>`}
+        <div class="row2"><span>Place</span>${seg("phpos", [["above", "Above headline"], ["below", "Below"]], f.phAbove ? "above" : "below")}</div>
+        <label class="sw"><input type="checkbox" data-a="capshow" ${f.capOn ? "checked" : ""}> Caption</label>
+        ${f.capOn ? `<input class="in-in" data-a="captext" maxlength="400" value="${esc(pr.capText || "")}" placeholder="${esc(f.capText)}" aria-label="Caption for print">` : ""}
+        <p class="in-s">${pg.colour ? "Colour page" : "Black & white page: printed in grey"}</p>`}</div>` : ""}
+      <div class="in-sec"><p class="in-t">Text flow</p>
+        <div class="row2"><span>Continue on</span><select data-a="contpage"><option value="">Choose a page…</option>${pages}</select></div>
+        ${f.fr.length > 1 && k > 0 ? '<button class="mini" data-a="unthread">Remove this frame</button>' : ""}
+        <p class="in-s">Text is set on the paper's styles (${esc(FONT_LABEL(f.SS.body.font))} ${f.SS.body.size}/${f.SS.body.lead}). To change the words, change the article.</p></div>
+      <div class="in-act"><button class="mini" data-a="inbox">Send back to inbox</button></div>`;
+  }
+  const FONT_LABEL = k => ({ serif: "Source Serif 4", caslon: "Libre Caslon Display", bookman: "Bookman", georgia: "Georgia", sans: "Archivo" })[k] || k;
+
   function topbar() {
     const X = P(), S = X.S, n = allIssues();
     return `<div class="ed-top">
@@ -339,6 +502,7 @@ window.BOEditor = (() => {
       <button class="tb issues${n ? "" : " zero"}" data-a="nextissue" title="Go to the next issue">${n ? `${n} to fix` : "No issues"}</button>
       <button class="tb" data-a="approve">${page().approved ? "Approved ✓" : "Approve page"}</button>
       ${R() && R().versions.length ? `<select class="tb" data-a="history" aria-label="Open an earlier save"><option value="">History</option>${R().versions.map(v => `<option value="${v.rev}">Version ${v.rev} · ${esc(v.savedBy)} · ${R().when(v.savedAt)}${v.rev === R().rev ? " (current)" : ""}</option>`).join("")}</select>` : ""}
+      ${R() ? `<button class="tb" data-a="pdf" title="A PDF of every page at newspaper size (11 × 15 in), for the printer">Export PDF</button>` : ""}
       ${R() ? `<button class="tb primary" data-a="save" title="Save these pages for everyone (⌘S)">${R().dirty || !R().rev ? "Save pages" : "Saved"}</button>` : `<button class="tb primary" data-a="export">Send to printer</button>`}
     </div>`;
   }
@@ -557,6 +721,11 @@ window.BOEditor = (() => {
       case "baseline": baseline = !baseline; break;
       case "preview": preview = !preview; sel = null; break;
       case "plate": S.plate = !S.plate; sel = null; window.BOToast(`Colour plate ${S.plate ? "on" : "off"}: a fresh draft for this setting.`); break;
+      case "styles": stylesOpen = true; sel = null; stylesBefore = JSON.stringify(styles()); if (!R().styles) R().styles = JSON.parse(stylesBefore); break;
+      case "stycancel": if (stylesBefore) R().styles = JSON.parse(stylesBefore); stylesOpen = false; window.BOType.reset(); break;
+      case "stydefault": R().styles = JSON.parse(JSON.stringify(R().styleDefaults || DEF_STYLES)); window.BOType.reset(); break;
+      case "stysave": R().saveStyles(R().styles).then(ok => { if (ok) { stylesOpen = false; window.BOToast("Paper styles saved: every page of this paper uses them."); } window.BOType.reset(); rerender(); }); return;
+      case "pdf": return exportPDF();
       case "save": if (R()) R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }).then(rerender); return;
       case "tplapply": {
         const t = tplOf(tplPick); if (!t) return;
@@ -582,8 +751,8 @@ window.BOEditor = (() => {
       case "ph-": commit(); pr.ph = f.photoH - 24; break;
       case "ph+": commit(); pr.ph = f.photoH + 24; break;
       case "phauto": commit(); delete pr.ph; break;
-      case "head-": { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k > 0) { commit(); pr.head = sz[k - 1]; } break; }
-      case "head+": { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k < sz.length - 1) { commit(); pr.head = sz[k + 1]; } break; }
+      case "head-": if (f && f.real) { commit(); pr.head = Math.max(12, Math.round((f.size - 2) * 10) / 10); break; } { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k > 0) { commit(); pr.head = sz[k - 1]; } break; }
+      case "head+": if (f && f.real) { commit(); pr.head = Math.min(110, Math.round((f.size + 2) * 10) / 10); break; } { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k < sz.length - 1) { commit(); pr.head = sz[k + 1]; } break; }
       case "w-": if (i.w > 1) tryChange(i, { w: i.w - 1 }); break;
       case "w+": tryChange(i, { w: i.w + 1 }); break;
       case "h-": if (i.h > 24) tryChange(i, { h: i.h - 7 }); break;
@@ -604,6 +773,10 @@ window.BOEditor = (() => {
         if (a.startsWith("ver=")) { S.version = +a.slice(4); sel = null; break; }
         if (a.startsWith("head=")) { commit(); pr.head = +a.slice(5); break; }
         if (a.startsWith("pc=")) { commit(); pr.pc = +a.slice(3); delete pr.ph; break; }
+        if (a.startsWith("align=")) { commit(); pr.align = a.slice(6); break; }
+        if (a.startsWith("fitmode=")) { commit(); if (a.endsWith("fit")) pr.fitMode = "fit"; else delete pr.fitMode; break; }
+        if (a.startsWith("crop=")) { commit(); pr.crop = a.slice(5); break; }
+        if (a.startsWith("phpos=")) { commit(); pr.phPos = a.slice(6); break; }
         if (a.startsWith("shape=")) { const [w, h] = X.SIZES[adOf(i.aid).size][+a.slice(6)]; const x = Math.min(i.x, K.COLS - w); tryChange(i, { w, h, x: x - (x % 2), y: Math.min(i.y, K.LINES - h) }); break; }
         if (a.startsWith("tab=")) { leftTab = a.slice(4); break; }
     }
@@ -631,6 +804,13 @@ window.BOEditor = (() => {
     const a = e.target.dataset.a; if (!a) return;
     const [pg, i] = sel ? itemById(sel) : [null, null];
     if (a === "ph") return rerender();
+    if (a === "sty") {
+      const [k, fld] = e.target.dataset.k.split("."), st = R().styles[k];
+      if (fld === "font") st.font = e.target.value;
+      else if (fld === "bold" || fld === "italic") st[fld] = e.target.checked;
+      else { const v = parseFloat(e.target.value); if (isFinite(v) && v > 0) st[fld] = Math.min(fld === "front" ? 110 : 96, Math.max(5, v)); }
+      return rerender();
+    }
     if (a === "tplpick") { tplPick = e.target.value; return rerender(); }
     if (a === "history" && R() && e.target.value) {
       const rev = +e.target.value;
@@ -644,6 +824,13 @@ window.BOEditor = (() => {
         rerender();
       });
     }
+    const prOf = () => (D.params[i.sid] = D.params[i.sid] || {});
+    if (a === "headtext") { commit(); const v = e.target.value.trim(); if (v) prOf().headText = v; else delete prOf().headText; return rerender(); }
+    if (a === "captext") { commit(); const v = e.target.value.trim(); if (v) prOf().capText = v; else delete prOf().capText; return rerender(); }
+    if (a === "deck") { commit(); if (e.target.checked) delete prOf().deck; else prOf().deck = false; return rerender(); }
+    if (a === "byline") { commit(); if (e.target.checked) delete prOf().byline; else prOf().byline = false; return rerender(); }
+    if (a === "capshow") { commit(); if (e.target.checked) delete prOf().cap; else prOf().cap = false; return rerender(); }
+    if (a === "photo") { commit(); prOf().photo = +e.target.value; return rerender(); }
     if (a === "nophoto") { commit(); const pr = (D.params[i.sid] = D.params[i.sid] || {}); pr.noPhoto = !e.target.checked; return rerender(); }
     if (a === "contpage" && e.target.value) {
       const to = D.pages[+e.target.value - 1], area = firstFree(to);
@@ -684,9 +871,40 @@ window.BOEditor = (() => {
     }
   }
   document.addEventListener("keydown", onKey);
+  // Text is measured with the page fonts, which load only when first used: load them all now, and measure again
+  // whenever a font finishes loading (a measure taken with a fallback font would break lines differently).
+  if (document.fonts) {
+    const again = () => { if (window.BOType) window.BOType.reset(); if (document.getElementById("ed")) rerender(); };
+    Promise.all(["Source Serif 4", "Libre Caslon Display", "Archivo"].flatMap(f => ["", "bold ", "italic "].map(v => document.fonts.load(`${v}12px '${f}'`).catch(() => null)))).then(again);
+    document.fonts.addEventListener("loadingdone", again);
+  }
   window.addEventListener("resize", () => { if (document.getElementById("ed")) { fitZoom(); rerender(); } });
 
   function openPage(n) { pageN = n; sel = null; }
+
+  /** Every page as printed, at newspaper size (11 × 15 in), in a print window: the browser's "Save as PDF" makes the
+      printer's file. Pictures and fonts load before the print dialog opens. */
+  function exportPDF() {
+    const open = D.pages.filter(p => !p.approved).length;
+    const keep = { zoom, preview, sel };
+    zoom = 4 / 3; preview = true; sel = null; // 1 page unit = 1 pt; 4/3 CSS px per pt
+    const html = D.pages.map(pg => `<div class="pp">${pageHTML(pg)}</div>`).join("");
+    ({ zoom, preview, sel } = keep);
+    const w = window.open("", "_blank");
+    if (!w) return window.BOToast("Allow pop-ups for this site to export the PDF.");
+    const css = [...document.querySelectorAll('link[rel="stylesheet"]')].map(l => `<link rel="stylesheet" href="${l.href}">`).join("");
+    const title = `${D.issue.paper.name} ${D.issue.paper.date || ""}`.trim();
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>${css}<style>@page{size:11in 15in;margin:0}html,body{margin:0;padding:0;background:#fff}.pp{position:relative;width:11in;height:15in;overflow:hidden;break-after:page;page-break-after:always}.pp:last-child{break-after:auto;page-break-after:auto}.pp .sheet{box-shadow:none!important}.pp .it{outline:none!important;box-shadow:none!important}.pp .ph>span,.pp .thread,.pp .overset,.pp .underset,.pp .h,.pp .handle{display:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${html}</body></html>`);
+    w.document.close();
+    const go = () => {
+      const imgs = [...w.document.images];
+      Promise.all(imgs.map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))))
+        .then(() => (w.document.fonts ? w.document.fonts.ready : 0))
+        .then(() => setTimeout(() => { w.focus(); w.print(); }, 300));
+    };
+    if (w.document.readyState === "complete") setTimeout(go, 200); else w.addEventListener("load", go);
+    window.BOToast(open ? `PDF window opened. Note: ${open} page${open > 1 ? "s are" : " is"} not approved yet.` : "PDF window opened: choose “Save as PDF”.");
+  }
 
   /** For the overview on a real issue: the editor's pages as the flat plan, and where each ad and story is. */
   function summary() {
