@@ -21,7 +21,7 @@ const median = (xs: number[]) => {
 
 export async function articleStats(q: { paper: string; range: string }) {
   const me = await requireArea("dashboard");
-  if (me.role !== "chief" && me.role !== "owner") throw new InputError("forbidden");
+  if (me.role !== "owner") throw new InputError("forbidden");
   const papers = SURFACES.filter((s) => s.kind === "web" && (q.paper === "all" || s.id === q.paper));
   const ids = papers.map((p) => p.id as PaperId);
   const days = { "30": 30, "90": 90, "365": 365 }[q.range] ?? 90;

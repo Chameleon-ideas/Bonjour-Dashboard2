@@ -41,7 +41,7 @@ export default function PrintAds() {
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
     void load();
-    // Ad sales and the owner pick from the advertisers already in the Hub.
+    // Ad sales and the admin pick from the advertisers already in the Hub.
     if (canUse(me, "ads")) void api<{ advertisers: { name: string }[] }>("GET", "/api/hub").then((r) => !r.error && setAdvertisers(r.advertisers.map((x) => x.name)));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [load, me]);

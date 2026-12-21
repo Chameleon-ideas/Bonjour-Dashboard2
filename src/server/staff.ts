@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { db, validId } from "./db";
 import { InputError } from "./repo";
 import { seedNewsroom } from "./newsroomSeed";
-import { canManagePerson, canManageStaff, canUse, rolesToGive, ROLES, type Area, type Person, type Role } from "@/lib/newsroom";
+import { canManagePerson, canManageStaff, canUse, roleOf, rolesToGive, ROLES, type Area, type Person, type Role } from "@/lib/newsroom";
 
 // Staff accounts: one sign-in for the whole Hub, the role decides what each person may open.
 //   staff/{id}              name, email, role, active, salt + hash (never sent to a browser)
@@ -32,7 +32,7 @@ const people = async () => {
   return fs.collection("staff");
 };
 
-const toPerson = (id: string, d: FirebaseFirestore.DocumentData): Person => ({ id, name: d.name, email: d.email, role: d.role, active: d.active });
+const toPerson = (id: string, d: FirebaseFirestore.DocumentData): Person => ({ id, name: d.name, email: d.email, role: roleOf(d.role), active: d.active });
 
 export async function login(email: unknown, password: unknown) {
   const key = String(email ?? "").trim().toLowerCase();
@@ -163,7 +163,7 @@ export async function updateStaff(id: string, i: Record<string, unknown>) {
   const found = await ref.get();
   if (!found.exists) throw new InputError("notFound");
   // The chief editor manages the newsroom's people, not the owner or ad sales.
-  if (!canManagePerson(me, { id, role: found.get("role") })) throw new InputError("forbidden");
+  if (!canManagePerson(me, { id, role: roleOf(found.get("role")) })) throw new InputError("forbidden");
   const role = i.role !== undefined ? checkRole(i.role) : undefined;
   if (role && !rolesToGive(me).includes(role)) throw new InputError("forbidden");
   await ref.update({

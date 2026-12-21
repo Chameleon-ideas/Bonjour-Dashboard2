@@ -34,10 +34,10 @@ export const AD_SIZES: Record<string, [number, number][]> = {
 export const AD_SIZE_NAMES = Object.keys(AD_SIZES);
 
 /** Who plans issues, and who books print ads. */
-export const PLANNERS: Role[] = ["layout", "chief", "owner"];
+export const PLANNERS: Role[] = ["editor", "owner"];
 export const BOOKERS: Role[] = ["sales", "owner"];
 /** Who may add or replace a print ad's file: those who book it, and layout (files often arrive by email). */
-export const FILERS: Role[] = ["sales", "layout", "owner"];
+export const FILERS: Role[] = ["sales", "editor", "owner"];
 
 export interface Issue {
   /** `${paper}-${date}` */

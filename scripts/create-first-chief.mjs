@@ -1,13 +1,13 @@
 // Creates the first account on a new Hub database. Run once, when the Hub goes live.
-// Make the first account the OWNER: only the owner can add ad sales people and other owners.
+// The first account is an ADMIN (role id "owner"): admins add everyone else from the Team page.
 // After that, people are added from the newsroom's Team page.
 //
 //   node scripts/create-first-chief.mjs --key <service-account.json> --role owner --name "Full name" --email person@example.com
 //   node scripts/create-first-chief.mjs --emulator --role owner --name "..." --email ...      (local test)
-// --role is owner or chief (default chief, as before).
+// Every first account is an admin; --role is accepted for old command lines and ignored.
 //
 // It prints a temporary password once; the person changes it at /account after signing in.
-// It refuses if the database already has an active chief editor or owner, and it never
+// It refuses if the database already has an active admin (or an old chief editor), and it never
 // touches the reader app's project.
 
 import crypto from "node:crypto";
@@ -28,8 +28,7 @@ const fail = (m) => {
 const name = String(args.name ?? "").trim();
 const email = String(args.email ?? "").trim().toLowerCase();
 if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Give --name "Full name" and --email person@example.com');
-const role = args.role === undefined ? "chief" : String(args.role);
-if (!["owner", "chief"].includes(role)) fail("--role must be owner or chief.");
+const role = "owner"; // shown as "Admin" in the Hub
 
 let app;
 if (args.emulator === true) {
@@ -46,7 +45,7 @@ const project = app.options.projectId;
 
 const staff = db.collection("staff");
 const leads = await staff.where("role", "in", ["chief", "owner"]).where("active", "==", true).limit(1).get();
-if (!leads.empty) fail(`${project} already has an active chief editor or owner. Add people from the Team page instead.`);
+if (!leads.empty) fail(`${project} already has an active admin. Add people from the Team page instead.`);
 
 const password = crypto.randomBytes(12).toString("base64url");
 const salt = crypto.randomBytes(16).toString("hex");
@@ -60,7 +59,7 @@ try {
   throw e;
 }
 
-console.log(`Created ${role === "owner" ? "owner" : "chief editor"} ${name} <${email}> in ${project}.`);
+console.log(`Created admin ${name} <${email}> in ${project}.`);
 console.log(`Temporary password (shown once, give it to them privately): ${password}`);
 console.log("They sign in at /signin, then change it at /account.");
 process.exit(0);

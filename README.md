@@ -53,20 +53,23 @@ from daily impression and click rows in the database.
 One sign-in for the whole Hub at `/signin`; the shared `HUB_PASSWORD` is gone. `src/proxy.ts` checks every request and
 the role decides what opens (`AREAS` in `src/lib/newsroom.ts`):
 
+Four roles since 2026-12-21 (before: writer, sub-editor, editor, chief editor, layout, ad sales, owner):
+
 | Role | Newsroom | Ad pages (`/campaigns`, `/place`, `/reports`...) | Dashboard (`/`) | Print (`/print`) |
 |---|---|---|---|---|
 | Writer | own articles | no | no | no |
-| Sub-editor, editor | yes | no | no | no |
-| Layout | no | no | no | plans issues, ad files |
-| Chief editor | yes, manages the team | no | yes | plans issues |
-| Ad sales | no | yes | yes | books print ads |
-| Owner | yes | yes | yes | everything |
+| Editor | the whole desk: edit, check, select, approve, publish | no | print pages only | plans issues, lays out pages, ad files |
+| Ad sales | no | yes | yes | books print ads (with prices) |
+| Admin (id `owner`) | everything, manages the team, reopens approved articles | yes | yes | everything |
+
+Nobody checks or approves their own article. Accounts still stored with an old role are read as the new one
+(`roleOf` in `src/lib/newsroom.ts`: sub-editor and layout are editors, chief editor is admin); no database change.
+An admin can re-save them from the Team page.
 
 Still public: advertiser report links (`/r/...`) and ad delivery and counting (`/api/serve`, `/api/track`, `/api/creatives`).
-Everyone changes their own password at `/account`. The first account on a new database should be the owner (only the
-owner can add ad sales people and owners):
-`node scripts/create-first-chief.mjs --key <service-account.json> --role owner --name "..." --email ...` (prints a
-temporary password once; refuses if a chief editor or owner already exists, and refuses the reader app's project).
+Everyone changes their own password at `/account`. The first account on a new database is an admin:
+`node scripts/create-first-chief.mjs --key <service-account.json> --name "..." --email ...` (prints a
+temporary password once; refuses if an admin already exists, and refuses the reader app's project).
 After that, people are added from the newsroom's Team page.
 
 ## Newsroom

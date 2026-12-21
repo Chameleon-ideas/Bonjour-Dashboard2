@@ -3,8 +3,17 @@
 
 import type { PaperId } from "./data";
 
-export const ROLES = ["writer", "sales", "layout", "subeditor", "editor", "chief", "owner"] as const;
+// Four roles since 2026-12-21: writer, editor (the whole desk and print layout), ad sales, and owner, shown as "Admin"
+// (everything: team, ads, prices). The id stays "owner" so existing accounts keep working.
+export const ROLES = ["writer", "sales", "editor", "owner"] as const;
 export type Role = (typeof ROLES)[number];
+
+/** Roles from before 2026-12-21, still stored on some accounts: read as the new ones (no database change needed). */
+const LEGACY: Record<string, Role> = { subeditor: "editor", layout: "editor", chief: "owner" };
+export const roleOf = (stored: unknown): Role => {
+  const r = String(stored ?? "");
+  return (ROLES as readonly string[]).includes(r) ? (r as Role) : (LEGACY[r] ?? "writer");
+};
 
 export const STAGES = ["draft", "returned", "submitted", "selected", "checked", "approved"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -86,19 +95,20 @@ export interface Release {
 
 export type ArticleRow = Omit<Article, "body" | "notes" | "history">;
 
-const DESK: Role[] = ["subeditor", "editor", "chief"];
-const LEAD: Role[] = ["editor", "chief"];
+/** The desk: every editor, and the admin. */
+const DESK: Role[] = ["editor", "owner"];
+const LEAD = DESK;
 type Me = Pick<Person, "id" | "role">;
 
 const RULES: Record<Move, { from: Stage[]; to: Stage; roles: Role[] }> = {
-  submit: { from: ["draft", "returned"], to: "submitted", roles: ["writer", "subeditor", "editor", "chief"] },
+  submit: { from: ["draft", "returned"], to: "submitted", roles: ["writer", "editor", "owner"] },
   // Until an editor picks it up, the writer may take it back to change it.
-  withdraw: { from: ["submitted"], to: "draft", roles: ["writer", "subeditor", "editor", "chief"] },
+  withdraw: { from: ["submitted"], to: "draft", roles: ["writer", "editor", "owner"] },
   select: { from: ["submitted"], to: "selected", roles: LEAD },
   return: { from: ["submitted", "selected", "checked"], to: "returned", roles: DESK },
   check: { from: ["selected"], to: "checked", roles: DESK },
   approve: { from: ["checked"], to: "approved", roles: LEAD },
-  reopen: { from: ["approved"], to: "selected", roles: ["chief"] },
+  reopen: { from: ["approved"], to: "selected", roles: ["owner"] },
 };
 
 export const target = (m: Move) => RULES[m].to;
@@ -149,12 +159,12 @@ export function canSee(me: Me, a: Pick<Article, "stage" | "authorId">): boolean 
 /** Who publishes to the websites (and so the app): the people who approve. */
 export const canRelease = (me: Me) => LEAD.includes(me.role);
 /** Taking an article off the websites is an emergency stop: the owner may too. */
-export const canTakeOffline = (me: Me) => LEAD.includes(me.role) || me.role === "owner";
+export const canTakeOffline = (me: Me) => LEAD.includes(me.role);
 
-export const canManageStaff = (me: Me) => me.role === "chief" || me.role === "owner";
+export const canManageStaff = (me: Me) => me.role === "owner";
 
-/** Roles this person may give. The chief editor runs the newsroom; only the owner gives access to the ads or makes owners. */
-export const rolesToGive = (me: Me): Role[] => (me.role === "owner" ? [...ROLES] : me.role === "chief" ? ["writer", "layout", "subeditor", "editor", "chief"] : []);
+/** Roles this person may give: only the admin manages the team. */
+export const rolesToGive = (me: Me): Role[] => (me.role === "owner" ? [...ROLES] : []);
 
 /** Whether this person may change someone's role, access or password. Never their own here (see /account). */
 export const canManagePerson = (me: Me, p: Pick<Person, "id" | "role">) => p.id !== me.id && rolesToGive(me).includes(p.role);
@@ -165,15 +175,15 @@ export const FORWARD: Move[] = ["select", "check", "approve"];
 // The Hub's parts, and who may open each. Checked for every request (src/proxy.ts) and
 // again by the newsroom's own functions.
 export const AREAS = {
-  newsroom: ["writer", "subeditor", "editor", "chief", "owner"],
+  newsroom: ["writer", "editor", "owner"],
   /** Advertisers, campaigns, placing ads, reports, outbox. */
   ads: ["sales", "owner"],
   /** The dashboard at "/": readers, downloads, ad revenue. */
-  dashboard: ["chief", "sales", "owner"],
-  /** The dashboard's static page and scripts. Layout gets only its print pages there; the figures stay "dashboard". */
-  board: ["chief", "sales", "owner", "layout"],
-  /** Print issues and print ads: layout plans, ad sales books, the chief editor and owner oversee. */
-  print: ["layout", "sales", "chief", "owner"],
+  dashboard: ["sales", "owner"],
+  /** The dashboard's static page and scripts. Editors get only its print pages there; the figures stay "dashboard". */
+  board: ["sales", "owner", "editor"],
+  /** Print issues and print ads: editors plan and lay out, ad sales book, the admin does both. */
+  print: ["editor", "sales", "owner"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Area = keyof typeof AREAS;
 

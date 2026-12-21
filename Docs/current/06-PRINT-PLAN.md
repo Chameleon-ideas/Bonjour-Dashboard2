@@ -4,12 +4,11 @@ Decided (doc 04): the Hub makes the final print file itself, no InDesign step. T
 The dashboard's print pages (`public/prod.js`, `public/editor.js`) are a **prototype on invented data**, shown to the chief
 editor and owner as "Print production · prototype". The real tool is built step by step at `/print`.
 
-## Roles
-- **Layout** (`layout`, new 2026-12-19): plans issues, adds or replaces ad files. Given by the chief editor or owner.
+## Roles (four since 2026-12-21; see README "Sign-in and roles")
+- **Editor**: plans issues, lays out the pages, adds or replaces ad files (was the Layout role).
 - **Ad sales**: book, change and cancel print ads (and see prices); read the issue plans.
-- **Chief editor**: plans issues, reads everything (no prices).
-- **Owner**: everything. Final sign-off (step 4).
-Area `print` = layout, sales, chief, owner (`src/lib/newsroom.ts`). Writers, sub-editors and editors have no access.
+- **Admin**: everything. Final sign-off (step 4).
+Area `print` = editor, sales, admin (`src/lib/newsroom.ts`). Writers have no access.
 
 ## Step 1: issue plan (built 2026-12-19, local; tested 33/33 on the emulator)
 - `printIssues/{paper-date}`: paper (Le Métropolitain, Le Régional, Le Rempart, L'Action), publication date, pages
@@ -25,7 +24,7 @@ Area `print` = layout, sales, chief, owner (`src/lib/newsroom.ts`). Writers, sub
 - Code: `src/lib/print.ts`, `src/server/print.ts`, `/api/print/*`, pages `/print`, `/print/[id]`, `/print/ads`.
 
 ## Step 2: layout on a real issue (built 2026-12-21, local; 37 API checks + screens on the emulator)
-- From an issue's plan (`/print/[id]`), **Open the pages** (layout, chief editor, owner) opens the dashboard's print
+- From an issue's plan (`/print/[id]`), **Open the pages** (editors and admins) opens the dashboard's print
   pages on that issue: `/?issue=<paper-date>#production`. Without `?issue=` the prototype is unchanged.
 - `public/printlive.js` loads `GET /api/print/issues/<id>/layout`: the issue plan, each article's summary and body, the
   saved pages and the list of saves. The prototype's engine (`prod.js`) drafts the pages from the real articles and
@@ -38,8 +37,8 @@ Area `print` = layout, sales, chief, owner (`src/lib/newsroom.ts`). Writers, sub
 - On reopening, saved pages are matched to the issue as it is now: articles or ads that left the issue are removed from
   the pages, new ones wait in the Inbox. If the page count changed, a fresh draft is made (the saves stay in History,
   but one with another page count cannot be opened).
-- Access: planners only (layout, chief, owner); ad sales get 403. New area `board` lets the Layout role load the
-  dashboard's files; Layout sees only the print pages there, and the figures' APIs stay closed to it.
+- Access: planners only (editor, admin); ad sales get 403. Area `board` lets editors load the
+  dashboard's files; editors see only the print pages there, and the figures' APIs stay closed to it.
 - Issue ids are checked (`<paper>-YYYY-MM-DD`): an odd id is "not found", not a server error (also fixes step 1's
   issue routes).
 - Still sample-only on a real issue: "What we learned", the colour-plate cost figures, the photo and font checks in the

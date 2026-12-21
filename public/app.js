@@ -39,7 +39,7 @@
     { id: "builder", label: "Page editor", eyebrow: "Fine-tune the pages" },
     { id: "learned", label: "What we learned", eyebrow: "From the files Denis sent" },
   ];
-  // Real data, plus the print production prototype (sample data, clearly marked, chief editor and owner only).
+  // Real data, plus the print production prototype (sample data, clearly marked, admin only).
   // Add a sample page back here once its numbers come from a real source.
   const PROTO = ["production", "builder", "learned"];
   const SHOWN = ["overview", "articles", "inventory", "reports", ...PROTO];

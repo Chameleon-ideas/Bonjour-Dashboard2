@@ -208,8 +208,8 @@ window.BOLive = (() => {
 
   async function saveAdvertiser(patch, done) {
     if (busy) return;
-    // Advertiser settings are ad sales' and the owner's; others see them read-only.
-    if (document.body.classList.contains("no-ads")) { ui.toast("Only ad sales or the owner can change this."); await load(); return; }
+    // Advertiser settings are ad sales' and the admin's; others see them read-only.
+    if (document.body.classList.contains("no-ads")) { ui.toast("Only ad sales or an admin can change this."); await load(); return; }
     busy = true;
     const r = await send("PATCH", `/api/advertisers/${encodeURIComponent(picked().c.advertiserId)}`, patch);
     busy = false;
@@ -263,7 +263,7 @@ window.BOLive = (() => {
     document.querySelector(".compare").hidden = live;
   }
 
-  // ---------- Articles (chief editor and owner) ----------
+  // ---------- Articles (admin) ----------
   let art = null, artKey = "", artFailed = false, artDenied = false, artTurn = 0;
   const artWanted = () => `range=${ui.state.range}&paper=${HUB_ID[ui.state.paper] || ui.state.paper}`;
   async function loadArticles() {
@@ -289,7 +289,7 @@ window.BOLive = (() => {
   const hours = h => h == null ? "—" : h < 48 ? `${Math.round(h)} h` : `${(h / 24).toFixed(1).replace(/\.0$/, "")} days`;
 
   function articles() {
-    if (artDenied) return `<div class="card span-12"><h2>For the chief editor and the owner</h2><p class="sub">This page shows the newsroom's work.</p></div>`;
+    if (artDenied) return `<div class="card span-12"><h2>For admins</h2><p class="sub">This page shows the newsroom's work.</p></div>`;
     if (artFailed) return `<div class="card span-12"><h2>The articles could not be loaded</h2><p class="sub">The Hub's database did not answer.</p><button class="mini" data-live="retry-articles">Try again</button></div>`;
     if (!art || artKey !== artWanted()) return `<div class="card span-12"><p class="muted">Loading articles…</p></div>`;
     const { kpi, fmt, hbars } = ui, A = art;
@@ -330,18 +330,19 @@ window.BOLive = (() => {
 })();
 
 /* Who is signed in. One sign-in for the whole Hub (/signin); the role decides what opens.
-   Roles without the ad pages (the chief editor) do not get links to them. */
+   Roles without the ad pages do not get links to them. */
 (() => {
   "use strict";
-  const ROLE = { writer: "Writer", sales: "Ad sales", layout: "Layout", subeditor: "Sub-editor", editor: "Editor", chief: "Chief editor", owner: "Owner" };
-  const NEWSROOM = ["writer", "subeditor", "editor", "chief", "owner"], ADS = ["sales", "owner"], PRINT = ["layout", "sales", "chief", "owner"];
+  const ROLE = { writer: "Writer", sales: "Ad sales", editor: "Editor", owner: "Admin" };
+  const NEWSROOM = ["writer", "editor", "owner"], ADS = ["sales", "owner"], PRINT = ["editor", "sales", "owner"];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me }) => {
     if (!me) return;
     if (!ADS.includes(me.role)) document.body.classList.add("no-ads");
-    if (!["chief", "owner", "layout"].includes(me.role)) document.body.classList.add("no-articles");
-    // Layout opens the dashboard only for the print pages.
-    if (me.role === "layout") {
+    // The Articles page is the admin's; editors keep the print pages (hidden with it by "no-articles").
+    if (!["owner", "editor"].includes(me.role)) document.body.classList.add("no-articles");
+    // Editors open the dashboard only for the print pages.
+    if (me.role === "editor") {
       document.body.classList.add("layout-only");
       if (!["production", "builder", "learned"].includes(location.hash.slice(1))) window.BOGo && window.BOGo("production");
     }

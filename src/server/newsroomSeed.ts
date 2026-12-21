@@ -11,12 +11,12 @@ export const TEST_PASSWORD = "journal-test";
 const PEOPLE = [
   ["writer", "Claire Martel (test)", "writer"],
   ["writer2", "Hugo Lavoie (test)", "writer"],
-  ["subeditor", "Nadia Roy (test)", "subeditor"],
+  ["subeditor", "Nadia Roy (test)", "editor"],
   ["editor", "Paul Gagnon (test)", "editor"],
-  ["chief", "Irène Dubois (test)", "chief"],
+  ["chief", "Irène Dubois (test)", "owner"],
   ["owner", "Propriétaire (test)", "owner"],
   ["sales", "Marc Ventes (test)", "sales"],
-  ["layout", "Léa Mise-en-page (test)", "layout"],
+  ["layout", "Léa Mise-en-page (test)", "editor"],
 ] as const;
 
 const testPerson = ([id, name, role]: (typeof PEOPLE)[number]) => {
