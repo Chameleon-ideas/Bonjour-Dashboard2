@@ -100,6 +100,14 @@ Built (local, phase 1):
   outlines that part in orange and the panel shows only its controls, with its own type for this story (font, size,
   leading, bold, italic; "Back to the paper style"), saved in `params[sid].sty`. A selected photo has a blue bar to drag
   its height. "← Whole story" or Esc goes back to all controls; dragging still moves the whole frame.
+- **Every box editable** (2026-12-22, later): a "Parts of this story" bar in the story panel; size controls in every
+  part panel. **Columns inside** a story frame or text box (InDesign frame columns, `cols` on the item, 1–8). Weekly
+  features move, resize (ad columns), rename and delete. **Add to this page**: an article or an ad from the inbox into
+  the empty space (ads from the bottom up), and new boxes (`kind: "box"`, text grid): **text box** (title, text, its own
+  type, columns, overset count), **photo box** (a photo of the issue's articles or an upload: `POST /api/print/images`,
+  planners, JPG/PNG ≤ 4 MB, shrunk in the browser; stored `print/img-<16 hex>.<ext>`, read by `GET /api/print/images/<file>`),
+  **box** (a placeholder). Border and grey background. Delete with the panel or the Delete key; undo ⌘Z.
+  Page 1's big headline is for its main story (4+ columns); narrower stories get smaller headlines.
 - **Paper styles** (like InDesign paragraph styles): body, headline (inside pages and page 1), standfirst, byline, caption:
   font (Source Serif 4, Libre Caslon Display, Bookman, Georgia, Archivo), size, leading, bold, italic. Changes show at once;
   Save keeps them for the paper (`printStyles/{paper}`, `GET/PUT /api/print/styles?paper=`, planners save). Page setup is

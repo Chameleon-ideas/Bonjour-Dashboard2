@@ -441,3 +441,25 @@ export async function getPackage(id: string) {
     planned: saved.exists,
   };
 }
+// ---------- Pictures placed on a page (photo boxes in the page editor) ----------
+// Stored in the print folder as img-<random>.<jpg|png>; the saved pages keep the name. Planners upload them.
+
+/** A picture for a photo box: JPG or PNG under the host's request limit (the browser shrinks large photos first). */
+export async function addPageImage(bytes: Buffer) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  const type = adFileType(bytes);
+  if (type !== "jpg" && type !== "png") throw new InputError("fileType");
+  if (bytes.length > MAX_AD_FILE) throw new InputError("adFileSize");
+  const file = `img-${crypto.randomBytes(8).toString("hex")}.${type}`;
+  await saveFile("print", file, bytes, MIME[type]);
+  return { file };
+}
+
+export async function readPageImage(file: string) {
+  await requireArea("print");
+  const m = /^img-[a-f0-9]{16}\.(jpg|png)$/.exec(file);
+  if (!m) return null;
+  const bytes = await readFile("print", file);
+  return bytes ? { bytes, mime: MIME[m[1] as "jpg" | "png"] } : null;
+}

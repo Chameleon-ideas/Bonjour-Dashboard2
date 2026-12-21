@@ -29,6 +29,8 @@ window.BOType = (() => {
     return b.getBoundingClientRect().height;
   }
 
+  /** A short fingerprint of a text, so a cached result is reused only for the same words. */
+  function hash(t) { let h = 2166136261; for (let k = 0; k < t.length; k++) h = Math.imul(h ^ t.charCodeAt(k), 16777619); return `${t.length}.${(h >>> 0).toString(36)}`; }
   /** Paragraphs of words. Blank lines and single line breaks both start a new paragraph. */
   function words(text) {
     return String(text || "").split(/\n+/).map(p => p.trim().split(/\s+/).filter(Boolean)).filter(p => p.length);
@@ -47,7 +49,7 @@ window.BOType = (() => {
    * Returns { cols: [{ html, lines }], left (words not set), placed (words set), empty (unused lines at the end) }.
    */
   function flow(key, text, cols, style) {
-    const ck = `${key}|${style.css}|${style.lead}|${cols.map(c => `${Math.round(c.w)}x${Math.round(c.h)}`).join(",")}|${String(text).length}`;
+    const ck = `${key}|${style.css}|${style.lead}|${cols.map(c => `${Math.round(c.w)}x${Math.round(c.h)}`).join(",")}|${hash(String(text))}`;
     if (cache.has(ck)) return cache.get(ck);
     const P = words(text), css = bodyCss(style);
     let p = 0, w = 0, placed = 0;
