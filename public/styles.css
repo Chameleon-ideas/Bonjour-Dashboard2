@@ -511,3 +511,13 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .ed-right .in-ta{resize:vertical;min-height:120px;line-height:1.4}
 .ed-right .upl{display:inline-block;margin:4px 0;cursor:pointer}
 .it.fixed{cursor:move}
+/* Page editor: parts moved by hand, words typed on the page, masthead and header selectable */
+.frame .psel{cursor:move}
+.frame .pd{position:absolute;width:10px;height:10px;background:#fff;border:2px solid #ff7a1a;border-radius:2px;z-index:5}
+.frame .pd.e{right:1px;top:calc(50% - 5px);cursor:ew-resize}.frame .pd.w{left:1px;top:calc(50% - 5px);cursor:ew-resize}
+.frame .pd.s{bottom:1px;left:calc(50% - 5px);cursor:ns-resize}.frame .pd.se{right:1px;bottom:1px;cursor:nwse-resize}.frame .pd.sw{left:1px;bottom:1px;cursor:nesw-resize}
+.frame .editing{outline:2px solid #2f7bf6!important;background:#fff;cursor:text;z-index:6;white-space:normal;overflow:visible}
+.it.mast,.it.run{cursor:pointer}
+.it.run{padding:1px 3px}
+.sheet:not(.preview) .it.mast:hover,.sheet:not(.preview) .it.run:hover{outline:1px dashed #2f7bf6}
+.it.run.off{color:#a9a59b;font-style:italic;font-weight:500}

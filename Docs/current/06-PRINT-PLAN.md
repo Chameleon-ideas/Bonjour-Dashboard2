@@ -108,6 +108,15 @@ Built (local, phase 1):
   planners, JPG/PNG ≤ 4 MB, shrunk in the browser; stored `print/img-<16 hex>.<ext>`, read by `GET /api/print/images/<file>`),
   **box** (a placeholder). Border and grey background. Delete with the panel or the Delete key; undo ⌘Z.
   Page 1's big headline is for its main story (4+ columns); narrower stories get smaller headlines.
+- **Free parts, words on the page, masthead, page grid** (2026-12-22, night): a selected part (headline, standfirst,
+  byline, photo, caption) is dragged to move it inside its frame and resized by its handles (snap to column edges);
+  saved in `params[sid].pos[part]` = {x, y, w(, h)} in pt from the frame's corner. The body text runs, in whole lines,
+  through what each column has left between the parts, top to bottom (text wrap), then the other frames.
+  Double-click a part to type over it (Enter keeps, Esc cancels): `headText`, `deckText`, `byText`, `capText`; the body
+  has "Text for print" in the panel (`bodyText`); the article online is unchanged. Masthead (page 1) and page headers
+  are selectable: logo size and place, date line (`text`), header text, page number, hide, "use on every page".
+  **Page grid** per page (`pg.grid` = cols 2–8, gutter, left/right margins ≥ 0.25 in): stories and boxes follow it,
+  ads keep the rate-card grid (collisions are checked on the 10 ad columns); "Use on every page".
 - **Paper styles** (like InDesign paragraph styles): body, headline (inside pages and page 1), standfirst, byline, caption:
   font (Source Serif 4, Libre Caslon Display, Bookman, Georgia, Archivo), size, leading, bold, italic. Changes show at once;
   Save keeps them for the paper (`printStyles/{paper}`, `GET/PUT /api/print/styles?paper=`, planners save). Page setup is

@@ -98,12 +98,34 @@ window.BOEditor = (() => {
   const onText = i => i.kind === "frame" || i.kind === "box"; // on the 5 text columns (t, w); the rest on the 10 ad columns (x, w)
   /** Columns inside a frame or box (like InDesign's text frame columns): their number and width. */
   const innerOf = fi => { const n = Math.max(1, Math.min(8, fi.cols || fi.w)); return { n, cw: (tw(fi.w) - (n - 1) * K.TGUT) / n }; };
-  const box = i => (onText(i) ? { x: i.t * 2, w: i.w * 2, y: i.y, h: i.h } : { x: i.x, w: i.w, y: i.y, h: i.h });
+  // ---------- Page grid (like InDesign's margins and columns): each page may have its own ----------
+  // Text columns, gutter and side margins per page (pg.grid); ads keep the paper's rate-card grid, so their size never changes.
+  const GRID0 = { cols: 5, gut: 9.5, ml: 18, mr: 18 };
+  const gridOf = pg => ({ ...GRID0, ...((pg && pg.grid) || {}) });
+  let gridPg = null;
+  /** Makes K, tx and tw describe this page's grid. */
+  function useGrid(pg) {
+    const B = P().K, g = gridOf(pg), LX = g.ml, LW = B.PAGE_W - g.ml - g.mr, CW = (LW - (g.cols - 1) * g.gut) / g.cols;
+    K = { ...B, LIVE_X: LX, LIVE_W: LW, TCOLS: g.cols, TCOL_W: CW, TGUT: g.gut };
+    tx = t => LX + t * (CW + g.gut); tw = n => n * CW + (n - 1) * g.gut;
+    gridPg = pg;
+  }
+  const inGrid = (pg, fn) => { const prev = gridPg; useGrid(pg); try { return fn(); } finally { useGrid(prev); } };
+  /** Where a box sits on the rate card's 10 ad columns (for overlaps with ads), from its place on the page's own grid. */
+  const box = i => {
+    if (!onText(i)) return { x: i.x, w: i.w, y: i.y, h: i.h };
+    const B = P().K, pitch = (B.LIVE_W + B.TGUT) / B.COLS, x0 = tx(i.t), x1 = x0 + tw(i.w);
+    const a = Math.max(0, Math.floor((x0 - B.LIVE_X) / pitch + 0.02)), b = Math.min(B.COLS, Math.ceil((x1 + B.TGUT - B.LIVE_X) / pitch - 0.02));
+    return { x: a, w: Math.max(1, b - a), y: i.y, h: i.h };
+  };
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   function fits(pg, cand, exceptId) {
-    const b = box(cand);
-    if (b.x < 0 || b.y < 0 || b.x + b.w > K.COLS || b.y + b.h > K.LINES || b.w <= 0 || b.h < 12) return false;
-    return !pg.items.some(o => o.id !== exceptId && overlaps(b, box(o)));
+    return inGrid(pg, () => {
+      if (onText(cand) && (cand.t < 0 || cand.w < 1 || cand.t + cand.w > K.TCOLS)) return false;
+      const b = box(cand);
+      if (b.x < 0 || b.y < 0 || b.x + b.w > K.COLS || b.y + b.h > K.LINES || b.w <= 0 || b.h < 12) return false;
+      return !pg.items.some(o => o.id !== exceptId && overlaps(b, box(o)));
+    });
   }
 
   // ---------- Paper styles (like InDesign paragraph styles; saved per paper, see printlive.js) ----------
@@ -128,49 +150,82 @@ window.BOEditor = (() => {
   function fitReal(sid, st, fr, pr) {
     const SS0 = styles(), o = pr.sty || {};
     const SS = Object.fromEntries(Object.keys(SS0).map(k => [k, { ...SS0[k], ...(o[k] || {}) }]));
-    const head = fr[0].i, front = fr[0].p.n === 1, cols = head.w, W = tw(cols);
+    return inGrid(fr[0].p, () => fitRealIn(sid, st, fr, pr, SS));
+  }
+  /** Parts of a story's first frame (headline, standfirst, byline, photo, caption) each have a box; one moved by hand
+      keeps its place (pr.pos). The body text runs in whole lines through what is left of each column, top to bottom,
+      then through the other frames: text wraps around the parts, as in InDesign. */
+  function fitRealIn(sid, st, fr, pr, SS) {
+    const head = fr[0].i, front = fr[0].p.n === 1, cols = head.w, W = tw(cols), pos = pr.pos || {};
+    const T = window.BOType;
     // Page 1's big headline size is for its main story (4 columns or more); narrower stories get smaller headlines
     const big = front && cols >= 4;
     const size = pr.head || (big ? SS.head.front : Math.round(SS.head.size * (cols >= 3 ? 1 : cols === 2 ? 0.82 : 0.62) * 10) / 10), lead = Math.round(size * (big ? 0.92 : 0.99) * 100) / 100;
     const title = (pr.headText || "").trim() || st.title;
     const headCss = cssOf(SS.head, size, lead) + "letter-spacing:-.01em;";
-    const hl = window.BOType.linesOf(title, W, headCss, lead);
-    const headH = hl * lead + 6;
-    const deck = pr.deck === false ? "" : (st.deck || "").trim();
-    const deckCss = cssOf(SS.deck);
-    const deckH = deck ? window.BOType.linesOf(deck, W, deckCss, SS.deck.lead) * SS.deck.lead + 6 : 0;
-    const byOn = pr.byline !== false, byH = byOn ? SS.byline.lead + 6 : 0;
+    const wOf = (k, d) => (pos[k] && pos[k].w ? Math.min(W, pos[k].w) : d);
+    const headW = wOf("head", W), hl = T.linesOf(title, headW, headCss, lead), headH = hl * lead + 6;
+    const deck = pr.deck === false ? "" : ((pr.deckText || "").trim() || (st.deck || "").trim());
+    const deckCss = cssOf(SS.deck), deckW = wOf("deck", W);
+    const deckH = deck ? T.linesOf(deck, deckW, deckCss, SS.deck.lead) * SS.deck.lead + 6 : 0;
+    const byOn = pr.byline !== false, byText = (pr.byText || "").trim() || st.author, byW = wOf("by", W), byH = byOn ? SS.byline.lead + 6 : 0;
     const blockH = headH + deckH + byH + 4;
     const media = st.media && st.media.length ? st.media[Math.min(pr.photo || 0, st.media.length - 1)] : null;
     const defPc = st.photos ? (front ? cols : cols <= 2 ? cols : Math.min(cols, st.photos > 1 ? 3 : 2)) : 0;
     const pc = pr.noPhoto ? 0 : Math.min(cols, pr.pc || defPc);
-    const pw = pc ? tw(pc) : 0;
+    const pw = pc ? wOf("photo", tw(pc)) : 0;
     const capOn = pr.cap !== false;
     const capText = (pr.capText || "").trim() || (media ? `${media.caption || st.title}${media.credit ? ` (Photo : ${media.credit})` : ""}` : `Légende de la photo. (Photo : ${st.author})`);
-    const capCss = cssOf(SS.caption);
-    const caption = pc ? (capOn ? window.BOType.linesOf(capText, pw, capCss, SS.caption.lead) * SS.caption.lead + 8 : 6) : 0;
+    const capCss = cssOf(SS.caption), capW = pc ? wOf("cap", pw) : 0;
+    const caption = pc ? (capOn ? T.linesOf(capText, capW, capCss, SS.caption.lead) * SS.caption.lead + 8 : 6) : 0;
     const Hpt = head.h * K.AGATE - 6;
     const minH = pc ? Math.round(pw * 0.3) : 0, maxH = pc ? Math.max(minH, Math.round(Math.min(pw * 1.3, Hpt - blockH - caption - 24))) : 0;
     const wpl = K.WPL * (12 / SS.body.lead) * (10.5 / SS.body.size);
+    const text = pr.bodyText != null ? pr.bodyText : st.text;
+    const words = T.words(text).reduce((n, p) => n + p.length, 0);
     const extra = fr.slice(1).reduce((n, x) => n + x.i.w * (x.i.h * K.AGATE - 6), 0);
     const base = cols * (Hpt - blockH) + extra;
     let photoH = 0;
-    if (pc) photoH = pr.ph != null ? Math.max(minH, Math.min(maxH, pr.ph)) : Math.max(minH, Math.min(maxH, Math.round((base - st.words / wpl * SS.body.lead) / pc - caption)));
+    if (pc) photoH = pos.photo && pos.photo.h ? Math.max(30, Math.min(Hpt, pos.photo.h)) : pr.ph != null ? Math.max(minH, Math.min(maxH, pr.ph)) : Math.max(minH, Math.min(maxH, Math.round((base - words / wpl * SS.body.lead) / pc - caption)));
     const phAbove = pr.phPos ? pr.phPos === "above" : front;
-    // Where things sit in the first frame, and where each of its columns starts its text
+    // Automatic places, then any part moved by hand
     let headY = 0, photoY = 0;
-    const in0 = innerOf(head), colTop = Array(in0.n).fill(0);
-    if (pc && phAbove) { photoY = 0; headY = photoH + caption; colTop.fill(headY + blockH); }
-    else { headY = 0; photoY = blockH; for (let c = 0; c < in0.n; c++) colTop[c] = c * (in0.cw + K.TGUT) < pw - 1 ? blockH + photoH + caption : blockH; }
-    const deckY = headY + headH, byY = deckY + deckH;
-    // Body text through every column of every frame, in order
-    const list = [];
-    fr.forEach(({ i: fi }, k) => { const q = innerOf(fi); for (let c = 0; c < q.n; c++) list.push({ w: q.cw, h: Math.max(0, fi.h * K.AGATE - 6 - (k === 0 ? colTop[c] : 0)) }); });
-    const flow = window.BOType.flow(sid, st.text, list, { css: cssOf(SS.body), lead: SS.body.lead });
+    if (pc && phAbove) { photoY = 0; headY = photoH + caption; } else { headY = 0; photoY = blockH; }
+    const at = (k, d) => (pos[k] ? { ...d, x: Math.max(0, Math.min(W - d.w, pos[k].x || 0)), y: Math.max(0, Math.min(Hpt - 10, pos[k].y || 0)) } : d);
+    const rects = {};
+    rects.head = at("head", { x: 0, y: headY, w: headW, h: headH });
+    if (deck) rects.deck = at("deck", { x: 0, y: headY + headH, w: deckW, h: deckH });
+    if (byOn) rects.by = at("by", { x: 0, y: headY + headH + deckH, w: byW, h: byH });
+    if (pc) {
+      rects.photo = at("photo", { x: 0, y: photoY, w: pw, h: photoH });
+      if (capOn) rects.cap = at("cap", { x: rects.photo.x, y: rects.photo.y + photoH + 4, w: capW, h: caption - 4 });
+      else rects.photo.h2 = 6;
+    }
+    // Body text: each column of the first frame, minus the parts over it (with a little air), top to bottom
+    const in0 = innerOf(head), segs = [[]], list = [];
+    const L = SS.body.lead;
+    for (let c = 0; c < in0.n; c++) {
+      const cx0 = c * (in0.cw + K.TGUT), cx1 = cx0 + in0.cw;
+      let free = [[0, Hpt]];
+      Object.values(rects).forEach(r => {
+        if (r.x >= cx1 - 1 || r.x + r.w <= cx0 + 1) return;
+        const y0 = r.y > 0 ? r.y - 4 : 0, y1 = r.y + r.h + (r.h2 || 0) + 4;
+        free = free.flatMap(([a, b]) => (y1 <= a || y0 >= b ? [[a, b]] : [[a, Math.max(a, y0)], [Math.min(b, y1), b]].filter(([p, q]) => q - p >= L)));
+      });
+      free.forEach(([a, b]) => { segs[0].push({ x: cx0, top: a, w: in0.cw, h: b - a, n: list.length }); list.push({ w: in0.cw, h: b - a }); });
+    }
+    fr.slice(1).forEach(({ i: fi, p }) => inGrid(p, () => {
+      const q = innerOf(fi), H = fi.h * K.AGATE - 6, out = [];
+      for (let c = 0; c < q.n; c++) { out.push({ x: c * (q.cw + K.TGUT), top: 0, w: q.cw, h: H, n: list.length }); list.push({ w: q.cw, h: H }); }
+      segs.push(out);
+    }));
+    const flow = T.flow(sid, text, list, { css: cssOf(SS.body), lead: L });
     const fit = flow.left > 0 ? "over" : flow.empty > 3 ? "short" : "fits";
     const diff = flow.left > 0 ? flow.left : fit === "short" ? -Math.round(flow.empty * wpl) : 0;
-    return { real: true, st, fr, front, size, lead, hl, headH: blockH, pc, pw, photoH, caption, cap: flow.placed, diff, fit, minH, maxH, auto: pr.ph == null,
-      title, headCss, deck, deckCss, byOn, capOn, capText, capCss, media, phAbove, colTop, headY, deckY, byY, photoY, flow, align: pr.align || "left", SS };
+    // Column edges, for snapping parts as they are dragged
+    const snapX = [0, W]; for (let c = 0; c < in0.n; c++) { const x = c * (in0.cw + K.TGUT); snapX.push(x, x + in0.cw); }
+    return { real: true, st, fr, front, size, lead, hl, headH: blockH, pc, pw, photoH, caption, cap: flow.placed, words, diff, fit, minH, maxH, auto: pr.ph == null && !(pos.photo && pos.photo.h),
+      title, headCss, deck, deckCss, byOn, byText, capOn, capText, capCss, media, phAbove, rects, segs, snapX, W, Hpt, moved: Object.keys(pos).length > 0, flow, align: pr.align || "left", SS };
   }
 
   // ---------- Copy fit with editor overrides ----------
@@ -206,19 +261,22 @@ window.BOEditor = (() => {
 
   // ---------- Issues ----------
   function freeAreas(pg) {
-    const g = Array.from({ length: K.COLS }, () => new Uint8Array(K.LINES));
-    pg.items.forEach(i => { const b = box(i); for (let c = b.x; c < b.x + b.w; c++) g[c].fill(1, Math.max(0, b.y), b.y + b.h); });
-    const out = [];
-    for (let t = 0; t < K.TCOLS; t++) {
-      let r = 0;
-      while (r < K.LINES) {
-        while (r < K.LINES && (g[2 * t][r] || g[2 * t + 1][r])) r++;
-        let e = r; while (e < K.LINES && !g[2 * t][e] && !g[2 * t + 1][e]) e++;
-        if (e - r >= 20) out.push({ t, y: r, h: e - r });
-        r = e;
+    return inGrid(pg, () => {
+      const g = Array.from({ length: K.COLS }, () => new Uint8Array(K.LINES));
+      pg.items.forEach(i => { const b = box(i); for (let c = b.x; c < b.x + b.w; c++) g[c].fill(1, Math.max(0, b.y), b.y + b.h); });
+      const out = [];
+      for (let t = 0; t < K.TCOLS; t++) {
+        const b = box({ kind: "box", t, w: 1 }), busy = r => { for (let c = b.x; c < b.x + b.w; c++) if (g[c][r]) return true; return false; };
+        let r = 0;
+        while (r < K.LINES) {
+          while (r < K.LINES && busy(r)) r++;
+          let e = r; while (e < K.LINES && !busy(e)) e++;
+          if (e - r >= 20) out.push({ t, y: r, h: e - r });
+          r = e;
+        }
       }
-    }
-    return out;
+      return out;
+    });
   }
   function pageIssues(pg) {
     const iss = [];
@@ -250,24 +308,26 @@ window.BOEditor = (() => {
     const idx = f.fr.findIndex(x => x.i === i), isHead = idx === 0, isLast = idx === f.fr.length - 1;
     const pr = D.params[i.sid] || {};
     let inner = "";
-    const ps = k => (sel === i.id && partOn() === k ? " psel" : ""); // the selected part is outlined
-    const q = innerOf(i), colTop = isHead ? f.colTop : Array(q.n).fill(0);
+    const on = k => sel === i.id && partOn() === k;
+    const ps = k => (on(k) ? " psel" : ""); // the selected part is outlined
+    // Handles on the selected part: width for text parts, width and height for the photo
+    const ph = k => (on(k) && !preview ? (k === "photo" ? ["e", "w", "s", "se", "sw"] : ["e", "w"]).map(h => `<i class="pd ${h}" data-ph="${h}"></i>`).join("") : "");
+    const R_ = f.rects, box_ = r => `left:${r.x}px;top:${r.y}px;width:${r.w}px;`;
     if (isHead) {
-      if (f.pc) {
+      if (R_.photo) {
         const m = f.media, fitMode = pr.fitMode === "fit" ? "contain" : "cover", crop = pr.crop || "center";
         const img = m ? `<img src="/api/newsroom/media/${encodeURIComponent(m.file)}" alt="" style="object-fit:${fitMode};object-position:${crop};filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
-        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}${ps("photo")}" data-part="photo" style="left:0;top:${f.photoY}px;width:${f.pw}px;height:${f.photoH}px">${img}<span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span>${sel === i.id && partOn() === "photo" ? '<i class="ph-h" data-phh="1" title="Drag to change the photo height"></i>' : ""}</div>`;
-        if (f.capOn) inner += `<div class="cap${ps("cap")}" data-part="cap" style="left:0;top:${f.photoY + f.photoH + 4}px;width:${f.pw}px;${f.capCss}">${esc(f.capText)}</div>`;
+        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}${ps("photo")}" data-part="photo" style="${box_(R_.photo)}height:${R_.photo.h}px">${img}<span>${pg.colour ? "CMYK" : "grayscale"}</span>${ph("photo")}</div>`;
+        if (R_.cap) inner += `<div class="cap${ps("cap")}" data-part="cap" style="${box_(R_.cap)}${f.capCss}">${esc(f.capText)}${ph("cap")}</div>`;
       }
-      inner += `<div class="hl${ps("head")}" data-part="head" style="top:${f.headY}px;width:${W}px;${f.headCss}text-align:${f.align}">${esc(f.title)}</div>`;
-      if (f.deck) inner += `<div class="deck${ps("deck")}" data-part="deck" style="top:${f.deckY}px;width:${W}px;${f.deckCss}text-align:${f.align}">${esc(f.deck)}</div>`;
-      if (f.byOn) inner += `<div class="by${ps("by")}" data-part="by" style="top:${f.byY}px;width:${W}px;${cssOf(f.SS.byline)}text-align:${f.align}">${esc(f.st.author)}</div>`;
+      inner += `<div class="hl${ps("head")}" data-part="head" style="${box_(R_.head)}${f.headCss}text-align:${f.align}">${esc(f.title)}${ph("head")}</div>`;
+      if (R_.deck) inner += `<div class="deck${ps("deck")}" data-part="deck" style="${box_(R_.deck)}${f.deckCss}text-align:${f.align}">${esc(f.deck)}${ph("deck")}</div>`;
+      if (R_.by) inner += `<div class="by${ps("by")}" data-part="by" style="${box_(R_.by)}${cssOf(f.SS.byline)}text-align:${f.align}">${esc(f.byText)}${ph("by")}</div>`;
     }
-    const off = f.fr.slice(0, idx).reduce((n, x) => n + innerOf(x.i).n, 0);
-    for (let c = 0; c < q.n; c++) {
-      const col = f.flow.cols[off + c] || { html: "" };
-      inner += `<div class="col set${ps("text")}" data-part="text" lang="fr" style="left:${c * (q.cw + K.TGUT)}px;top:${colTop[c]}px;width:${q.cw}px;height:${Math.max(0, H - colTop[c])}px;${cssOf(f.SS.body)}">${col.html}</div>`;
-    }
+    (f.segs[idx] || []).forEach(sg => {
+      const col = f.flow.cols[sg.n] || { html: "" };
+      inner += `<div class="col set${ps("text")}" data-part="text" lang="fr" style="left:${sg.x}px;top:${sg.top}px;width:${sg.w}px;height:${Math.max(0, sg.h)}px;${cssOf(f.SS.body)}">${col.html}</div>`;
+    });
     const tag = f.fr.length > 1 ? `<span class="thread">${idx + 1}/${f.fr.length}</span>` : "";
     const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit: enlarge the frame, shrink the photo or continue on another page">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="About ${-f.diff} words of space left">−${-f.diff}</span>` : "";
     return `<div class="it frame ${f.fit}${sel === i.id ? " sel" : ""}${sel && itemById(sel)[1]?.sid === i.sid && sel !== i.id ? " sib" : ""}" data-id="${i.id}" style="left:${left}px;top:${top}px;width:${W}px;height:${H}px"><div class="clip">${inner}</div>${tag}${port}${handles(i)}</div>`;
@@ -345,6 +405,11 @@ window.BOEditor = (() => {
   }
 
   function pageHTML(pg) {
+    const out = inGrid(pg, () => pageHTMLIn(pg));
+    useGrid(page()); // the panels speak about the page on screen
+    return out;
+  }
+  function pageHTMLIn(pg) {
     const X = P(), paper = D.issue.paper;
     let h = "";
     if (guides && !preview) {
@@ -355,10 +420,13 @@ window.BOEditor = (() => {
     pg.items.forEach(i => {
       if (i.kind === "header") {
         const even = pg.n % 2 === 0, date = window.BOReal && window.BOReal.data ? window.BOReal.runDate() : "le 17 décembre 2026";
-        h += even ? `<div class="run" style="left:${K.LIVE_X}px"><b>${pg.n}</b> ${esc(paper.name.toUpperCase())} • <i>${paper.url}</i> | ${date}</div>`
-          : `<div class="run r" style="right:${K.PAGE_W - K.LIVE_X - K.LIVE_W}px">${date} | <i>${paper.url}</i> • ${esc(paper.name.toUpperCase())} <b>${pg.n}</b></div>`;
+        const num = i.noNum ? "" : `<b>${pg.n}</b>`, cls = `it run${even ? "" : " r"}${sel === i.id ? " sel" : ""}${i.hide ? " off" : ""}`;
+        const body = i.hide ? (preview ? "" : "Header hidden on this page") : i.text ? esc(i.text) : even ? `${esc(paper.name.toUpperCase())} • <i>${paper.url}</i> | ${date}` : `${date} | <i>${paper.url}</i> • ${esc(paper.name.toUpperCase())}`;
+        h += even ? `<div class="${cls}" data-id="${i.id}" style="left:${K.LIVE_X}px">${i.hide ? "" : num} ${body}</div>`
+          : `<div class="${cls}" data-id="${i.id}" style="right:${K.PAGE_W - K.LIVE_X - K.LIVE_W}px">${body} ${i.hide ? "" : num}</div>`;
       } else if (i.kind === "mast") {
-        h += `<div class="mast" style="left:${K.LIVE_X}px;top:${K.LIVE_Y - 8}px;width:${K.LIVE_W}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt=""><span>${R() && R().data ? R().mastDate() : "Le jeudi 17 décembre 2026 • Vol. 34 no 40"}</span></div>`;
+        const md = R() && R().data ? R().mastDate() : "Le jeudi 17 décembre 2026 • Vol. 34 no 40";
+        h += `<div class="it mast${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${K.LIVE_X}px;top:${K.LIVE_Y - 8}px;width:${K.LIVE_W}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt="" style="height:${i.logoH || 78}px;align-self:${i.logoAlign === "center" ? "center" : i.logoAlign === "right" ? "flex-end" : "flex-start"}"><span style="text-align:${i.logoAlign === "center" ? "center" : i.logoAlign === "right" ? "right" : "left"}">${esc(i.text || md)}</span></div>`;
       } else if (i.kind === "fixed") {
         h += `<div class="it fixed${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(i.label)}</b><span>Weekly feature · filled from this week's file</span>${handles(i)}</div>`;
       } else if (i.kind === "box") {
@@ -389,7 +457,10 @@ window.BOEditor = (() => {
     sids.forEach(sid => {
       const f = fitStory(sid), here = f.fr.filter(x => x.p === pg);
       const first = here[0].i, isHead = f.fr[0].p === pg;
-      items.push({ type: "story", t: first.t, w: first.w, y: first.y, h: first.h, story: f.st, extra: here.slice(1).map(x => x.i), fit: f.fit, hl: isHead ? f.hl : 0, headH: isHead ? f.headH : 0, pc: isHead ? f.pc : 0, pw: f.pw, photoH: f.photoH, caption: f.caption });
+      // The small picture uses the paper's standard grid: a page with its own grid is shown in standard columns
+      const std = g => (pg.grid ? inGrid(pg, () => ({ ...g, t: (tx(g.t) - 18) / 153.1, w: (tw(g.w) + 9.5) / 153.1 })) : g);
+      const s0 = std(first);
+      items.push({ type: "story", t: s0.t, w: s0.w, y: first.y, h: first.h, story: f.st, extra: here.slice(1).map(x => std(x.i)), fit: f.fit, hl: isHead ? f.hl : 0, headH: isHead ? f.headH : 0, pc: isHead ? f.pc : 0, pw: f.pw, photoH: f.photoH, caption: f.caption });
     });
     return P().pageSVG({ n: pg.n, colour: pg.colour, items }, { paper: D.issue.paper });
   }
@@ -432,6 +503,7 @@ window.BOEditor = (() => {
   }
 
   function inspector() {
+    useGrid(page());
     if (stylesOpen && R()) return stylesPanel();
     const [pg, i] = sel ? itemById(sel) : [null, null];
     if (!i) {
@@ -439,7 +511,7 @@ window.BOEditor = (() => {
       const stories = new Set(p.items.filter(x => x.kind === "frame").map(x => x.sid)).size, ads = p.items.filter(x => x.kind === "ad").length;
       return `<div class="in-h"><p class="in-k">Page</p><h3>Page ${p.n}</h3><p class="in-s">${p.colour ? "Colour (plate page)" : "Black & white"} · ${stories} stor${stories === 1 ? "y" : "ies"} · ${ads} ad${ads === 1 ? "" : "s"}</p></div>
         <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
-        <div class="in-sec"><p class="in-t">Page</p><div class="row2"><span>Format</span><b>11 × 15 in</b></div><div class="row2"><span>Grid</span><b>5 text cols · 10 ad cols</b></div><div class="row2"><span>Body</span><b>Calisto 10.5/12</b></div></div>
+        ${gridSec(p)}
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
         <div class="in-sec"><p class="in-t">Add to this page</p>
           ${R() ? `<div class="row2"><span>Article</span><select class="in-sel" data-a="placeart"><option value="">${D.inbox.stories.length ? "Choose an article…" : "None waiting"}</option>${D.inbox.stories.map(id => `<option value="${esc(id)}">${esc(story(id).title.slice(0, 48))}</option>`).join("")}</select></div>
@@ -488,10 +560,43 @@ window.BOEditor = (() => {
         <div class="in-act"><button class="mini" data-a="inbox">Take off the page</button></div>`;
     }
     if (i.kind === "box") return inspectorBox(pg, i);
+    if (i.kind === "mast" || i.kind === "header") return inspectorTop(pg, i);
     return `<div class="in-h"><p class="in-k">Weekly feature</p><h3>${esc(i.label)}</h3><p class="in-s">Filled from this week's file. Drag it to move it, pull an edge to resize it.</p></div>
       <div class="in-sec"><p class="in-t">Name</p><input class="in-in" data-a="flabel" maxlength="60" value="${esc(i.label)}" aria-label="Name"></div>
       ${sizeSec(i, true)}
       <div class="in-act"><button class="mini" data-a="delbox">Remove from this page</button></div>`;
+  }
+  /** The page's margins and columns, like InDesign's "Margins and Columns". */
+  function gridSec(p) {
+    const g = gridOf(p), inch = v => (v / 72).toFixed(2);
+    return `<div class="in-sec"><p class="in-t">Page grid${p.grid ? ' <span class="in-s">own grid</span>' : ""}</p>
+      <div class="row2"><span>Format</span><b>11 × 15 in</b></div>
+      <div class="row2"><span>Columns</span><span class="step"><button data-a="gcols-">−</button><b>${g.cols}</b><button data-a="gcols+">+</button></span></div>
+      <div class="row2"><span>Gutter</span><span class="step"><button data-a="ggut-">−</button><b>${inch(g.gut)} in</b><button data-a="ggut+">+</button></span></div>
+      <div class="row2"><span>Margin left</span><span class="step"><button data-a="gml-">−</button><b>${inch(g.ml)} in</b><button data-a="gml+">+</button></span></div>
+      <div class="row2"><span>Margin right</span><span class="step"><button data-a="gmr-">−</button><b>${inch(g.mr)} in</b><button data-a="gmr+">+</button></span></div>
+      <p class="in-s">Column width ${inch(K.TCOL_W)} in. Stories and boxes follow this page's columns; ads keep their booked size.</p>
+      <div class="addrow">${p.grid ? '<button class="mini" data-a="gridreset">Back to the paper\'s grid</button>' : ""}<button class="mini" data-a="gridall">Use on every page</button></div></div>`;
+  }
+  /** The masthead (page 1) or a page's running header: what it says, and how it looks. */
+  function inspectorTop(pg, i) {
+    const seg = (key, opts, cur) => `<div class="seg sm">${opts.map(([v, l]) => `<button data-a="${key}=${v}" ${cur === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div>`;
+    if (i.kind === "mast") {
+      const md = R() && R().data ? R().mastDate() : "";
+      return `<div class="in-h"><p class="in-k">Page 1</p><h3>Masthead</h3><p class="in-s">The paper's name and the date line.</p></div>
+        <div class="in-sec"><p class="in-t">Logo</p>
+          <div class="row2"><span>Size</span><span class="step"><button data-a="mlogo-">−</button><b>${((i.logoH || 78) / 72).toFixed(2)} in</b><button data-a="mlogo+">+</button></span></div>
+          <div class="row2"><span>Place</span>${seg("malign", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], i.logoAlign || "left")}</div></div>
+        <div class="in-sec"><p class="in-t">Date line</p><input class="in-in" data-a="mtext" maxlength="160" value="${esc(i.text || "")}" placeholder="${esc(md)}" aria-label="Date line">
+          <p class="in-s">Empty: the issue's date. Add the volume and number here if you use them.</p></div>`;
+    }
+    const date = R() && R().data ? R().runDate() : "";
+    const def = `${D.issue.paper.name.toUpperCase()} • ${D.issue.paper.url} | ${date}`;
+    return `<div class="in-h"><p class="in-k">Page ${pg.n}</p><h3>Page header</h3><p class="in-s">The line at the top of the page, with its number.</p></div>
+      <div class="in-sec"><p class="in-t">Text</p><input class="in-in" data-a="htext" maxlength="160" value="${esc(i.text || "")}" placeholder="${esc(def)}" aria-label="Header text">
+        <label class="sw"><input type="checkbox" data-a="hnum" ${i.noNum ? "" : "checked"}> Page number</label>
+        <label class="sw"><input type="checkbox" data-a="hshow" ${i.hide ? "" : "checked"}> Show the header on this page</label>
+        <div class="addrow"><button class="mini" data-a="hall">Use this header on every page</button></div></div>`;
   }
   /** Width, height and position of a box, frame or weekly feature. */
   function sizeSec(i, adCols) {
@@ -545,7 +650,7 @@ window.BOEditor = (() => {
   /** The story's controls on a real issue, like InDesign's. A click on one part of the story (headline, standfirst,
       byline, photo, caption, text) shows only that part's controls, with its own type settings for this story. */
   function inspectorReal(pg, i, f, pr) {
-    const pct = Math.min(130, Math.round((f.st.words / Math.max(1, f.cap)) * 100));
+    const pct = Math.min(130, Math.round((f.words / Math.max(1, f.cap)) * 100));
     const pages = D.pages.filter(p => p.n !== pg.n && freeAreas(p).length).map(p => `<option value="${p.n}">Page ${p.n}</option>`).join("");
     const k = f.fr.findIndex(x => x.i === i);
     const seg = (key, opts, cur) => `<div class="seg sm">${opts.map(([v, l]) => `<button data-a="${key}=${v}" ${cur === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div>`;
@@ -554,7 +659,7 @@ window.BOEditor = (() => {
     const S = {
       fit: () => `<div class="in-sec"><p class="in-t">Copy fit</p>
         <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i></div>
-        <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.st.words} words set</span></p>
+        <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.words} words set</span></p>
         ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
       </div>`,
       frame: () => `<div class="in-sec"><p class="in-t">Frame</p>
@@ -578,7 +683,7 @@ window.BOEditor = (() => {
         <div class="row2"><span>Fit</span>${seg("fitmode", [["fill", "Fill frame"], ["fit", "Whole photo"]], pr.fitMode === "fit" ? "fit" : "fill")}</div>
         ${pr.fitMode === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("crop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], pr.crop || "center")}</div>`}
         <div class="row2"><span>Place</span>${seg("phpos", [["above", "Above headline"], ["below", "Below"]], f.phAbove ? "above" : "below")}</div>
-        <p class="in-s">${pg.colour ? "Colour page" : "Black & white page: printed in grey"}${P_ === "photo" ? " · drag the blue bar at the bottom of the photo to change its height" : ""}</p>`}</div>` : `<div class="in-sec"><p class="in-t">Photo</p><p class="in-s">This article has no photo.</p></div>`,
+        <p class="in-s">${pg.colour ? "Colour page" : "Black & white page: printed in grey"}${P_ === "photo" ? "" : ""}</p>`}</div>` : `<div class="in-sec"><p class="in-t">Photo</p><p class="in-s">This article has no photo.</p></div>`,
       cap: () => `<div class="in-sec"><p class="in-t">Caption</p>
         <label class="sw"><input type="checkbox" data-a="capshow" ${f.capOn ? "checked" : ""}> Show caption</label>
         ${f.capOn ? `<input class="in-in" data-a="captext" maxlength="400" value="${esc(pr.capText || "")}" placeholder="${esc(f.capText)}" aria-label="Caption for print">` : ""}</div>`,
@@ -609,10 +714,15 @@ window.BOEditor = (() => {
         cap: () => S.cap() + S.type("caption", "Caption"),
         text: () => S.fit() + S.type("body", "Body text") + colsSec(i, `This frame is ${i.w} page column${i.w > 1 ? "s" : ""} wide; set how many text columns it holds.`) + S.frame() + S.flow(),
       }[P_];
-      return `<div class="in-h"><p class="in-k"><button class="link" data-a="part=">← Whole story</button></p><h3>${NAME[P_]}</h3><p class="in-s">${esc(f.title)}</p></div>${partsBar}${body ? body() : ""}${P_ === "text" ? "" : S.frame()}`;
+      const moved = pr.pos && pr.pos[P_];
+      const how = P_ === "text" ? "Double-click the text to change the words for print." : P_ === "photo" ? "Drag the photo to move it; pull its handles to resize it. The text flows around it." : "Drag it to move it; pull its side handles to change its width. Double-click it to change the words.";
+      const placeSec = P_ === "text" ? "" : `<div class="in-sec"><p class="in-t">On the page</p><p class="in-s">${how}</p>${moved ? `<button class="mini" data-a="posreset=${P_}">Back to its automatic place</button>` : ""}</div>`;
+      const textSec = P_ === "text" ? `<div class="in-sec"><p class="in-t">Text for print</p><textarea class="in-in in-ta" data-a="bodytext" rows="10" maxlength="60000" aria-label="Text for print">${esc(pr.bodyText != null ? pr.bodyText : f.st.text)}</textarea>
+        <p class="in-s">${pr.bodyText != null ? "Changed for print; the article online is unchanged." : "Changes here are for print only; the article online is unchanged."} A blank line starts a new paragraph.</p>${pr.bodyText != null ? '<button class="mini" data-a="bodyreset">Back to the article\'s text</button>' : ""}</div>` : "";
+      return `<div class="in-h"><p class="in-k"><button class="link" data-a="part=">← Whole story</button></p><h3>${NAME[P_]}</h3><p class="in-s">${esc(f.title)}</p></div>${partsBar}${placeSec}${textSec}${body ? body() : ""}${P_ === "text" ? "" : S.frame()}`;
     }
     return `${head}
-      ${partsBar}
+      ${partsBar}${f.moved ? `<div class="in-sec"><p class="in-s">Some parts were moved by hand.</p><button class="mini" data-a="posreset=all">Put every part back in its automatic place</button></div>` : ""}
       ${S.fit()}${S.frame()}${colsSec(i, `This frame is ${i.w} page column${i.w > 1 ? "s" : ""} wide; set how many text columns it holds.`)}${S.head()}${S.under()}${S.photo()}${f.st.photos && !pr.noPhoto ? S.cap() : ""}${S.flow()}
       <div class="in-act"><button class="mini" data-a="inbox">Send back to inbox</button></div>`;
   }
@@ -697,14 +807,83 @@ window.BOEditor = (() => {
   function onDown(e) {
     const it = e.target.closest(".it"); const hd = e.target.closest("[data-h]");
     if (!it) { if (sel) { sel = null; rerender(); } return; }
+    if (e.target.closest('[contenteditable="true"]')) return; // typing in a part
     const id = it.dataset.id; const [pg, i] = itemById(id);
-    // A story's parts: a click selects that part (headline, photo, caption, text…); the photo's handle sets its height
-    if (e.target.closest("[data-phh]")) return startPhotoDrag(e, i);
+    if (!i) return;
+    useGrid(pg);
+    // The masthead and page headers: selected and changed in the panel, never moved
+    if (i.kind === "mast" || i.kind === "header") { if (sel !== id) { sel = id; part = null; rerender(); } return; }
+    // A story's parts: a click selects one; drag the selected part to move it, its handles to resize it;
+    // a double-click edits its words
+    const pdh = e.target.closest("[data-ph]");
+    if (pdh && sel === id && partOn()) return startPartDrag(e, i, partOn(), pdh.dataset.ph);
     const pe = !hd && !preview && e.target.closest("[data-part]");
     const newPart = pe ? pe.dataset.part : null;
+    if (i.kind === "frame" && newPart && sel === id && newPart === partOn()) {
+      const dbl = lastDown && lastDown.id === id && lastDown.part === newPart && Date.now() - lastDown.t < 450;
+      lastDown = { id, part: newPart, t: Date.now() };
+      if (dbl) { lastDown = null; e.preventDefault(); return beginEdit(i, newPart); }
+      if (newPart !== "text") return startPartDrag(e, i, newPart, null);
+    } else lastDown = { id, part: newPart, t: Date.now() };
     if (i.kind === "frame" && (newPart !== partOn() || sel !== id)) { part = newPart; partFor = id; }
     if (sel !== id) { sel = id; rerender(); if (!hd) startDrag(e, pg, i, null); return; }
     startDrag(e, pg, i, hd ? hd.dataset.h : null);
+  }
+  let lastDown = null;
+  /** Moves or resizes one part of a story inside its frame; it snaps to the column edges. */
+  function startPartDrag(e, i, which, hdl) {
+    e.preventDefault(); e.stopPropagation();
+    const pg = itemById(i.id)[0]; useGrid(pg);
+    const f = fitStory(i.sid), r0 = f.rects[which]; if (!r0) return;
+    const [x0, y0] = toPt(e), before = snapshot(), W = f.W, H = f.Hpt;
+    const snap = v => { for (const s2 of f.snapX) if (Math.abs(v - s2) < 7) return s2; return v; };
+    let raf = 0, moved = false;
+    const mv = ev => {
+      const [x, y] = toPt(ev), dx = x - x0, dy = y - y0;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+      moved = true;
+      const r = { x: r0.x, y: r0.y, w: r0.w, h: r0.h };
+      if (!hdl) {
+        r.x = snap(r0.x + dx); if (r.x === r0.x + dx) { const e2 = snap(r0.x + dx + r0.w); r.x = e2 - r0.w; }
+        r.y = Math.round(r0.y + dy);
+      } else {
+        if (hdl.includes("e")) r.w = snap(r0.x + r0.w + dx) - r0.x;
+        if (hdl.includes("w")) { const nx = snap(r0.x + dx); r.w = r0.w + (r0.x - nx); r.x = nx; }
+        if (hdl.includes("s")) r.h = Math.round(r0.h + dy);
+      }
+      r.w = Math.max(30, Math.min(W, r.w)); r.x = Math.max(0, Math.min(W - r.w, r.x)); r.y = Math.max(0, Math.min(H - 12, r.y));
+      const pr = (D.params[i.sid] = D.params[i.sid] || {}), pos = (pr.pos = pr.pos || {});
+      pos[which] = which === "photo" ? { x: Math.round(r.x), y: r.y, w: Math.round(r.w), h: Math.max(30, Math.min(H - r.y, r.h)) } : { x: Math.round(r.x), y: r.y, w: Math.round(r.w) };
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
+  }
+  /** Types over a headline, standfirst, byline or caption on the page (for print only; the article is unchanged).
+      Enter or a click elsewhere keeps the words, Esc cancels. The body text opens its editor in the panel. */
+  function beginEdit(i, which) {
+    if (which === "text" || which === "photo") {
+      part = which; partFor = sel; rerender();
+      const ta = document.querySelector('[data-a="bodytext"]'); if (ta) { ta.focus(); ta.scrollIntoView({ block: "center" }); }
+      return;
+    }
+    const el = document.querySelector(`.ed-stage [data-id="${i.id}"] [data-part="${which}"]`); if (!el) return;
+    el.querySelectorAll(".pd").forEach(n => n.remove());
+    const pr = (D.params[i.sid] = D.params[i.sid] || {}), key = { head: "headText", deck: "deckText", by: "byText", cap: "capText" }[which];
+    const before = snapshot(), orig = el.innerText.replace(/\s+/g, " ").trim();
+    el.contentEditable = "true"; el.spellcheck = true; el.setAttribute("lang", "fr"); el.classList.add("editing");
+    el.focus();
+    const rg = document.createRange(); rg.selectNodeContents(el); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+    let done = false;
+    const finish = keep => {
+      if (done) return; done = true;
+      const v = el.innerText.replace(/\s+/g, " ").trim();
+      if (keep && v !== orig) { undo.push(before); redo = []; if (v) pr[key] = v.slice(0, which === "cap" ? 400 : 300); else delete pr[key]; }
+      rerender();
+    };
+    el.addEventListener("keydown", ev => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); finish(true); } else if (ev.key === "Escape") { ev.preventDefault(); finish(false); } });
+    el.addEventListener("blur", () => finish(true), { once: true });
+    window.BOToast("Type the new words, then press Enter. Esc cancels.");
   }
   function startPhotoDrag(e, i) {
     e.preventDefault(); e.stopPropagation();
@@ -719,6 +898,7 @@ window.BOEditor = (() => {
     window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
   }
   function startDrag(e, pg, i, h) {
+    if (i.kind === "mast" || i.kind === "header") return;
     e.preventDefault();
     const [x0, y0] = toPt(e);
     drag = { pg, i, h, x0, y0, orig: { ...i }, before: snapshot(), moved: false };
@@ -727,6 +907,7 @@ window.BOEditor = (() => {
   }
   function onMove(e) {
     if (!drag) return;
+    useGrid(drag.pg);
     const [x, y] = toPt(e), dxp = x - drag.x0, dyp = y - drag.y0;
     const o = drag.orig, i = drag.i, isF = onText(i), fx = i.kind === "fixed";
     // Frames and boxes snap to text columns; weekly features to ad columns; ads move by 2 ad cols (one text column)
@@ -759,6 +940,7 @@ window.BOEditor = (() => {
   }
   function onDrop(e) {
     e.preventDefault();
+    useGrid(page());
     const data = e.dataTransfer.getData("text/plain"); if (!data) return;
     const [kind, id] = data.split(":"); const [x, y] = toPt(e);
     const pg = page();
@@ -845,9 +1027,17 @@ window.BOEditor = (() => {
     return [...Object.values(by).map(frames => ({ kind: "story", frames: frames.slice(0, 8) })), ...pg.items.filter(i => i.kind === "ad").map(i => ({ kind: "ad", x: i.x, w: i.w, y: i.y, h: i.h }))].slice(0, 24);
   }
 
+  /** Gives a page its grid, and keeps its stories and boxes inside the new columns. */
+  function setGrid(p, g) {
+    const same = Object.keys(GRID0).every(k2 => Math.abs(g[k2] - GRID0[k2]) < 0.01);
+    if (same) delete p.grid; else p.grid = { cols: g.cols, gut: g.gut, ml: g.ml, mr: g.mr };
+    p.items.filter(onText).forEach(x => { x.w = Math.min(x.w, g.cols); x.t = Math.max(0, Math.min(x.t, g.cols - x.w)); if (x.cols) x.cols = Math.min(x.cols, x.w * 2); });
+    window.BOType && window.BOType.reset();
+  }
   function firstFree(pg, minRows = 30) { return freeAreas(pg).filter(a => a.h >= minRows).sort((a, b) => b.h - a.h)[0]; }
   function act(a, val) {
     const X = P(), S = X.S;
+    useGrid(page());
     const [pg, i] = sel ? itemById(sel) : [null, null];
     const pr = i && i.sid ? (D.params[i.sid] = D.params[i.sid] || {}) : null;
     const f = i && i.kind === "frame" ? fitStory(i.sid) : null;
@@ -901,9 +1091,9 @@ window.BOEditor = (() => {
         if (!sel && D.inbox.stories.length) { leftTab = "inbox"; window.BOToast("Stories waiting in the inbox."); }
         break;
       }
-      case "ph-": commit(); pr.ph = f.photoH - 24; break;
-      case "ph+": commit(); pr.ph = f.photoH + 24; break;
-      case "phauto": commit(); delete pr.ph; break;
+      case "ph-": commit(); pr.ph = f.photoH - 24; if (pr.pos && pr.pos.photo) pr.pos.photo.h = Math.max(30, f.photoH - 24); break;
+      case "ph+": commit(); pr.ph = f.photoH + 24; if (pr.pos && pr.pos.photo) pr.pos.photo.h = f.photoH + 24; break;
+      case "phauto": commit(); delete pr.ph; if (pr.pos && pr.pos.photo) delete pr.pos.photo.h; break;
       case "head-": if (f && f.real) { commit(); pr.head = Math.max(12, Math.round((f.size - 2) * 10) / 10); break; } { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k > 0) { commit(); pr.head = sz[k - 1]; } break; }
       case "head+": if (f && f.real) { commit(); pr.head = Math.min(110, Math.round((f.size + 2) * 10) / 10); break; } { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k < sz.length - 1) { commit(); pr.head = sz[k + 1]; } break; }
       case "w-": if (i.w > 1) tryChange(i, { w: i.w - 1 }); break;
@@ -915,6 +1105,20 @@ window.BOEditor = (() => {
         if (i.kind === "frame") { D.pages.forEach(p => (p.items = p.items.filter(x => x.sid !== i.sid))); D.inbox.stories.push(i.sid); }
         else D.inbox.ads.push(i.aid);
         sel = null; leftTab = "inbox"; break;
+      case "gcols-": case "gcols+": case "ggut-": case "ggut+": case "gml-": case "gml+": case "gmr-": case "gmr+": {
+        const p = page(), g = gridOf(p), d = a.endsWith("+") ? 1 : -1, k2 = a.slice(1, -1);
+        if (k2 === "cols") g.cols = Math.max(2, Math.min(8, g.cols + d));
+        if (k2 === "gut") g.gut = Math.max(4, Math.min(24, Math.round((g.gut + d * 1.5) * 10) / 10));
+        if (k2 === "ml") g.ml = Math.max(18, Math.min(72, g.ml + d * 4.5));
+        if (k2 === "mr") g.mr = Math.max(18, Math.min(72, g.mr + d * 4.5));
+        commit(); setGrid(p, g); break;
+      }
+      case "gridreset": commit(); setGrid(page(), { ...GRID0 }); break;
+      case "gridall": { commit(); const g = gridOf(page()); D.pages.forEach(p => setGrid(p, { ...g })); window.BOToast("Every page now uses this grid."); break; }
+      case "mlogo-": commit(); i.logoH = Math.max(40, (i.logoH || 78) - 6); break;
+      case "mlogo+": commit(); i.logoH = Math.min(150, (i.logoH || 78) + 6); break;
+      case "hall": { commit(); D.pages.forEach(p => p.items.filter(x => x.kind === "header").forEach(x => { if (i.text) x.text = i.text; else delete x.text; if (i.noNum) x.noNum = true; else delete x.noNum; })); window.BOToast("Every page now has this header."); break; }
+      case "bodyreset": commit(); delete pr.bodyText; break;
       case "delbox": commit(); pg.items = pg.items.filter(x => x !== i); sel = null; window.BOToast("Removed. Undo with ⌘Z."); break;
       case "bcols-": case "bcols+": { const n = innerOf(i).n + (a === "bcols+" ? 1 : -1); if (n < 1 || n > Math.min(8, i.w * 2)) return; commit(); i.cols = n === i.w ? undefined : n; if (i.cols === undefined) delete i.cols; break; }
       case "bts-": commit(); i.ts = Math.max(8, (i.ts || 18) - 2); break;
@@ -929,7 +1133,9 @@ window.BOEditor = (() => {
       default:
         if (a.startsWith("ver=")) { S.version = +a.slice(4); sel = null; break; }
         if (a.startsWith("head=")) { commit(); pr.head = +a.slice(5); break; }
-        if (a.startsWith("pc=")) { commit(); pr.pc = +a.slice(3); delete pr.ph; break; }
+        if (a.startsWith("pc=")) { commit(); pr.pc = +a.slice(3); delete pr.ph; if (pr.pos && pr.pos.photo) { pr.pos.photo.w = Math.round(tw(pr.pc)); delete pr.pos.photo.h; } break; }
+        if (a.startsWith("malign=")) { commit(); i.logoAlign = a.slice(7); break; }
+        if (a.startsWith("posreset=")) { commit(); const w2 = a.slice(9); if (w2 === "all") delete pr.pos; else if (pr.pos) { delete pr.pos[w2]; if (!Object.keys(pr.pos).length) delete pr.pos; } break; }
         if (a.startsWith("addbox=")) {
           const type = a.slice(7), area = firstFree(page(), type === "text" ? 20 : 14);
           if (!area) { window.BOToast("No empty space on this page: move or shrink something first."); return; }
@@ -969,7 +1175,7 @@ window.BOEditor = (() => {
     if (e.target.dataset.a !== "ph") return;
     const [, i] = itemById(sel); const pr = (D.params[i.sid] = D.params[i.sid] || {});
     if (!e.target._c) { commit(); e.target._c = true; }
-    pr.ph = +e.target.value;
+    pr.ph = +e.target.value; if (pr.pos && pr.pos.photo) pr.pos.photo.h = pr.ph;
     const stage = document.getElementById("ed-stage"); stage.innerHTML = pageHTML(page());
     root.querySelector(".sheet").addEventListener("pointerdown", onDown);
     const f = fitStory(i.sid), fl = root.querySelector(".fitline");
@@ -977,6 +1183,7 @@ window.BOEditor = (() => {
   }
   function onChange(e) {
     const a = e.target.dataset.a; if (!a) return;
+    useGrid(page());
     const [pg, i] = sel ? itemById(sel) : [null, null];
     if (a === "ph") return rerender();
     if (a === "sty") {
@@ -1021,6 +1228,11 @@ window.BOEditor = (() => {
       window.BOToast(`Not enough room for ${ad.name} (${ad.size}) on this page: make a story shorter first.`);
       return rerender();
     }
+    if (a === "mtext") return txt("text", 160);
+    if (a === "htext") return txt("text", 160);
+    if (a === "hnum") { commit(); if (e.target.checked) delete i.noNum; else i.noNum = true; return rerender(); }
+    if (a === "hshow") { commit(); if (e.target.checked) delete i.hide; else i.hide = true; return rerender(); }
+    if (a === "bodytext") { commit(); const pr = prOf(), v = e.target.value.replace(/\r/g, "").slice(0, 60000); if (v.trim() && v !== story(i.sid).text) pr.bodyText = v; else delete pr.bodyText; return rerender(); }
     if (a === "btitle") return txt("title", 200);
     if (a === "btext") return txt("text", 20000);
     if (a === "bcap") return txt("cap", 400);
@@ -1081,7 +1293,8 @@ window.BOEditor = (() => {
     }
   }
   function onKey(e) {
-    if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+    useGrid(page());
     if (document.querySelector(".tour.on")) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === "s" && R()) { e.preventDefault(); return act("save"); }
@@ -1091,9 +1304,9 @@ window.BOEditor = (() => {
     if (e.key === "w" || e.key === "W") return act("preview");
     if (e.key === "PageDown" || (e.key === "ArrowDown" && !sel)) { pageN = Math.min(D.pages.length, pageN + 1); sel = null; e.preventDefault(); return rerender(); }
     if (e.key === "PageUp" || (e.key === "ArrowUp" && !sel)) { pageN = Math.max(1, pageN - 1); sel = null; e.preventDefault(); return rerender(); }
-    if (sel && (e.key === "Delete" || e.key === "Backspace")) { const [, i] = itemById(sel); if (i) { e.preventDefault(); return act(i.kind === "box" || i.kind === "fixed" ? "delbox" : "inbox"); } }
+    if (sel && (e.key === "Delete" || e.key === "Backspace")) { const [, i] = itemById(sel); if (i && i.kind !== "mast" && i.kind !== "header") { e.preventDefault(); return act(i.kind === "box" || i.kind === "fixed" ? "delbox" : "inbox"); } }
     if (sel && e.key.startsWith("Arrow")) {
-      const [pg, i] = itemById(sel); if (!i) return;
+      const [pg, i] = itemById(sel); if (!i || i.kind === "mast" || i.kind === "header") return;
       e.preventDefault();
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       const patch = onText(i) ? { t: i.t + d[0], y: i.y + d[1] * (e.shiftKey ? 7 : 1) } : { x: i.x + d[0] * 2, y: i.y + d[1] * (e.shiftKey ? 7 : 1) };
