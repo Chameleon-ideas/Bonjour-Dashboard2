@@ -45,7 +45,7 @@ const fr = {
     login: "Courriel ou mot de passe incorrect.", currentPassword: "Le mot de passe actuel est incorrect.", locked: "Trop d'essais. Réessayez dans 15 minutes.", signIn: "Votre session est terminée. Connectez-vous de nouveau.", forbidden: "Vous n'avez pas accès à cette action.",
     conflict: "Quelqu'un d'autre a modifié cet article. Copiez vos changements, puis rechargez la page.", notFound: "Article introuvable.", title: "Ajoutez un titre.", body: "Ajoutez le texte.", papers: "Choisissez au moins un journal.",
     category: "Choisissez une catégorie.", planned: "Choisissez une date de parution.", checks: "Cochez la relecture et la vérification des faits.", channels: "Choisissez où publier.", appNeedsWeb: "L'app lit les articles du site web : choisissez aussi le site.",
-    note: "Écrivez un commentaire.", fileType: "Photo JPG, PNG ou WebP seulement.", photoSize: "Photo trop lourde (10 Mo maximum).", file: "Choisissez une photo.", tooMany: "20 photos maximum.", name: "Le nom est obligatoire.", email: "Courriel invalide.",
+    note: "Écrivez un commentaire.", fileType: "Ce fichier n'est pas une photo lisible. Essayez une photo JPG ou PNG.", photoSize: "Photo trop lourde, même réduite. Essayez une autre photo.", file: "Choisissez une photo.", tooMany: "20 photos maximum.", name: "Le nom est obligatoire.", email: "Courriel invalide.",
     emailTaken: "Ce courriel a déjà un compte.", password: "Le mot de passe doit avoir au moins 10 caractères.", role: "Choisissez un rôle.", self: "Vous ne pouvez pas changer votre propre accès.", network: "Connexion impossible.", server: "Une erreur est survenue.",
   } as Record<string, string>,
 };
@@ -94,7 +94,7 @@ const en: typeof fr = {
     login: "Wrong email or password.", currentPassword: "The current password is wrong.", locked: "Too many tries. Try again in 15 minutes.", signIn: "Your session has ended. Sign in again.", forbidden: "You can't do this.",
     conflict: "Someone else changed this article. Copy your changes, then reload the page.", notFound: "Article not found.", title: "Add a title.", body: "Add the text.", papers: "Choose at least one newspaper.",
     category: "Choose a category.", planned: "Choose a publication date.", checks: "Tick proofread and facts checked.", channels: "Choose where to publish.", appNeedsWeb: "The app reads articles from the website: choose the website too.",
-    note: "Write a comment.", fileType: "JPG, PNG or WebP photos only.", photoSize: "Photo too large (10 MB at most).", file: "Choose a photo.", tooMany: "20 photos at most.", name: "A name is required.", email: "Invalid email.",
+    note: "Write a comment.", fileType: "This file is not a photo we can read. Try a JPG or PNG photo.", photoSize: "Photo too large, even after shrinking. Try another photo.", file: "Choose a photo.", tooMany: "20 photos at most.", name: "A name is required.", email: "Invalid email.",
     emailTaken: "This email already has an account.", password: "The password needs at least 10 characters.", role: "Choose a role.", self: "You can't change your own access.", network: "Can't connect.", server: "Something went wrong.",
   },
 };

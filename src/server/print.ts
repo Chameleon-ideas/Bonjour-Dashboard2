@@ -94,19 +94,21 @@ export async function updateIssue(id: string, i: Record<string, unknown>) {
   });
 }
 
-/** Approved articles of the issue's paper that are not in it yet: what "Add an article" offers. Newest first. */
+/** Approved articles not in the issue yet, this paper's first: what "Add an article" offers. Newest first. */
 export async function articleChoices(id: string) {
   const me = await requireArea("print");
   may(me, PLANNERS);
   const plan = await getIssue(id);
   const inIt = new Set(plan.articles.map((a) => a.id));
   const since = shiftDate(plan.issue.date, -60);
-  const choices = (await (await col("articles")).where("papers", "array-contains", plan.issue.paper).get()).docs
+  const paper = plan.issue.paper;
+  const mine = (a: Article) => (a.papers.includes(paper) ? 0 : 1);
+  const choices = (await (await col("articles")).where("stage", "==", "approved").get()).docs
     .map((d) => ({ ...d.data(), id: d.id }) as Article)
-    .filter((a) => !a.deletedAt && a.stage === "approved" && !inIt.has(a.id) && (!a.planned || a.planned >= since))
-    .sort((a, b) => (b.planned || "").localeCompare(a.planned || ""))
-    .slice(0, 50)
-    .map((a) => ({ id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, words: a.words, photos: a.media.length }));
+    .filter((a) => !a.deletedAt && !inIt.has(a.id) && (!a.planned || a.planned >= since))
+    .sort((a, b) => mine(a) - mine(b) || (b.planned || "").localeCompare(a.planned || ""))
+    .slice(0, 60)
+    .map((a) => ({ id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, words: a.words, photos: a.media.length, papers: a.papers, thisPaper: a.papers.includes(paper) }));
   return { choices };
 }
 
@@ -125,7 +127,7 @@ export async function setIssueArticle(id: string, i: Record<string, unknown>) {
     const list = new Set(cur.added ?? []);
     if (i.add === true) {
       const a = await t.get(fs.collection("articles").doc(article));
-      if (!a.exists || (a.data() as Article).deletedAt || !(a.data() as Article).papers.includes(cur.paper)) throw new InputError("article");
+      if (!a.exists || (a.data() as Article).deletedAt) throw new InputError("article");
       list.add(article);
     } else list.delete(article);
     t.update(ref, { added: [...list].slice(0, 200), rev: cur.rev + 1, updatedAt: now() });
@@ -140,8 +142,11 @@ export async function getIssue(id: string) {
   if (!s.exists) throw new InputError("notFound");
   const issue = { ...s.data(), id } as Issue;
 
-  const articles = (await (await col("articles")).where("papers", "array-contains", issue.paper).get()).docs
-    .map((d) => ({ ...d.data(), id: d.id }) as Article)
+  const ofPaper = (await (await col("articles")).where("papers", "array-contains", issue.paper).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as Article);
+  // Added by hand from another paper: read one by one.
+  const others = (issue.added ?? []).filter((x) => !ofPaper.some((a) => a.id === x));
+  const extra = others.length ? (await Promise.all(others.map(async (x) => (await col("articles")).doc(x).get()))).filter((d) => d.exists).map((d) => ({ ...d.data(), id: d.id }) as Article) : [];
+  const articles = [...ofPaper, ...extra]
     .filter((a) => !a.deletedAt)
     // Added by hand: in, whatever its date, once approved or at the desk.
     // Otherwise by date: at the desk it may still be marked for print; approved, only if print was chosen.

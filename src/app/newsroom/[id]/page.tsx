@@ -76,8 +76,13 @@ export default function ArticlePage() {
   async function upload(file: File) {
     const base = dirty ? await save() : a;
     if (!base) return;
+    // Phone photos are often 3 to 8 MB, or HEIC on iPhones: the host refuses uploads over 4.5 MB. Shrunk here to
+    // print size (3000 px on the long side is 10 inches at 300 dpi), as JPEG.
+    const photo = await shrinkPhoto(file);
+    if (!photo) return setError("fileType");
+    if (photo.size > 4_000_000) return setError("photoSize");
     const f = new FormData();
-    f.set("file", file);
+    f.set("file", photo, "photo.jpg");
     f.set("rev", String(base.rev));
     await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/media`, f));
   }
@@ -225,7 +230,7 @@ export default function ArticlePage() {
                 {t.addPhoto}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                   className="sr-only"
                   disabled={busy}
                   onChange={(e) => {
@@ -437,4 +442,27 @@ export default function ArticlePage() {
       </div>
     </>
   );
+}
+
+/** The photo, at most 3000 px on its long side, as JPEG under 3.5 MB. Small JPEG, PNG and WebP files go as they are. null: not a picture the browser can read. */
+async function shrinkPhoto(file: File): Promise<Blob | null> {
+  if (file.size <= 3_000_000 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    let out: Blob | null = null;
+    // Smaller and lighter until it fits under 3.5 MB: real photos fit at the first try.
+    for (const [side, q] of [[3000, 0.88], [3000, 0.75], [2400, 0.75], [1800, 0.7], [1400, 0.65]]) {
+      const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+      out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", q));
+      if (out && out.size <= 3_500_000) break;
+    }
+    bmp.close();
+    return out;
+  } catch {
+    return /^image\/(jpeg|png|webp)$/.test(file.type) ? file : null;
+  }
 }

@@ -13,7 +13,9 @@ window.BOEditor = (() => {
   // ---------- Document ----------
   const docs = {};
   let D = null, sel = null, pageN = 3, zoom = 0, guides = true, baseline = false, preview = false, leftTab = "pages";
-  let picking = null, openedEmpty = false; // "Add an article": null (closed), "loading", or the list
+  let picking = null, openedEmpty = false;
+  const PAPER_NAMES = { metropolitain: "Le Métropolitain", regional: "Le Régional", rempart: "Le Rempart", laction: "L'Action", bonjour: "Bonjour Ontario" };
+  const paperName = id => PAPER_NAMES[id] || id; // "Add an article": null (closed), "loading", or the list
   let undo = [], redo = [];
   let uid = 1;
 
@@ -262,7 +264,7 @@ window.BOEditor = (() => {
     // A real issue: pull in any approved article of this paper, whatever its publication date.
     const add = !R() ? "" : `<div class="ib-add">${picking === null ? `<button class="mini" data-a="addart">+ Add an article</button>`
       : picking === "loading" ? `<p class="empty">Loading the approved articles…</p>`
-      : `<p class="ib-h">Approved articles · ${picking.length}</p>${picking.map(c => `<button class="ib pick" data-a="addpick" data-id="${esc(c.id)}"><b>${esc(c.title || "Untitled")}</b><span>${esc(c.author)} · ${c.words} words · ${c.photos} photo${c.photos === 1 ? "" : "s"}${c.planned ? " · " + esc(c.planned) : ""}</span></button>`).join("") || `<p class="empty">No other approved article for this paper. Approve one in the newsroom first.</p>`}<button class="mini" data-a="addclose">Close</button>`}</div>`;
+      : `<p class="ib-h">Approved articles · ${picking.length}</p>${picking.map(c => `<button class="ib pick" data-a="addpick" data-id="${esc(c.id)}"><b>${esc(c.title || "Untitled")}</b><span>${esc(c.author)} · ${c.words} words · ${c.photos} photo${c.photos === 1 ? "" : "s"}${c.planned ? " · " + esc(c.planned) : ""}</span>${c.thisPaper ? "" : `<em class="st">For ${esc((c.papers || []).map(paperName).join(", ") || "another paper")}</em>`}</button>`).join("") || `<p class="empty">No approved article that is not already in this issue. Approve one in the newsroom first.</p>`}<button class="mini" data-a="addclose">Close</button>`}</div>`;
     return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Drag onto an empty area of the page.</p></div>`;
   }
 
