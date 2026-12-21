@@ -1,5 +1,5 @@
 import "server-only";
-import { PLANNERS, printPaper } from "@/lib/print";
+import { LAYOUT, printPaper } from "@/lib/print";
 import { cleanStyles, DEFAULT_STYLES, STYLE_FONTS } from "@/lib/printStyles";
 import { db } from "./db";
 import { InputError } from "./repo";
@@ -17,7 +17,7 @@ export async function getStyles(paper: string) {
 
 export async function saveStyles(paper: string, input: unknown) {
   const me = await requireArea("print");
-  if (!PLANNERS.includes(me.role)) throw new InputError("forbidden");
+  if (!LAYOUT.includes(me.role)) throw new InputError("forbidden");
   if (!printPaper(paper)) throw new InputError("paper");
   const styles = cleanStyles((input as { styles?: unknown })?.styles);
   await (await db()).collection("printStyles").doc(paper).set({ styles, updatedBy: me.name, updatedAt: new Date().toISOString() });

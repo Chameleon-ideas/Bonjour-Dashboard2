@@ -17,6 +17,8 @@ const PEOPLE = [
   ["owner", "Propriétaire (test)", "owner"],
   ["sales", "Marc Ventes (test)", "sales"],
   ["layout", "Léa Mise-en-page (test)", "editor"],
+  ["designer", "Sami Graphiste (test)", "designer"],
+  ["distributor", "Inès Diffusion (test)", "distributor"],
 ] as const;
 
 const testPerson = ([id, name, role]: (typeof PEOPLE)[number]) => {
@@ -50,7 +52,7 @@ export function seedNewsroom(fs: Firestore): Promise<void> {
 async function run(fs: Firestore) {
   const flag = fs.collection("meta").doc("newsroom_setup");
   if ((await flag.get()).exists) {
-    // Test people added after the first setup (ad sales, 2026-12-18).
+    // Test people added after the first setup (ad sales 2026-12-18; designer and distributor 2026-12-22).
     for (const p of PEOPLE) {
       const ref = fs.collection("staff").doc(p[0]);
       if (!(await ref.get()).exists) await ref.set(testPerson(p));

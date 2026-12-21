@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
-import { surface, SURFACES, todayIso, type PaperId } from "@/lib/data";
+import { surface, SURFACES, type PaperId } from "@/lib/data";
 import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, FORWARD, missing, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
@@ -27,15 +27,14 @@ export default function ArticlePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [returning, setReturning] = useState(false);
+  // Sending back or rejecting needs a reason: the comment box below asks for it
+  const [returning, setReturning] = useState<false | "return" | "reject">(false);
   const [confirming, setConfirming] = useState(false);
-  const [connected, setConnected] = useState<PaperId[]>([]);
   const [discarding, setDiscarding] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     void api<Article>("GET", `/api/newsroom/articles/${id}`).then((r) => (r.error ? setError(r.error) : setA(r)));
-    void api<{ connected: PaperId[] }>("GET", "/api/newsroom/sites").then((r) => !r.error && setConnected(r.connected));
   }, [id]);
 
   useEffect(() => {
@@ -88,7 +87,7 @@ export default function ArticlePage() {
   }
 
   async function move(m: Move) {
-    if (m === "return" && !returning) return setReturning(true);
+    if ((m === "return" || m === "reject") && returning !== m) return setReturning(m);
     if (m === "approve" && !a?.channels.length) return setError("channels");
     if (m === "approve" && !confirming) return setConfirming(true);
     setConfirming(false);
@@ -98,7 +97,7 @@ export default function ArticlePage() {
       api<Article>("POST", `/api/newsroom/articles/${id}/move`, {
         move: m,
         rev: base.rev,
-        note: m === "return" ? note : "",
+        note: m === "return" || m === "reject" ? note : "",
       }),
     );
     if (!done) return;
@@ -148,6 +147,12 @@ export default function ArticlePage() {
         <StageTag stage={a.stage} />
         <span className="text-sm text-secondary">{a.authorName}</span>
       </div>
+      {a.stage === "rejected" && a.rejection && (
+        <div role="status" className="mb-4 rounded-xl border border-[#7a1f1f] bg-[#efe9e9] px-4 py-3 text-sm">
+          <p className="font-semibold text-[#7a1f1f]">{t.rejectedBy(a.rejection.by, when(a.rejection.at))}</p>
+          <p className="mt-1 whitespace-pre-wrap">{a.rejection.text}</p>
+        </div>
+      )}
       {a.stage === "returned" && a.lastReturn && (
         <div role="status" className="mb-4 rounded-xl border border-warn bg-warn-tint px-4 py-3 text-sm">
           <p className="font-semibold text-warn">{t.sentBackBy(a.lastReturn.by, when(a.lastReturn.at))}</p>
@@ -170,6 +175,9 @@ export default function ArticlePage() {
           </span>{" "}
           {a.stage === "submitted" ? t.waitingDesk : t.withDesk}
         </p>
+      )}
+      {a.stage === "approved" && a.channels.includes("web") && !(a.distributed ?? a.channels).some((c) => c !== "print") && !a.heldBack && (
+        <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">{t.waitsDistributor}</p>
       )}
       {a.stage === "approved" && a.channels.includes("print") && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{t.notLive}</p>}
 
@@ -272,11 +280,7 @@ export default function ArticlePage() {
                 <div className="space-y-2 rounded-lg border border-ink p-3">
                   <p className="font-semibold">{t.confirmTitle}</p>
                   <ul className="list-disc space-y-1 pl-4">
-                    {a.channels.includes("web") ? (
-                      a.papers.map((p) => <li key={p}>{connected.includes(p) ? t.willWeb(surface(p).name, a.planned > todayIso() ? t.onDate(day(a.planned)) : t.now) : t.willNot(surface(p).name)}</li>)
-                    ) : (
-                      <li>{t.noWeb}</li>
-                    )}
+                    {a.channels.includes("web") ? <li>{t.willDistribute}</li> : <li>{t.noWeb}</li>}
                     {a.channels.includes("print") && <li>{t.willPrint}</li>}
                   </ul>
                   <div className="flex gap-2 pt-1">
@@ -290,7 +294,7 @@ export default function ArticlePage() {
                 </div>
               ) : (
                 movesFor(me, a).map((m) => (
-                  <button key={m} disabled={busy} onClick={() => void move(m)} className={`block w-full ${m === "return" || m === "reopen" || m === "withdraw" ? btnGhost : btnPrimary}`}>
+                  <button key={m} disabled={busy} onClick={() => void move(m)} title={m === "reject" ? t.rejectHint : undefined} className={`block w-full ${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary}`}>
                     {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
                   </button>
                 ))
@@ -417,14 +421,15 @@ export default function ArticlePage() {
             ))}
             <textarea
               rows={3}
-              aria-label={returning ? t.returnWhy : t.notePlaceholder}
-              placeholder={returning ? t.returnWhy : t.notePlaceholder}
+              aria-label={returning === "reject" ? t.rejectWhy : returning ? t.returnWhy : t.notePlaceholder}
+              placeholder={returning === "reject" ? t.rejectWhy : returning ? t.returnWhy : t.notePlaceholder}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className={`${inputCls} ${returning ? "border-warn!" : ""}`}
             />
-            <button disabled={busy || !note.trim()} onClick={() => void (returning ? move("return") : comment())} className={btnGhost}>
-              {returning ? t.moves.return : t.send}
+            {returning === "reject" && <p className="text-xs text-[#7a1f1f]">{t.rejectHint}</p>}
+            <button disabled={busy || !note.trim()} onClick={() => void (returning ? move(returning) : comment())} className={btnGhost}>
+              {returning ? t.moves[returning] : t.send}
             </button>
           </Card>
 

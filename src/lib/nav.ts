@@ -22,12 +22,12 @@ const L = {
   fr: {
     home: "Accueil", articles: "Articles", schedule: "Calendrier", print: "Impression", issues: "Éditions", printAds: "Annonces imprimées",
     ads: "Publicité", campaigns: "Campagnes", place: "Placer une annonce", advertisers: "Annonceurs", inventory: "Inventaire et annonces",
-    placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", newsroom: "Rédaction",
+    placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", newsroom: "Rédaction", publish: "Diffusion", toPublish: "À publier",
   },
   en: {
     home: "Home", articles: "Articles", schedule: "Schedule", print: "Print", issues: "Issues", printAds: "Print ads",
     ads: "Advertising", campaigns: "Campaigns", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory & ads",
-    placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", newsroom: "Newsroom",
+    placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", newsroom: "Newsroom", publish: "Publishing", toPublish: "To publish",
   },
 };
 
@@ -43,8 +43,13 @@ export function navFor(me: Pick<Person, "id" | "role">, lang: NavLang): NavSecti
       ],
     });
   }
+  if (canUse(me, "publish")) {
+    out.push({ title: t.publish, items: [{ href: "/publish", label: t.toPublish }] });
+  }
   if (canUse(me, "print")) {
-    out.push({ title: t.print, items: [{ href: "/print", label: t.issues }, { href: "/print/ads", label: t.printAds }] });
+    // Print ads are booked by ad sales and filed by the desk: designers and the distributor only lay out and release
+    const ads = ["sales", "editor", "owner"].includes(me.role);
+    out.push({ title: t.print, items: [{ href: "/print", label: t.issues }, ...(ads ? [{ href: "/print/ads", label: t.printAds }] : [])] });
   }
   if (canUse(me, "ads")) {
     out.push({

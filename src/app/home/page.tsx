@@ -6,7 +6,7 @@ import { useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card } from "@/components/ui";
 import { addDays, statusOf, todayIso } from "@/lib/data";
 import { canUse, FORWARD, movesFor, type ArticleRow } from "@/lib/newsroom";
-import { FILERS, PLANNERS, printPaper, type Issue, type PrintAd } from "@/lib/print";
+import { FILERS, LAYOUT, PAGE_VIEWERS, PLANNERS, printPaper, type Issue, type PrintAd } from "@/lib/print";
 import { api } from "@/lib/store";
 
 // Home: the first page after signing in, for every role. What is waiting for this person, each one click away,
@@ -14,7 +14,7 @@ import { api } from "@/lib/store";
 
 const T = {
   fr: {
-    hello: "Bonjour", intro: "Voici ce qui vous attend.", nothing: "Rien en attente.",
+    hello: "Bonjour", intro: "Voici ce qui vous attend.", nothing: "Rien en attente.", toPublish: "À publier", toPublishHint: "Approuvés par la rédaction : choisissez site web et app.", publish: "Publier", seePages: "Voir les pages", sent: "envoyé à l'imprimeur",
     write: "Écrire un article", plan: "Planifier une édition", place: "Placer une annonce",
     toFix: "À corriger", toFixHint: "Renvoyés par la rédaction, avec la raison en haut de l'article.",
     drafts: "Vos brouillons", submitted: "Envoyés, en attente de la rédaction",
@@ -27,7 +27,7 @@ const T = {
     noIssueYet: "Approuvés pour l'impression, sans édition", noIssueYetHint: "Créez leur édition d'un clic dans Impression → Numéros.",
   },
   en: {
-    hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.",
+    hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.", toPublish: "To publish", toPublishHint: "Approved by the desk: choose website and app.", publish: "Publish", seePages: "See the pages", sent: "sent to the printer",
     write: "Write an article", plan: "Plan an issue", place: "Place an ad",
     toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
     drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
@@ -86,7 +86,8 @@ export default function Home() {
   const [noIssue, setNoIssue] = useState<{ id: string; title: string; paper: string }[]>([]);
   const [ads, setAds] = useState<PrintAd[] | null>(null);
   const [camps, setCamps] = useState<{ campaigns: Camp[]; advertisers: Adv[] } | null>(null);
-  const news = canUse(me, "newsroom"), print = canUse(me, "print"), sell = canUse(me, "ads");
+  const [pub, setPub] = useState<{ id: string; title: string; author: string }[] | null>(null);
+  const news = canUse(me, "newsroom"), print = canUse(me, "print"), sell = canUse(me, "ads"), publishes = canUse(me, "publish");
   const today = todayIso();
 
   useEffect(() => {
@@ -97,8 +98,9 @@ export default function Home() {
         setNoIssue(r.waiting ?? []);
       });
     if (print && FILERS.includes(me.role)) void api<{ ads: PrintAd[] }>("GET", "/api/print/ads").then((r) => setAds(r.ads ?? []));
+    if (publishes) void api<{ toPublish: { id: string; title: string; author: string }[] }>("GET", "/api/publish").then((r) => setPub(r.toPublish ?? []));
     if (sell) void api<{ campaigns: Camp[]; advertisers: Adv[] }>("GET", "/api/hub").then((r) => setCamps(r.campaigns ? r : { campaigns: [], advertisers: [] }));
-  }, [news, print, sell, me.role]);
+  }, [news, print, sell, publishes, me.role]);
 
   async function write() {
     const r = await api<{ id: string }>("POST", "/api/newsroom/articles");
@@ -135,9 +137,14 @@ export default function Home() {
               + {t.write}
             </button>
           )}
-          {print && PLANNERS.includes(me.role) && (
-            <Link href="/print" className={btnGhost}>
-              {t.plan}
+          {publishes && (
+            <Link href="/publish" className={me.role === "distributor" ? btnPrimary : btnGhost}>
+              {t.publish}
+            </Link>
+          )}
+          {print && LAYOUT.includes(me.role) && (
+            <Link href="/print" className={me.role === "designer" ? btnPrimary : btnGhost}>
+              {PLANNERS.includes(me.role) ? t.plan : t.issues}
             </Link>
           )}
           {sell && (
@@ -149,6 +156,11 @@ export default function Home() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
+        {publishes && (
+          <Box title={`${t.toPublish}${pub ? ` · ${pub.length}` : ""}`} hint={t.toPublishHint} more="/publish" moreLabel={t.all}>
+            {!pub ? loading : pub.length ? <List items={pub.slice(0, 6).map((a) => ({ key: a.id, href: "/publish", title: a.title || "—", sub: a.author }))} /> : empty}
+          </Box>
+        )}
         {news && toFix.length > 0 && (
           <Box title={`${t.toFix} · ${toFix.length}`} hint={t.toFixHint}>
             <List items={toFix.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—" }))} />
@@ -199,11 +211,12 @@ export default function Home() {
                       <span className="text-sm text-secondary">
                         {" "}
                         · {t.printer} {day(i.printerDeadline)}
+                        {i.released ? ` · ${t.sent}` : ""}
                       </span>
                     </span>
-                    {PLANNERS.includes(me.role) && (
+                    {PAGE_VIEWERS.includes(me.role) && (
                       <a href={`/print/${i.id}/pages`} className="text-sm font-semibold underline">
-                        {t.layout} →
+                        {LAYOUT.includes(me.role) && !i.released ? t.layout : t.seePages} →
                       </a>
                     )}
                   </li>

@@ -2,10 +2,10 @@ import "server-only";
 import crypto from "node:crypto";
 import { db, readFile, saveFile, validId } from "./db";
 import { InputError } from "./repo";
-import { requireArea } from "./staff";
+import { requireArea, requireStaff } from "./staff";
 import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
-import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -135,20 +135,21 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
     if (!movesFor(me, a).includes(move)) throw new InputError("forbidden");
     const lacks = missing(move, a);
     if (lacks) throw new InputError(lacks);
-    if (move === "return" && !note) throw new InputError("note");
-    const back = move === "return" || move === "reopen";
+    if ((move === "return" || move === "reject") && !note) throw new InputError("note");
+    const back = move === "return" || move === "reopen" || move === "restore";
     return {
       stage: target(move),
       history: log(a, me, move),
       ...(back ? { proofread: false, factChecked: false } : {}),
-      // Approving is the decision to publish: it lifts an earlier "take offline".
-      ...(move === "approve" ? { heldBack: false } : {}),
+      // Approving makes it ready: the distributor then publishes it (website, app); print takes it into its issue.
+      ...(move === "approve" ? { heldBack: false, distributed: [] } : {}),
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
       ...(move === "return" ? { lastReturn: { by: me.name, at: now(), text: note } } : {}),
+      ...(move === "reject" ? { rejection: { by: me.name, at: now(), text: note } } : {}),
     };
   });
-  // Approval releases it. Reopening leaves what is online as it is until it is approved again.
-  return move === "approve" ? releaseArticle(a) : a;
+  // Approval no longer publishes: the distributor does. Reopening leaves what is online as it is.
+  return a;
 }
 
 /** Hides a draft its writer no longer wants. It stays in the database, marked `deletedAt`. */
@@ -204,7 +205,9 @@ export async function addPhoto(id: string, rev: number, bytes: Buffer) {
 }
 
 export async function readPhoto(file: string) {
-  await requireArea("newsroom");
+  // Article photos are also shown on the print pages (designers) and on the publishing page (distributor).
+  const me = await requireStaff();
+  if (!(["newsroom", "print", "publish"] as const).some((x) => canUse(me, x))) throw new InputError("forbidden");
   const m = file.match(/^[a-f0-9]{24}\.(jpg|png|webp)$/);
   const bytes = m && (await readFile("media", file));
   return bytes ? { bytes, mime: m[1] === "jpg" ? "image/jpeg" : `image/${m[1]}` } : null;

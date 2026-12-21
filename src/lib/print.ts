@@ -35,6 +35,10 @@ export const AD_SIZE_NAMES = Object.keys(AD_SIZES);
 
 /** Who plans issues, and who books print ads. */
 export const PLANNERS: Role[] = ["editor", "owner"];
+/** Who lays out the pages: the designers, and the editors as a backup. */
+export const LAYOUT: Role[] = ["editor", "owner", "designer"];
+/** Who may open the pages without changing them: also the distributor, who checks them and makes the PDF. */
+export const PAGE_VIEWERS: Role[] = [...LAYOUT, "distributor"];
 export const BOOKERS: Role[] = ["sales", "owner"];
 /** Who may add or replace a print ad's file: those who book it, and layout (files often arrive by email). */
 export const FILERS: Role[] = ["sales", "editor", "owner"];
@@ -54,6 +58,8 @@ export interface Issue {
   notes: string;
   /** Articles put in this issue by hand ("Add an article"), whatever their publication date. */
   added?: string[];
+  /** Released to the printer by the distributor: the pages are locked until it is reopened. */
+  released?: { by: string; at: string };
   createdBy: string;
   createdAt: string;
   updatedAt: string;

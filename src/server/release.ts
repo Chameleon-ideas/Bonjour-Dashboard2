@@ -1,6 +1,6 @@
 import "server-only";
 import { SURFACES, todayIso, type PaperId } from "@/lib/data";
-import type { Article, Release } from "@/lib/newsroom";
+import { publishedTo, type Article, type Release } from "@/lib/newsroom";
 import { db, readFile } from "./db";
 
 // Publishing approved articles to the papers' WordPress sites, and so to the
@@ -165,7 +165,7 @@ async function publishOne(site: Site, a: Article, before: Release | undefined): 
  */
 export async function releaseArticle(a: Article): Promise<Article> {
   const sites = newsSites();
-  const wanted = a.stage === "approved" && a.channels.includes("web") && !a.heldBack ? a.papers : [];
+  const wanted = a.stage === "approved" && publishedTo(a).includes("web") && !a.heldBack ? a.papers : [];
   const releases = { ...(a.releases ?? {}) };
   const at = () => new Date().toISOString();
 

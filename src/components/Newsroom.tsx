@@ -30,6 +30,7 @@ const STAGE_COLOUR: Record<Stage, string> = {
   selected: "bg-[#e6eef8] text-[#0A3268]",
   checked: "bg-[#e6eef8] text-[#0A3268]",
   approved: "bg-ok-tint text-good",
+  rejected: "bg-[#efe9e9] text-[#7a1f1f] line-through decoration-1",
 };
 
 export function StageTag({ stage }: { stage: Stage }) {

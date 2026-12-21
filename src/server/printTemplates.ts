@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { PLANNERS, printPaper } from "@/lib/print";
+import { LAYOUT, PAGE_VIEWERS, printPaper } from "@/lib/print";
 import metropolitain from "@/lib/printTemplates/metropolitain.json";
 import { db } from "./db";
 import { InputError } from "./repo";
@@ -31,15 +31,16 @@ const BUILT_IN: Record<string, { templates: Omit<Template, "builtIn">[] }> = { m
 const FALLBACK = "metropolitain";
 const MAX_SLOTS = 24;
 
-const may = async () => {
+/** Page templates belong to layout: designers and editors make them; the distributor may only see them. */
+const may = async (roles: readonly string[] = LAYOUT) => {
   const me = await requireArea("print");
-  if (!PLANNERS.includes(me.role)) throw new InputError("forbidden");
+  if (!roles.includes(me.role)) throw new InputError("forbidden");
   return me;
 };
 const col = async () => (await db()).collection("printTemplates");
 
 export async function listTemplates(paper: string) {
-  await may();
+  await may(PAGE_VIEWERS);
   if (!printPaper(paper)) throw new InputError("paper");
   const own = BUILT_IN[paper];
   const builtIn: Template[] = own

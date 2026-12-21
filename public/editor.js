@@ -23,6 +23,10 @@ window.BOEditor = (() => {
   let uid = 1;
 
   const R = () => window.BOReal; // a real issue from the Hub (printlive.js), or null in the prototype
+  // View only: the distributor (checks the pages, makes the PDF), or an issue already sent to the printer.
+  const RO = () => !!(R() && R().readOnly);
+  const VIEW_ACTS = new Set(["back", "z+", "z-", "zfit", "guides", "baseline", "preview", "pdf", "nextissue", "inbox"]);
+  const roSay = () => window.BOToast(R().released ? "This issue was sent to the printer: its pages are locked. The distributor can reopen it." : "View only: you can look at the pages and export the PDF.");
   function keyOf() { const S = P().S; return `${R() ? "real" : S.paper}|${S.version}|${S.plate}`; }
 
   /** The saved pages of a real issue, matched to its current articles and ads: anything gone is removed,
@@ -749,7 +753,7 @@ window.BOEditor = (() => {
       <button class="tb" data-a="approve">${page().approved ? "Approved ✓" : "Approve page"}</button>
       ${R() && R().versions.length ? `<select class="tb" data-a="history" aria-label="Open an earlier save"><option value="">History</option>${R().versions.map(v => `<option value="${v.rev}">Version ${v.rev} · ${esc(v.savedBy)} · ${R().when(v.savedAt)}${v.rev === R().rev ? " (current)" : ""}</option>`).join("")}</select>` : ""}
       ${R() ? `<button class="tb" data-a="pdf" title="A PDF of every page at newspaper size (11 × 15 in), for the printer">Export PDF</button>` : ""}
-      ${R() ? `<button class="tb primary" data-a="save" title="Save these pages for everyone (⌘S)">${R().dirty || !R().rev ? "Save pages" : "Saved"}</button>` : `<button class="tb primary" data-a="export">Send to printer</button>`}
+      ${R() && RO() ? `<span class="tb-ro" title="${R().released ? "Sent to the printer: the pages are locked" : "You can look at the pages and export the PDF"}">${R().released ? "Sent to the printer · locked" : "View only"}</span>` : R() ? `<button class="tb primary" data-a="save" title="Save these pages for everyone (⌘S)">${R().dirty || !R().rev ? "Save pages" : "Saved"}</button>` : `<button class="tb primary" data-a="export">Send to printer</button>`}
     </div>`;
   }
 
@@ -766,7 +770,7 @@ window.BOEditor = (() => {
     K = P().K; tx = P().tx; tw = P().tw; ay = P().ay;
     const wait = P().realWaiting(); if (wait) return wait;
     ensureDoc();
-    return `<div class="ed" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
+    return `<div class="ed${RO() ? " ro" : ""}" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
       <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}</div>`;
   }
@@ -807,6 +811,7 @@ window.BOEditor = (() => {
   function onDown(e) {
     const it = e.target.closest(".it"); const hd = e.target.closest("[data-h]");
     if (!it) { if (sel) { sel = null; rerender(); } return; }
+    if (RO()) return; // view only: nothing moves
     if (e.target.closest('[contenteditable="true"]')) return; // typing in a part
     const id = it.dataset.id; const [pg, i] = itemById(id);
     if (!i) return;
@@ -941,6 +946,7 @@ window.BOEditor = (() => {
     drag = null; rerender();
   }
   function onDrop(e) {
+    if (RO()) return;
     e.preventDefault();
     useGrid(page());
     const data = e.dataTransfer.getData("text/plain"); if (!data) return;
@@ -1038,6 +1044,7 @@ window.BOEditor = (() => {
   }
   function firstFree(pg, minRows = 30) { return freeAreas(pg).filter(a => a.h >= minRows).sort((a, b) => b.h - a.h)[0]; }
   function act(a, val) {
+    if (RO() && !VIEW_ACTS.has(String(a).split("=")[0])) return roSay();
     const X = P(), S = X.S;
     useGrid(page());
     const [pg, i] = sel ? itemById(sel) : [null, null];
@@ -1173,6 +1180,7 @@ window.BOEditor = (() => {
     const s = e.target.closest("[data-sel]"); if (s) { sel = s.dataset.sel; return rerender(); }
   }
   function onInput(e) {
+    if (RO()) return;
     if (e.target.dataset.a === "tplname") { tplName = e.target.value; return; }
     if (e.target.dataset.a !== "ph") return;
     const [, i] = itemById(sel); const pr = (D.params[i.sid] = D.params[i.sid] || {});
@@ -1184,6 +1192,7 @@ window.BOEditor = (() => {
     if (fl) { fl.className = "fitline " + f.fit; fl.firstChild.nodeValue = f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words over` : `${-f.diff} words short`; }
   }
   function onChange(e) {
+    if (RO()) return;
     const a = e.target.dataset.a; if (!a) return;
     useGrid(page());
     const [pg, i] = sel ? itemById(sel) : [null, null];
@@ -1299,6 +1308,7 @@ window.BOEditor = (() => {
     useGrid(page());
     if (document.querySelector(".tour.on")) return;
     const mod = e.metaKey || e.ctrlKey;
+    if (RO() && (mod || e.key === "Delete" || e.key === "Backspace" || (sel && e.key.startsWith("Arrow")))) return;
     if (mod && e.key.toLowerCase() === "s" && R()) { e.preventDefault(); return act("save"); }
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return act(e.shiftKey ? "redo" : "undo"); }
     if (e.key === "Escape") { if (partOn()) part = null; else sel = null; return rerender(); }

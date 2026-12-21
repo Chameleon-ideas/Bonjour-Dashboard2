@@ -17,7 +17,10 @@ const under = (path: string, prefixes: string[]) => prefixes.some((p) => path ==
 
 /** Which part of the Hub a path belongs to. null: any signed-in person (the functions behind it decide). */
 function areaOf(path: string): Area | null {
+  // Article photos also appear on the print pages and the publishing page: the function checks who may see them.
+  if (under(path, ["/api/newsroom/media"])) return null;
   if (under(path, ["/newsroom", "/api/newsroom"])) return "newsroom";
+  if (under(path, ["/publish", "/api/publish"])) return "publish";
   if (under(path, ["/print", "/api/print"])) return "print";
   // The figures page ("/") is static, in public/; its scripts are shared with the page editor (/print/<id>/pages).
   if (["/", "/index.html"].includes(path)) return "dashboard";

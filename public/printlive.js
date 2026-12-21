@@ -68,6 +68,8 @@ window.BOReal = (() => {
         })),
       };
       R.versions = d.versions || [];
+      // View only for the distributor, and for everyone once the issue is sent to the printer
+      R.readOnly = d.canSave === false; R.released = !!d.issue.released;
       if (d.saved) { R.saved = d.saved.doc; R.rev = d.saved.rev; R.savedBy = d.saved.savedBy; R.savedAt = d.saved.savedAt; }
     } catch (e) {
       R.failed = e.message === "forbidden" ? "forbidden" : e.message === "notFound" ? "notFound" : "server";
@@ -76,10 +78,11 @@ window.BOReal = (() => {
   };
 
   R.save = async doc => {
+    if (R.readOnly) return window.BOToast(R.released ? "This issue was sent to the printer: its pages are locked." : "View only: these pages cannot be saved.");
     try {
       const r = await fetch(`/api/print/issues/${encodeURIComponent(id)}/layout`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc, rev: R.rev }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) return window.BOToast(d.error === "conflict" ? "Someone else saved these pages. Reload to see their version." : "Not saved. Please try again.");
+      if (!r.ok) return window.BOToast(d.error === "conflict" ? "Someone else saved these pages. Reload to see their version." : d.error === "released" ? "This issue was sent to the printer: its pages are locked." : "Not saved. Please try again.");
       R.rev = d.rev; R.savedBy = d.savedBy; R.savedAt = d.savedAt; R.dirty = false;
       R.versions.unshift({ rev: d.rev, savedBy: d.savedBy, savedAt: d.savedAt });
       window.BOToast("Pages saved.");

@@ -3,9 +3,10 @@
 
 import type { PaperId } from "./data";
 
-// Four roles since 2026-12-21: writer, editor (the whole desk and print layout), ad sales, and owner, shown as "Admin"
-// (everything: team, ads, prices). The id stays "owner" so existing accounts keep working.
-export const ROLES = ["writer", "sales", "editor", "owner"] as const;
+// Six roles since 2026-12-22: writer, editor (the whole desk, and print layout as a backup), designer (print page
+// layout only), distributor (publishes approved articles to the websites and the app, and releases print issues to the
+// printer), ad sales, and owner, shown as "Admin" (everything). The id stays "owner" so existing accounts keep working.
+export const ROLES = ["writer", "sales", "editor", "designer", "distributor", "owner"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Roles from before 2026-12-21, still stored on some accounts: read as the new ones (no database change needed). */
@@ -15,7 +16,8 @@ export const roleOf = (stored: unknown): Role => {
   return (ROLES as readonly string[]).includes(r) ? (r as Role) : (LEGACY[r] ?? "writer");
 };
 
-export const STAGES = ["draft", "returned", "submitted", "selected", "checked", "approved"] as const;
+// "rejected" (2026-12-22): the desk turned it down for good, with a reason. It is kept, never published.
+export const STAGES = ["draft", "returned", "submitted", "selected", "checked", "approved", "rejected"] as const;
 export type Stage = (typeof STAGES)[number];
 
 export const CHANNELS = ["print", "web", "app"] as const;
@@ -24,7 +26,7 @@ export type Channel = (typeof CHANNELS)[number];
 /** Spelled exactly as on the five papers' websites (read 2026-12-18), so posts and ads match by name. */
 export const CATEGORIES = ["Actualités", "Société", "Culture", "Éducation", "Affaires", "Santé", "Politique", "Sports & Loisirs", "Ontario & Canada", "Jeunesse", "Emplois"] as const;
 
-export const MOVES = ["submit", "withdraw", "select", "return", "check", "approve", "reopen"] as const;
+export const MOVES = ["submit", "withdraw", "select", "return", "check", "approve", "reject", "restore", "reopen"] as const;
 export type Move = (typeof MOVES)[number];
 
 export interface Person {
@@ -71,10 +73,15 @@ export interface Article {
   updatedAt: string;
   /** Why it was last sent back to the writer, kept after it is submitted again. */
   lastReturn?: Note;
+  /** Why the desk rejected it (stage "rejected"). */
+  rejection?: Note;
   /** Thrown away by its writer before it was ever with the editors. Hidden, not deleted. */
   deletedAt?: string;
   /** Taken off the websites by hand; stays off until put back. */
   heldBack?: boolean;
+  /** Where the distributor published it (web, app). Set to [] at approval; absent on articles approved before the
+      distributor role (2026-12-22), which went out on approval: those count as published where they were chosen. */
+  distributed?: Channel[];
   /** Where it stands on each paper's website. Written by the server only. */
   releases?: Partial<Record<PaperId, Release>>;
 }
@@ -97,6 +104,11 @@ export type ArticleRow = Omit<Article, "body" | "notes" | "history">;
 
 /** The desk: every editor, and the admin. */
 const DESK: Role[] = ["editor", "owner"];
+/** Who publishes approved articles to the websites and the app, and releases print issues. */
+export const PUBLISHERS: Role[] = ["distributor", "owner"];
+/** Where an approved article is published online: what the distributor chose, or (approved before the distributor
+    role existed) what the desk chose at approval. */
+export const publishedTo = (a: Pick<Article, "distributed" | "channels">): Channel[] => (a.distributed ?? a.channels).filter((c) => c !== "print");
 const LEAD = DESK;
 type Me = Pick<Person, "id" | "role">;
 
@@ -108,6 +120,9 @@ const RULES: Record<Move, { from: Stage[]; to: Stage; roles: Role[] }> = {
   return: { from: ["submitted", "selected", "checked"], to: "returned", roles: DESK },
   check: { from: ["selected"], to: "checked", roles: DESK },
   approve: { from: ["checked"], to: "approved", roles: LEAD },
+  // Turned down for good (with a reason for the writer); an editor may take it back to the desk if it was a mistake.
+  reject: { from: ["submitted", "selected", "checked"], to: "rejected", roles: DESK },
+  restore: { from: ["rejected"], to: "submitted", roles: DESK },
   reopen: { from: ["approved"], to: "selected", roles: ["owner"] },
 };
 
@@ -119,8 +134,8 @@ export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId">): Move[]
     const r = RULES[m];
     if (!r.from.includes(a.stage) || !r.roles.includes(me.role)) return false;
     if (m === "submit" || m === "withdraw") return a.authorId === me.id;
-    // Nobody checks or approves their own article.
-    if (m === "check" || m === "approve") return a.authorId !== me.id;
+    // Nobody checks, approves or rejects their own article.
+    if (m === "check" || m === "approve" || m === "reject") return a.authorId !== me.id;
     return true;
   });
 }
@@ -140,7 +155,7 @@ export function missing(m: Move, a: Article): string | null {
 }
 
 export function canEdit(me: Me, a: Pick<Article, "stage" | "authorId">): boolean {
-  if (a.stage === "approved") return false;
+  if (a.stage === "approved" || a.stage === "rejected") return false;
   if (a.stage === "draft" || a.stage === "returned") return a.authorId === me.id;
   return DESK.includes(me.role);
 }
@@ -157,9 +172,9 @@ export function canSee(me: Me, a: Pick<Article, "stage" | "authorId">): boolean 
 }
 
 /** Who publishes to the websites (and so the app): the people who approve. */
-export const canRelease = (me: Me) => LEAD.includes(me.role);
-/** Taking an article off the websites is an emergency stop: the owner may too. */
-export const canTakeOffline = (me: Me) => LEAD.includes(me.role);
+export const canRelease = (me: Me) => PUBLISHERS.includes(me.role);
+/** Taking an article off the websites is an emergency stop: the desk may too. */
+export const canTakeOffline = (me: Me) => [...LEAD, "distributor"].includes(me.role);
 
 export const canManageStaff = (me: Me) => me.role === "owner";
 
@@ -181,9 +196,12 @@ export const AREAS = {
   /** The dashboard at "/": readers, downloads, ad revenue. */
   dashboard: ["sales", "owner"],
   /** The static scripts shared by the figures page and the page editor (/print/<id>/pages). */
-  board: ["sales", "owner", "editor"],
-  /** Print issues and print ads: editors plan and lay out, ad sales book, the admin does both. */
-  print: ["editor", "sales", "owner"],
+  board: ["sales", "owner", "editor", "designer", "distributor"],
+  /** Print issues and print ads: editors plan and lay out, designers lay out, ad sales book, the distributor releases
+      issues to the printer, the admin does all. */
+  print: ["editor", "sales", "owner", "designer", "distributor"],
+  /** Publishing: approved articles to the websites and the app; print issues to the printer. */
+  publish: ["distributor", "owner"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Area = keyof typeof AREAS;
 

@@ -6,6 +6,8 @@ import {
   BOOKERS,
   FILERS,
   PAGE_COUNTS,
+  LAYOUT,
+  PAGE_VIEWERS,
   PLANNERS,
   adArea,
   defaultDeadlines,
@@ -202,6 +204,7 @@ export async function getIssue(id: string) {
   return {
     issue,
     canPlan: PLANNERS.includes(me.role),
+    canOpen: PAGE_VIEWERS.includes(me.role),
     articles,
     ads,
     space: { capacity, ads: adSpace, ready, atDesk, colourAds: ads.filter((a) => a.colour).length, missingFiles: ads.filter((a) => !a.file).length },
@@ -335,7 +338,7 @@ const MAX_LAYOUT = 800_000;
 /** Everything the layout tools need: the issue plan, each article's text, and the saved pages if any. */
 export async function getLayout(id: string) {
   const me = await requireArea("print");
-  may(me, PLANNERS);
+  may(me, PAGE_VIEWERS);
   const plan = await getIssue(id);
   const texts = await Promise.all(
     plan.articles.map(async (a) => {
@@ -352,6 +355,9 @@ export async function getLayout(id: string) {
     texts,
     saved: saved && { rev: saved.rev, doc: JSON.parse(saved.doc), savedBy: saved.savedBy, savedAt: saved.savedAt },
     versions: v.docs.map((d) => d.data() as { rev: number; savedBy: string; savedAt: string }),
+    // What this person may do on the pages: lay out (and save), or only look and make the PDF
+    canSave: LAYOUT.includes(me.role) && !plan.issue.released,
+    canPlan: PLANNERS.includes(me.role),
   };
 }
 
@@ -360,7 +366,7 @@ const VERSIONS_LISTED = 30;
 /** One earlier save of an issue's pages. */
 export async function getLayoutVersion(id: string, rev: number) {
   const me = await requireArea("print");
-  may(me, PLANNERS);
+  may(me, PAGE_VIEWERS);
   if (!Number.isInteger(rev) || rev < 1) throw new InputError("notFound");
   const s = await (await db()).collection("printLayouts").doc(issueId(id)).collection("versions").doc(String(rev)).get();
   if (!s.exists) throw new InputError("notFound");
@@ -370,7 +376,7 @@ export async function getLayoutVersion(id: string, rev: number) {
 
 export async function saveLayout(id: string, i: Record<string, unknown>) {
   const me = await requireArea("print");
-  may(me, PLANNERS);
+  may(me, LAYOUT);
   const doc = JSON.stringify(i.doc ?? null);
   if (!i.doc || typeof i.doc !== "object" || !Array.isArray((i.doc as { pages?: unknown }).pages)) throw new InputError("layout");
   if (doc.length > MAX_LAYOUT) throw new InputError("layoutSize");
@@ -380,6 +386,8 @@ export async function saveLayout(id: string, i: Record<string, unknown>) {
   return fs.runTransaction(async (t) => {
     const [is, s] = await Promise.all([t.get(issueRef), t.get(ref)]);
     if (!is.exists) throw new InputError("notFound");
+    // Sent to the printer: the pages stay as they were sent until the issue is reopened
+    if ((is.data() as Issue).released) throw new InputError("released");
     const cur = s.exists ? (s.data() as { rev: number }).rev : 0;
     if (i.rev !== cur) throw new InputError("conflict");
     const out = { rev: cur + 1, doc, savedBy: me.name, savedAt: now() };
@@ -411,7 +419,7 @@ function placesOf(doc: string | undefined) {
 
 export async function getPackage(id: string) {
   const me = await requireArea("print");
-  may(me, PLANNERS);
+  may(me, PAGE_VIEWERS);
   const plan = await getIssue(id);
   const saved = await (await db()).collection("printLayouts").doc(id).get();
   const places = placesOf(saved.exists ? (saved.data() as { doc: string }).doc : undefined);
@@ -447,7 +455,7 @@ export async function getPackage(id: string) {
 /** A picture for a photo box: JPG or PNG under the host's request limit (the browser shrinks large photos first). */
 export async function addPageImage(bytes: Buffer) {
   const me = await requireArea("print");
-  may(me, PLANNERS);
+  may(me, LAYOUT);
   const type = adFileType(bytes);
   if (type !== "jpg" && type !== "png") throw new InputError("fileType");
   if (bytes.length > MAX_AD_FILE) throw new InputError("adFileSize");

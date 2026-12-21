@@ -452,6 +452,8 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .tpl-save{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
 .tpl-save input{width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid #4a4b51;background:transparent;color:inherit;font:inherit}
 .tb-prov{margin-left:8px;padding:2px 8px;border-radius:10px;background:#5a4a1a;color:#f3d98a;font-size:12px;white-space:nowrap}
+.tb-ro{padding:5px 12px;border-radius:14px;background:#1e3a2e;color:#cfe8d6;font-size:12.5px;font-weight:600;white-space:nowrap}
+.ed.ro .ed-right{opacity:.55}.ed.ro .ed-right button,.ed.ro .ed-right input,.ed.ro .ed-right select,.ed.ro .ed-right textarea{pointer-events:none}.ed.ro .sheet .it{cursor:default}
 /* The Hub's menu on the figures page: links styled like the figures' own buttons. */
 .brand{display:block;text-decoration:none}
 .hubnav-wrap{display:flex;flex-direction:column;gap:2px;overflow-y:auto}

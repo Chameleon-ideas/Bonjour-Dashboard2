@@ -14,6 +14,8 @@ import { api } from "@/lib/store";
 interface Plan {
   issue: Issue;
   canPlan: boolean;
+  /** May open the pages (and the package): layout, and the distributor who checks them. */
+  canOpen: boolean;
   articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; area: number }[];
   ads: { id: string; advertiser: string; size: string; colour: boolean; file: PrintAdFile | null; area: number }[];
   space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
@@ -108,8 +110,9 @@ export default function IssuePlan() {
         <h1 className="font-display text-3xl">
           {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
         </h1>
-        {plan.canPlan && (
+        {plan.canOpen && (
           <div className="flex flex-wrap items-center gap-2">
+            {issue.released && <span className="text-sm font-semibold text-brand">{lang === "fr" ? "Envoyé à l'imprimeur" : "Sent to the printer"}</span>}
             {/* The package is the backup for InDesign. "Lay out pages" is a plain link: the editor is a static page (public/pages.html). */}
             <button onClick={() => void download()} disabled={!!pack} className={btnGhost} title={t.packHint}>
               {pack ? t.packBusy(pack.done, pack.total) : t.pack}
