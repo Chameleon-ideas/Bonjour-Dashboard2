@@ -314,8 +314,9 @@ window.BOEditor = (() => {
     let inner = "";
     const on = k => sel === i.id && partOn() === k;
     const ps = k => (on(k) ? " psel" : ""); // the selected part is outlined
-    // Handles on the selected part: width for text parts, width and height for the photo
-    const ph = k => (on(k) && !preview ? (k === "photo" ? ["e", "w", "s", "se", "sw"] : ["e", "w"]).map(h => `<i class="pd ${h}" data-ph="${h}"></i>`).join("") : "");
+    // Handles on the selected part: the photo's sides and corners size it; a text part's sides change its width and its
+    // corners scale its type (as Shift-dragging a corner in InDesign)
+    const ph = k => (on(k) && !preview ? (k === "photo" ? ["e", "w", "s", "se", "sw"] : ["e", "w", "se", "sw", "ne", "nw"]).map(h => `<i class="pd ${h}${k !== "photo" && h.length === 2 ? " ty" : ""}" data-ph="${h}" title="${k === "photo" ? "Drag to size the photo" : h.length === 2 ? "Drag to make the type bigger or smaller" : "Drag to change the width"}"></i>`).join("") : "");
     const R_ = f.rects, box_ = r => `left:${r.x}px;top:${r.y}px;width:${r.w}px;`;
     if (isHead) {
       if (R_.photo) {
@@ -719,7 +720,7 @@ window.BOEditor = (() => {
         text: () => S.fit() + S.type("body", "Body text") + colsSec(i, `This frame is ${i.w} page column${i.w > 1 ? "s" : ""} wide; set how many text columns it holds.`) + S.frame() + S.flow(),
       }[P_];
       const moved = pr.pos && pr.pos[P_];
-      const how = P_ === "text" ? "Double-click the text to change the words for print." : P_ === "photo" ? "Drag the photo to move it; pull its handles to resize it. The text flows around it." : "Drag it to move it; pull its side handles to change its width. Double-click it to change the words.";
+      const how = P_ === "text" ? "Double-click the text to change the words for print." : P_ === "photo" ? "Drag the photo to move it; pull its handles to resize it. The text flows around it." : "Drag it to move it. Side handles change its width; the round corner handles make the type bigger or smaller. Double-click it to change the words.";
       const placeSec = P_ === "text" ? "" : `<div class="in-sec"><p class="in-t">On the page</p><p class="in-s">${how}</p>${moved ? `<button class="mini" data-a="posreset=${P_}">Back to its automatic place</button>` : ""}</div>`;
       const textSec = P_ === "text" ? `<div class="in-sec"><p class="in-t">Text for print</p><textarea class="in-in in-ta" data-a="bodytext" rows="10" maxlength="60000" aria-label="Text for print">${esc(pr.bodyText != null ? pr.bodyText : f.st.text)}</textarea>
         <p class="in-s">${pr.bodyText != null ? "Changed for print; the article online is unchanged." : "Changes here are for print only; the article online is unchanged."} A blank line starts a new paragraph.</p>${pr.bodyText != null ? '<button class="mini" data-a="bodyreset">Back to the article\'s text</button>' : ""}</div>` : "";
@@ -845,11 +846,27 @@ window.BOEditor = (() => {
     const [x0, y0] = toPt(e), before = snapshot(), W = f.W, H = f.Hpt;
     const snap = v => { for (const s2 of f.snapX) if (Math.abs(v - s2) < 7) return s2; return v; };
     let raf = 0, moved = false;
+    // The part's type size when the drag began, and its leading as a share of it (for corner scaling)
+    const key0 = { head: "head", deck: "deck", by: "byline", cap: "caption" }[which];
+    const size0 = which === "head" ? f.size : key0 ? f.SS[key0].size : 0;
+    const lead0r = key0 && which !== "head" ? f.SS[key0].lead / f.SS[key0].size : 1;
     const mv = ev => {
       const [x, y] = toPt(ev), dx = x - x0, dy = y - y0;
       if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
       moved = true;
       const r = { x: r0.x, y: r0.y, w: r0.w, h: r0.h };
+      // A text part's corner: scale its type (and its width with it), from the size it had when the drag began
+      if (hdl && hdl.length === 2 && which !== "photo") {
+        const grow = hdl.includes("e") ? dx : -dx, k = Math.max(0.3, Math.min(4, (r0.w + grow) / r0.w));
+        const pr = (D.params[i.sid] = D.params[i.sid] || {}), pos = (pr.pos = pr.pos || {});
+        const size = Math.max(6, Math.min(140, Math.round(size0 * k * 2) / 2));
+        if (which === "head") pr.head = size;
+        else { const o = ((pr.sty = pr.sty || {})[key0] = { ...((pr.sty || {})[key0] || {}) }); o.size = size; o.lead = Math.round(size * lead0r * 10) / 10; }
+        const w = Math.max(30, Math.min(W, Math.round(r0.w * k)));
+        pos[which] = { x: Math.round(hdl.includes("w") ? Math.max(0, r0.x + r0.w - w) : Math.min(r0.x, W - w)), y: r0.y, w };
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
+        return;
+      }
       if (!hdl) {
         r.x = snap(r0.x + dx); if (r.x === r0.x + dx) { const e2 = snap(r0.x + dx + r0.w); r.x = e2 - r0.w; }
         r.y = Math.round(r0.y + dy);

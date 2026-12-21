@@ -518,6 +518,11 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .frame .pd{position:absolute;width:10px;height:10px;background:#fff;border:2px solid #ff7a1a;border-radius:2px;z-index:5}
 .frame .pd.e{right:1px;top:calc(50% - 5px);cursor:ew-resize}.frame .pd.w{left:1px;top:calc(50% - 5px);cursor:ew-resize}
 .frame .pd.s{bottom:1px;left:calc(50% - 5px);cursor:ns-resize}.frame .pd.se{right:1px;bottom:1px;cursor:nwse-resize}.frame .pd.sw{left:1px;bottom:1px;cursor:nesw-resize}
+.frame .pd.ne{right:1px;top:1px;cursor:nesw-resize}.frame .pd.nw{left:1px;top:1px;cursor:nwse-resize}.frame .pd.ty{border-radius:50%;background:#ff7a1a}
+/* A headline on the page is as tall as its lines (the old .hl rule made it fill the frame and cover the other parts) */
+.frame .hl{height:auto;overflow:visible}
+/* Big headline letters reach past their box (tight leading): the small parts sit above them so a click reaches them */
+.frame .cap,.frame .deck,.frame .by{z-index:1}
 .frame .editing{outline:2px solid #2f7bf6!important;background:#fff;cursor:text;z-index:6;white-space:normal;overflow:visible}
 .it.mast,.it.run{cursor:pointer}
 .it.run{padding:1px 3px}
