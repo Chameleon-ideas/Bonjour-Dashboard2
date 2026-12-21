@@ -41,10 +41,30 @@ const may = (me: Person, roles: readonly string[]) => {
 
 // ---------- Issues ----------
 
+/** The papers come out on Thursdays: the first Thursday on or after the date. */
+export const thursdayFrom = (iso: string) => {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + ((4 - d.getUTCDay() + 7) % 7));
+  return d.toISOString().slice(0, 10);
+};
+
 export async function listIssues() {
   await requireArea("print");
   const issues = (await (await col("printIssues")).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as Issue);
-  return { issues: issues.sort((a, b) => b.date.localeCompare(a.date) || a.paper.localeCompare(b.paper)) };
+  // Approved for print but in no issue yet (none exists for its paper and date): each with the issue that would take it,
+  // so the Issues page can offer it in one click instead of leaving the article nowhere.
+  const today = new Date().toISOString().slice(0, 10);
+  const waiting = (await (await col("articles")).where("stage", "==", "approved").get()).docs
+    .map((d) => ({ ...d.data(), id: d.id }) as Article)
+    .filter((a) => !a.deletedAt && a.channels.includes("print") && !issues.some((i) => (i.added ?? []).includes(a.id)))
+    .flatMap((a) =>
+      a.papers
+        .filter((p) => printPaper(p) && !issues.some((i) => i.paper === p && inIssueWeek(a.planned, i.date)))
+        .map((p) => ({ id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, paper: p, issueDate: thursdayFrom(a.planned && a.planned > today ? a.planned : today) })),
+    )
+    .sort((x, y) => x.issueDate.localeCompare(y.issueDate) || x.paper.localeCompare(y.paper))
+    .slice(0, 100);
+  return { issues: issues.sort((a, b) => b.date.localeCompare(a.date) || a.paper.localeCompare(b.paper)), waiting };
 }
 
 export async function createIssue(i: Record<string, unknown>) {

@@ -2,7 +2,9 @@ import type { Lang } from "./i18n";
 
 const fr = {
   issues: "Éditions imprimées", newIssue: "Nouvelle édition", paper: "Journal", date: "Date de parution", pages: "Pages", create: "Créer",
-  noIssues: "Aucune édition planifiée. Créez la prochaine édition d'un journal pour commencer.", upcoming: "À venir", past: "Passées",
+  noIssues: "Aucune édition planifiée. Créez la prochaine édition d'un journal pour commencer.",
+  waitingTitle: "Approuvés pour l'impression, sans édition", waitingHint: "Ces articles n'ont pas encore d'édition où paraître. Un clic crée l'édition de leur journal et de leur date, et ils y sont.",
+  waitingCreate: (paper: string, day: string) => `Créer l'édition : ${paper}, ${day}`, upcoming: "À venir", past: "Passées",
   adDeadline: "Date limite des annonces", printerDeadline: "Envoi à l'imprimeur", notes: "Notes pour l'équipe", save: "Enregistrer", saved: "Enregistré",
   allIssues: "Toutes les éditions", articles: "Articles", ads: "Annonces", ready: "Prêt", atDesk: "À la rédaction",
   articlesHint: "Articles approuvés pour l'imprimé, et ceux encore à la rédaction, prévus pendant la semaine qui finit à cette date.",
@@ -29,7 +31,9 @@ const fr = {
 
 const en: typeof fr = {
   issues: "Print issues", newIssue: "New issue", paper: "Paper", date: "Publication date", pages: "Pages", create: "Create",
-  noIssues: "No issue planned. Create a paper's next issue to start.", upcoming: "Upcoming", past: "Past",
+  noIssues: "No issue planned. Create a paper's next issue to start.",
+  waitingTitle: "Approved for print, not in an issue yet", waitingHint: "These articles have no issue to appear in yet. One click creates the issue for their paper and date, and they are in it.",
+  waitingCreate: (paper: string, day: string) => `Create the issue: ${paper}, ${day}`, upcoming: "Upcoming", past: "Past",
   adDeadline: "Ad deadline", printerDeadline: "To the printer", notes: "Notes for the team", save: "Save", saved: "Saved",
   allIssues: "All issues", articles: "Articles", ads: "Ads", ready: "Ready", atDesk: "At the desk",
   articlesHint: "Articles approved for print, and those still at the desk, planned during the week ending on this date.",

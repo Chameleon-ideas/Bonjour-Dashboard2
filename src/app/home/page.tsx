@@ -24,6 +24,7 @@ const T = {
     missing: "Annonces imprimées sans fichier", missingHint: "L'espace est réservé, le fichier manque.",
     ending: "Campagnes à renouveler", ends: "se termine le",
     all: "Tout voir", loading: "Chargement…",
+    noIssueYet: "Approuvés pour l'impression, sans édition", noIssueYetHint: "Créez leur édition d'un clic dans Impression → Numéros.",
   },
   en: {
     hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.",
@@ -36,6 +37,7 @@ const T = {
     missing: "Print ads without their file", missingHint: "The space is held; the file is missing.",
     ending: "Campaigns to renew", ends: "ends",
     all: "See all", loading: "Loading…",
+    noIssueYet: "Approved for print, not in an issue yet", noIssueYetHint: "Create their issue in one click under Print → Issues.",
   },
 };
 
@@ -81,6 +83,7 @@ export default function Home() {
   const t = T[lang];
   const [articles, setArticles] = useState<ArticleRow[] | null>(null);
   const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [noIssue, setNoIssue] = useState<{ id: string; title: string; paper: string }[]>([]);
   const [ads, setAds] = useState<PrintAd[] | null>(null);
   const [camps, setCamps] = useState<{ campaigns: Camp[]; advertisers: Adv[] } | null>(null);
   const news = canUse(me, "newsroom"), print = canUse(me, "print"), sell = canUse(me, "ads");
@@ -88,7 +91,11 @@ export default function Home() {
 
   useEffect(() => {
     if (news) void api<{ articles: ArticleRow[] }>("GET", "/api/newsroom/articles").then((r) => setArticles(r.articles ?? []));
-    if (print) void api<{ issues: Issue[] }>("GET", "/api/print/issues").then((r) => setIssues(r.issues ?? []));
+    if (print)
+      void api<{ issues: Issue[]; waiting: { id: string; title: string; paper: string }[] }>("GET", "/api/print/issues").then((r) => {
+        setIssues(r.issues ?? []);
+        setNoIssue(r.waiting ?? []);
+      });
     if (print && FILERS.includes(me.role)) void api<{ ads: PrintAd[] }>("GET", "/api/print/ads").then((r) => setAds(r.ads ?? []));
     if (sell) void api<{ campaigns: Camp[]; advertisers: Adv[] }>("GET", "/api/hub").then((r) => setCamps(r.campaigns ? r : { campaigns: [], advertisers: [] }));
   }, [news, print, sell, me.role]);
@@ -172,6 +179,11 @@ export default function Home() {
             ) : (
               empty
             )}
+          </Box>
+        )}
+        {print && PLANNERS.includes(me.role) && noIssue.length > 0 && (
+          <Box title={`${t.noIssueYet} · ${noIssue.length}`} hint={t.noIssueYetHint} more="/print" moreLabel={t.all}>
+            <List items={noIssue.slice(0, 6).map((w) => ({ key: w.id + w.paper, href: "/print", title: w.title || "—", sub: printPaper(w.paper)?.name }))} />
           </Box>
         )}
         {print && (

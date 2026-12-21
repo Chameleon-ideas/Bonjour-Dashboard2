@@ -8,6 +8,8 @@ import { btnPrimary, Card, inputCls } from "@/components/ui";
 import { PAGE_COUNTS, PLANNERS, PRINT_PAPERS, printPaper, type Issue } from "@/lib/print";
 import { api } from "@/lib/store";
 
+type Waiting = { id: string; title: string; author: string; planned: string; paper: string; issueDate: string };
+
 /** The next Thursday on or after today: the papers come out on Thursdays. */
 function nextThursday() {
   const d = new Date(today() + "T12:00:00Z");
@@ -19,20 +21,33 @@ export default function Issues() {
   const { me, lang } = useNews();
   const t = pt(lang);
   const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [error, setError] = useState("");
   const [f, setF] = useState({ paper: PRINT_PAPERS[0].id as string, date: nextThursday(), pages: PRINT_PAPERS[0].pages });
   const [busy, setBusy] = useState(false);
   const canPlan = PLANNERS.includes(me.role);
 
   const load = useCallback(async () => {
-    const r = await api<{ issues: Issue[] }>("GET", "/api/print/issues");
+    const r = await api<{ issues: Issue[]; waiting: Waiting[] }>("GET", "/api/print/issues");
     if (r.error) setError(r.error);
-    else setIssues(r.issues);
+    else {
+      setIssues(r.issues);
+      setWaiting(r.waiting ?? []);
+    }
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+
+  // One click: the issue that takes this article (its paper, the Thursday of its publication date), then straight to it.
+  async function createFor(w: Waiting) {
+    setBusy(true);
+    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate, pages: printPaper(w.paper)!.pages });
+    setBusy(false);
+    if (r.error && r.error !== "issueExists") return setError(r.error);
+    window.location.assign(`/print/${w.paper}-${w.issueDate}`);
+  }
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -58,6 +73,32 @@ export default function Issues() {
         <p role="alert" className="mb-3 text-sm text-warn">
           {perr(lang, error)}
         </p>
+      )}
+      {canPlan && waiting.length > 0 && (
+        <Card className="mb-5 border-l-4 border-l-brand">
+          <h2 className="font-semibold">
+            {t.waitingTitle} · {waiting.length}
+          </h2>
+          <p className="mt-1 text-sm text-secondary">{t.waitingHint}</p>
+          <ul className="mt-3 divide-y divide-rule text-sm">
+            {waiting.map((w) => (
+              <li key={w.id + w.paper} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                <span>
+                  <Link href={`/newsroom/${w.id}`} className="font-semibold hover:underline">
+                    {w.title || "—"}
+                  </Link>
+                  <span className="text-secondary">
+                    {" "}
+                    · {w.author} · {printPaper(w.paper)?.name}
+                  </span>
+                </span>
+                <button onClick={() => void createFor(w)} disabled={busy} className={btnPrimary}>
+                  {t.waitingCreate(printPaper(w.paper)!.name, longDay(w.issueDate, lang))}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
       {canPlan && (
         <Card className="mb-5">
