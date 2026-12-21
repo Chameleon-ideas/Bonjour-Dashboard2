@@ -52,6 +52,8 @@ export interface Issue {
   /** When the pages go to the printer. */
   printerDeadline: string;
   notes: string;
+  /** Articles put in this issue by hand ("Add an article"), whatever their publication date. */
+  added?: string[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;

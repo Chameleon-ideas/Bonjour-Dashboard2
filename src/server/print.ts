@@ -13,6 +13,7 @@ import {
   isIsoDate,
   pageArea,
   printPaper,
+  shiftDate,
   storyArea,
   type Issue,
   type PrintAd,
@@ -93,6 +94,45 @@ export async function updateIssue(id: string, i: Record<string, unknown>) {
   });
 }
 
+/** Approved articles of the issue's paper that are not in it yet: what "Add an article" offers. Newest first. */
+export async function articleChoices(id: string) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  const plan = await getIssue(id);
+  const inIt = new Set(plan.articles.map((a) => a.id));
+  const since = shiftDate(plan.issue.date, -60);
+  const choices = (await (await col("articles")).where("papers", "array-contains", plan.issue.paper).get()).docs
+    .map((d) => ({ ...d.data(), id: d.id }) as Article)
+    .filter((a) => !a.deletedAt && a.stage === "approved" && !inIt.has(a.id) && (!a.planned || a.planned >= since))
+    .sort((a, b) => (b.planned || "").localeCompare(a.planned || ""))
+    .slice(0, 50)
+    .map((a) => ({ id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, words: a.words, photos: a.media.length }));
+  return { choices };
+}
+
+/** Put an article in the issue, or take one out of it. Taking out only undoes "add". */
+export async function setIssueArticle(id: string, i: Record<string, unknown>) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  const article = String(i.article ?? "");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(article)) throw new InputError("article");
+  const fs = await db();
+  const ref = fs.collection("printIssues").doc(issueId(id));
+  await fs.runTransaction(async (t) => {
+    const s = await t.get(ref);
+    if (!s.exists) throw new InputError("notFound");
+    const cur = s.data() as Issue;
+    const list = new Set(cur.added ?? []);
+    if (i.add === true) {
+      const a = await t.get(fs.collection("articles").doc(article));
+      if (!a.exists || (a.data() as Article).deletedAt || !(a.data() as Article).papers.includes(cur.paper)) throw new InputError("article");
+      list.add(article);
+    } else list.delete(article);
+    t.update(ref, { added: [...list].slice(0, 200), rev: cur.rev + 1, updatedAt: now() });
+  });
+  return getIssue(id);
+}
+
 /** The issue with what goes in it: print articles for its week, the ads booked for its date, and how full it is. */
 export async function getIssue(id: string) {
   const me = await requireArea("print");
@@ -102,9 +142,14 @@ export async function getIssue(id: string) {
 
   const articles = (await (await col("articles")).where("papers", "array-contains", issue.paper).get()).docs
     .map((d) => ({ ...d.data(), id: d.id }) as Article)
-    .filter((a) => !a.deletedAt && inIssueWeek(a.planned, issue.date))
-    // At the desk: may still be marked for print when approved. Approved: only if print was chosen.
-    .filter((a) => (a.stage === "approved" ? a.channels.includes("print") : ["selected", "checked"].includes(a.stage)))
+    .filter((a) => !a.deletedAt)
+    // Added by hand: in, whatever its date, once approved or at the desk.
+    // Otherwise by date: at the desk it may still be marked for print; approved, only if print was chosen.
+    .filter((a) =>
+      (issue.added ?? []).includes(a.id)
+        ? ["approved", "selected", "checked"].includes(a.stage)
+        : inIssueWeek(a.planned, issue.date) && (a.stage === "approved" ? a.channels.includes("print") : ["selected", "checked"].includes(a.stage)),
+    )
     .sort((a, b) => (a.stage === b.stage ? a.planned.localeCompare(b.planned) : a.stage === "approved" ? -1 : 1))
     .map((a) => ({
       id: a.id,
@@ -114,6 +159,7 @@ export async function getIssue(id: string) {
       words: a.words,
       photos: a.media.length,
       planned: a.planned,
+      added: (issue.added ?? []).includes(a.id),
       ready: a.stage === "approved",
       area: storyArea(a.words, a.media.length),
     }));

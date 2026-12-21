@@ -464,3 +464,9 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .frame .ph.real{background:#ddd;overflow:hidden}
 .frame .ph.real img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .frame .ph.real span{position:relative;z-index:1}
+/* "Add an article" in the editor's Inbox */
+.ib-add{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid #ffffff1f}
+.ib-add > .mini:first-child{background:#99d4bf;color:#10261d;font-weight:600;border:0;padding:8px 12px}
+.ib.pick{all:unset;cursor:pointer;display:block;padding:8px 10px;border-radius:6px;background:#ffffff0d}
+.ib.pick:hover{background:#ffffff1f}
+.ib.pick b{display:block;font-size:13px}.ib.pick span{font-size:11.5px;opacity:.7}

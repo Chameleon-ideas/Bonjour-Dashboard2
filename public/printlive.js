@@ -18,6 +18,17 @@ window.BOReal = (() => {
   R.runDate = () => "le " + fr(R.data.paper.date, { day: "numeric", month: "long", year: "numeric" });
   R.mastDate = () => { const t = fr(R.data.paper.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return "Le " + t; };
 
+  // "Add an article": approved articles of this paper not in the issue yet, whatever their date.
+  R.choices = async () => {
+    const r = await fetch(`/api/print/issues/${encodeURIComponent(id)}/articles`, { cache: "no-store" });
+    const d = await r.json().catch(() => ({}));
+    return r.ok ? d.choices || [] : null;
+  };
+  R.addArticle = async article => {
+    const r = await fetch(`/api/print/issues/${encodeURIComponent(id)}/articles`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ article, add: true }) });
+    return r.ok;
+  };
+
   R.load = async () => {
     try {
       const r = await fetch(`/api/print/issues/${encodeURIComponent(id)}/layout`, { cache: "no-store" });

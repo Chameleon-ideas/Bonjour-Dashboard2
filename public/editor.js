@@ -13,6 +13,7 @@ window.BOEditor = (() => {
   // ---------- Document ----------
   const docs = {};
   let D = null, sel = null, pageN = 3, zoom = 0, guides = true, baseline = false, preview = false, leftTab = "pages";
+  let picking = null, openedEmpty = false; // "Add an article": null (closed), "loading", or the list
   let undo = [], redo = [];
   let uid = 1;
 
@@ -67,6 +68,17 @@ window.BOEditor = (() => {
     if (!docs[k]) docs[k] = makeDoc();
     if (D !== docs[k]) { D = docs[k]; undo = []; redo = []; sel = null; }
     pageN = Math.min(pageN, D.pages.length);
+    // A real issue opens on the Inbox when it has no stories yet, where the "+ Add an article" button is.
+    // Right after "Add an article": show where the article went.
+    if (R() && !openedEmpty) {
+      openedEmpty = true;
+      let added = null; try { added = sessionStorage.getItem("ed.added"); sessionStorage.removeItem("ed.added"); } catch { /* private mode */ }
+      const st = added && D.issue.stories.find(x => x.id === added);
+      const fr = st && framesOf(added)[0];
+      if (fr) { pageN = fr.p.n; sel = fr.i.id; setTimeout(() => window.BOToast(`Added “${st.title}”: placed on page ${fr.p.n}. Drag it to move it.`), 300); }
+      else if (st) { leftTab = "inbox"; setTimeout(() => window.BOToast(`Added “${st.title}”: it is in the Inbox. Drag it onto a page.`), 300); }
+      else if (!D.issue.stories.length) leftTab = "inbox";
+    }
   }
   const story = id => D.issue.stories.find(s => s.id === id);
   const adOf = id => D.issue.ads.find(a => a.id === id);
@@ -247,7 +259,11 @@ window.BOEditor = (() => {
     }
     const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" draggable="true" data-drag="s:${id}"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || `<p class="empty">Every ready story is on a page.</p>`;
     const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : 'draggable="true"'} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || `<p class="empty">All booked ads are placed.</p>`;
-    return `${tabs}<div class="ed-inbox"><p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Drag onto an empty area of the page.</p></div>`;
+    // A real issue: pull in any approved article of this paper, whatever its publication date.
+    const add = !R() ? "" : `<div class="ib-add">${picking === null ? `<button class="mini" data-a="addart">+ Add an article</button>`
+      : picking === "loading" ? `<p class="empty">Loading the approved articles…</p>`
+      : `<p class="ib-h">Approved articles · ${picking.length}</p>${picking.map(c => `<button class="ib pick" data-a="addpick" data-id="${esc(c.id)}"><b>${esc(c.title || "Untitled")}</b><span>${esc(c.author)} · ${c.words} words · ${c.photos} photo${c.photos === 1 ? "" : "s"}${c.planned ? " · " + esc(c.planned) : ""}</span></button>`).join("") || `<p class="empty">No other approved article for this paper. Approve one in the newsroom first.</p>`}<button class="mini" data-a="addclose">Close</button>`}</div>`;
+    return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Drag onto an empty area of the page.</p></div>`;
   }
 
   function inspector() {
@@ -259,7 +275,7 @@ window.BOEditor = (() => {
         <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
         <div class="in-sec"><p class="in-t">Page</p><div class="row2"><span>Format</span><b>11 × 15 in</b></div><div class="row2"><span>Grid</span><b>5 text cols · 10 ad cols</b></div><div class="row2"><span>Body</span><b>Calisto 10.5/12</b></div></div>
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
-        ${R() ? `<div class="in-sec"><p class="in-t">Where the content comes from</p><p class="in-tip">Text and photos come from the newsroom: the writer writes the article and adds its photos, with caption and credit; the desk ticks Print and approves it. It then waits in this issue's Inbox. To change the text, change the article.</p></div>` : ""}
+        ${R() ? `<div class="in-sec"><p class="in-t">Where the content comes from</p><p class="in-tip">Stories are approved articles from the newsroom, with their photos and captions. To put one in this issue, open the Inbox and click <b>+ Add an article</b>. To change a story's text, change the article.</p></div>` : ""}
         ${templateSection(p)}
         <p class="in-tip">Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
     }
@@ -519,6 +535,17 @@ window.BOEditor = (() => {
     const tryChange = (obj, patch) => { const cand = { ...obj, ...patch }; if (!fits(pg, cand, obj.id)) { window.BOToast("Not enough room. Move or shrink what's next to it."); return false; } commit(); Object.assign(obj, patch); return true; };
     switch (a) {
       case "back": return window.BOGo("production");
+      case "addart": picking = "loading"; rerender(); R().choices().then(c => { picking = c || []; if (!c) window.BOToast("Could not load the articles. Please try again."); rerender(); }); return;
+      case "addclose": picking = null; break;
+      case "addpick": {
+        const r = R();
+        window.BOToast("Adding the article…");
+        // Keep the work on the pages: save first, then reload the issue with the new article in the Inbox.
+        (r.dirty ? r.save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }) : Promise.resolve())
+          .then(() => (r.dirty ? false : r.addArticle(val))) // not saved: stop, so no work is lost
+          .then(ok => { if (ok) { try { sessionStorage.setItem("ed.added", val); } catch { /* private mode */ } location.reload(); } else window.BOToast("Could not add it. Please try again."); });
+        return;
+      }
       case "undo": if (undo.length) { redo.push(snapshot()); restore(undo.pop()); sel = null; } break;
       case "redo": if (redo.length) { undo.push(snapshot()); restore(redo.pop()); sel = null; } break;
       case "z+": zoom = Math.min(2.5, zoom * 1.2); break;
@@ -582,7 +609,7 @@ window.BOEditor = (() => {
   }
   function onClick(e) {
     const b = e.target.closest("[data-a]");
-    if (b && b.tagName !== "INPUT" && b.tagName !== "SELECT") return act(b.dataset.a);
+    if (b && b.tagName !== "INPUT" && b.tagName !== "SELECT") return act(b.dataset.a, b.dataset.id);
     const t = e.target.closest("[data-tab]"); if (t) { leftTab = t.dataset.tab; return rerender(); }
     const p = e.target.closest("[data-page]"); if (p) { pageN = +p.dataset.page; sel = null; return rerender(); }
     const s = e.target.closest("[data-sel]"); if (s) { sel = s.dataset.sel; return rerender(); }
