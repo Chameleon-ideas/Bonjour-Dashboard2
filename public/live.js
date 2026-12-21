@@ -330,32 +330,34 @@ window.BOLive = (() => {
 })();
 
 /* Who is signed in. One sign-in for the whole Hub (/signin); the role decides what opens.
-   Roles without the ad pages do not get links to them. */
+   It draws the Hub's menu (the same as on every other screen, from /api/staff/me) around this page's figures. */
 (() => {
   "use strict";
   const ROLE = { writer: "Writer", sales: "Ad sales", editor: "Editor", owner: "Admin" };
-  const NEWSROOM = ["writer", "editor", "owner"], ADS = ["sales", "owner"], PRINT = ["editor", "sales", "owner"];
+  const ADS = ["sales", "owner"];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me }) => {
+  fetch("/api/staff/me", { cache: "no-store" }).then(r => r.json()).then(({ me, nav }) => {
     if (!me) return;
     if (!ADS.includes(me.role)) document.body.classList.add("no-ads");
-    // The Articles page is the admin's; editors keep the print pages (hidden with it by "no-articles").
-    if (!["owner", "editor"].includes(me.role)) document.body.classList.add("no-articles");
-    // Editors open the dashboard only for the print pages.
-    if (me.role === "editor") {
-      document.body.classList.add("layout-only");
-      if (!["production", "builder", "learned"].includes(location.hash.slice(1))) window.BOGo && window.BOGo("production");
+    if (me.role !== "owner") document.body.classList.add("no-articles");
+    // The Hub's menu: what comes before "Figures" goes above this page's own list, the rest below it.
+    if (nav) {
+      let lang = "en";
+      try { if (localStorage.getItem("hub.lang") === "fr") lang = "fr"; } catch { /* private mode */ }
+      const sections = nav[lang] || nav.en;
+      const link = i => `<a href="${esc(i.href)}"><span class="dot"></span>${esc(i.label)}</a>`;
+      const draw = list => list.map(s => (s.title ? `<p class="nav-sep">${esc(s.title)}</p>` : "") + s.items.map(link).join("")).join("");
+      const at = sections.findIndex(s => s.items.some(i => i.href === "/"));
+      const before = sections.slice(0, at), after = sections.slice(at + 1);
+      const rest = at >= 0 ? sections[at].items.filter(i => i.href !== "/") : []; // e.g. Team, in the same group as Figures
+      document.getElementById("hubnav-top").innerHTML = draw(before);
+      document.getElementById("hubnav-bottom").innerHTML = draw([{ items: rest }, ...after]);
+      const sep = document.querySelector(".hubnav-wrap > .nav-sep");
+      if (sep && sections[at]) sep.textContent = sections[at].items.find(i => i.href === "/").label;
     }
     const foot = document.querySelector(".side-foot .role");
     if (!foot) return;
-    const links = [
-      NEWSROOM.includes(me.role) && `<a href="/newsroom">Newsroom</a>`,
-      ADS.includes(me.role) && `<a href="/campaigns">Ad pages</a>`,
-      PRINT.includes(me.role) && `<a href="/print">Print</a>`,
-      `<a href="/account">My password</a>`,
-      `<a href="#" data-signout>Sign out</a>`,
-    ].filter(Boolean);
-    foot.innerHTML = `Signed in as <b>${esc(me.name)}</b> · ${esc(ROLE[me.role] || me.role)}<br><span class="who-links">${links.join(" · ")}</span>`;
+    foot.innerHTML = `<b>${esc(me.name)}</b><br>${esc(ROLE[me.role] || me.role)}<br><span class="who-links"><a href="/account">My password</a> · <a href="#" data-signout>Sign out</a></span>`;
     foot.querySelector("[data-signout]").addEventListener("click", e => {
       e.preventDefault();
       fetch("/api/staff/logout", { method: "POST" }).finally(() => location.assign("/signin"));

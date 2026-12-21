@@ -83,8 +83,8 @@ export default function IssuePlan() {
           {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
         </h1>
         {plan.canPlan && (
-          // A plain link: the layout tools are the dashboard's static pages, opened on this issue.
-          <a href={`/?issue=${encodeURIComponent(issue.id)}#production`} className={btnPrimary} title={t.openPagesHint}>
+          // A plain link: the page editor is a static page (public/pages.html), full screen.
+          <a href={`/print/${encodeURIComponent(issue.id)}/pages`} className={btnPrimary} title={t.openPagesHint}>
             {t.openPages}
           </a>
         )}

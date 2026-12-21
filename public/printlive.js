@@ -1,10 +1,11 @@
-/* Print production on a real issue. Opened from an issue's plan in the Hub as /?issue=<id>#production.
-   Loads the issue (the newsroom's articles with their text, the booked print ads, the saved pages) and
+/* Print production on a real issue, opened from the issue's plan as /print/<id>/pages (pages.html). Loads the issue (the newsroom's articles with their text, the booked print ads, the saved pages) and
    hands it to the prototype's layout engine (prod.js) and page editor (editor.js), which then work on it
-   and save the pages with PUT /api/print/issues/<id>/layout. Without ?issue= nothing changes. */
+   and save the pages with PUT /api/print/issues/<id>/layout. Elsewhere (the figures page) it does nothing. */
 window.BOReal = (() => {
   "use strict";
-  const id = new URLSearchParams(location.search).get("issue");
+  // From /print/<id>/pages (the page editor), or the older /?issue=<id>.
+  const fromPath = location.pathname.match(/^\/print\/([^/]+)\/pages\/?$/);
+  const id = fromPath ? decodeURIComponent(fromPath[1]) : new URLSearchParams(location.search).get("issue");
   if (!id || !/^[a-z]+-\d{4}-\d{2}-\d{2}$/.test(id)) return null;
   const PROTO_ID = { metropolitain: "metro", regional: "regional", rempart: "rempart", laction: "laction" };
   const R = { id, data: null, failed: "", saved: null, rev: 0, dirty: false, savedBy: "", savedAt: "", versions: [], templates: [], ownDesign: true, paperId: "" };
@@ -31,6 +32,7 @@ window.BOReal = (() => {
         R.templates = t.templates || []; R.ownDesign = t.ownDesign !== false;
       } catch { R.templates = []; }
       const text = Object.fromEntries(d.texts.map(x => [x.id, [x.summary, x.body].filter(Boolean).join("\n\n")]));
+      const media = Object.fromEntries(d.texts.map(x => [x.id, x.media || []]));
       const ready = d.articles.filter(a => a.ready);
       R.data = {
         paper: { ...tpl, pages: d.issue.pages, date: d.issue.date, adDeadline: d.issue.adDeadline, printerDeadline: d.issue.printerDeadline },
@@ -38,7 +40,7 @@ window.BOReal = (() => {
         ads: d.ads.map(a => ({ id: a.id, name: a.advertiser, size: a.size, colour: a.colour, file: a.file ? "ok" : "awaiting" })),
         stories: d.articles.map(a => ({
           id: a.id, title: a.title || "Untitled", words: Math.max(1, a.words), photos: a.photos, brief: a.words < 150,
-          author: a.author, front: a === ready[0], status: a.ready ? "Ready" : "Editing", text: text[a.id] || "",
+          author: a.author, front: a === ready[0], status: a.ready ? "Ready" : "Editing", text: text[a.id] || "", media: media[a.id] || [],
         })),
       };
       R.versions = d.versions || [];

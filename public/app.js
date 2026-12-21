@@ -39,12 +39,11 @@
     { id: "builder", label: "Page editor", eyebrow: "Fine-tune the pages" },
     { id: "learned", label: "What we learned", eyebrow: "From the files Denis sent" },
   ];
-  // Real data, plus the print production prototype (sample data, clearly marked, admin only).
-  // Add a sample page back here once its numbers come from a real source.
+  // Only pages with real data. Add a sample page back here once its numbers come from a real source.
+  // The print pages are no longer here: an issue's pages open from Print (/print/<id>/pages). Their prototype code stays.
   const PROTO = ["production", "builder", "learned"];
-  const SHOWN = ["overview", "articles", "inventory", "reports", ...PROTO];
-  const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id)).flatMap(p =>
-    p.id === "reports" ? [{ sep: "Share with advertisers" }, p] : p.id === "production" ? [{ sep: window.BOReal ? "Print production" : "Print production · prototype", proto: true }, p] : [p]);
+  const SHOWN = ["overview", "articles", "inventory", "reports"];
+  const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id));
   const TITLES = {
     overview: "Readers, listens and ad results",
     acquisition: "Installs by channel",

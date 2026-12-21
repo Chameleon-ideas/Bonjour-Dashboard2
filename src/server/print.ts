@@ -269,7 +269,8 @@ export async function getLayout(id: string) {
   const texts = await Promise.all(
     plan.articles.map(async (a) => {
       const d = (await (await col("articles")).doc(a.id).get()).data() as Article | undefined;
-      return { id: a.id, summary: d?.summary ?? "", body: d?.body ?? "" };
+      // Photos as the writer gave them: the page editor shows the first one (the files are read through the newsroom).
+      return { id: a.id, summary: d?.summary ?? "", body: d?.body ?? "", media: (d?.media ?? []).map((m) => ({ file: m.file, caption: m.caption, credit: m.credit })) };
     }),
   );
   const ref = (await db()).collection("printLayouts").doc(id);

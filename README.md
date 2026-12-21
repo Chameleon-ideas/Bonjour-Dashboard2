@@ -55,12 +55,18 @@ the role decides what opens (`AREAS` in `src/lib/newsroom.ts`):
 
 Four roles since 2026-12-21 (before: writer, sub-editor, editor, chief editor, layout, ad sales, owner):
 
-| Role | Newsroom | Ad pages (`/campaigns`, `/place`, `/reports`...) | Dashboard (`/`) | Print (`/print`) |
+| Role | Newsroom | Ad pages (`/campaigns`, `/place`, `/reports`...) | Figures (`/`) | Print (`/print`) |
 |---|---|---|---|---|
 | Writer | own articles | no | no | no |
-| Editor | the whole desk: edit, check, select, approve, publish | no | print pages only | plans issues, lays out pages, ad files |
+| Editor | the whole desk: edit, check, select, approve, publish | no | no | plans issues, lays out pages, ad files |
 | Ad sales | no | yes | yes | books print ads (with prices) |
 | Admin (id `owner`) | everything, manages the team, reopens approved articles | yes | yes | everything |
+
+Everyone lands on **Home** (`/home`): what is waiting for them (articles to correct, select, check or approve; next
+issues; print ads without their file; campaigns to renew) and their usual first action. Every screen has the same left
+menu, built for the role by `navFor` in `src/lib/nav.ts` (`src/components/Sidebar.tsx`; the static figures page draws it
+from `/api/staff/me`). An issue's pages open full screen at `/print/<id>/pages` (`public/pages.html`), with ← back to
+the issue.
 
 Nobody checks or approves their own article. Accounts still stored with an old role are read as the new one
 (`roleOf` in `src/lib/newsroom.ts`: sub-editor and layout are editors, chief editor is admin); no database change.

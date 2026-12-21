@@ -180,7 +180,7 @@ export const AREAS = {
   ads: ["sales", "owner"],
   /** The dashboard at "/": readers, downloads, ad revenue. */
   dashboard: ["sales", "owner"],
-  /** The dashboard's static page and scripts. Editors get only its print pages there; the figures stay "dashboard". */
+  /** The static scripts shared by the figures page and the page editor (/print/<id>/pages). */
   board: ["sales", "owner", "editor"],
   /** Print issues and print ads: editors plan and lay out, ad sales book, the admin does both. */
   print: ["editor", "sales", "owner"],
@@ -190,5 +190,6 @@ export type Area = keyof typeof AREAS;
 export const canUse = (me: Pick<Person, "role">, area: Area) => (AREAS[area] as readonly Role[]).includes(me.role);
 
 /** Where someone lands after signing in, or when they open a part that is not theirs. */
-export const homeFor = (me: Pick<Person, "role">) => (canUse(me, "newsroom") ? "/newsroom" : canUse(me, "ads") ? "/campaigns" : "/print");
+// Everyone starts on Home: what is waiting for them, whatever their role.
+export const homeFor = (me: Pick<Person, "role">) => (me ? "/home" : "/signin");
 export const countWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;

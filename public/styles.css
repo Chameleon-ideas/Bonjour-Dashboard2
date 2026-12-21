@@ -452,3 +452,15 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .tpl-save{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
 .tpl-save input{width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid #4a4b51;background:transparent;color:inherit;font:inherit}
 .tb-prov{margin-left:8px;padding:2px 8px;border-radius:10px;background:#5a4a1a;color:#f3d98a;font-size:12px;white-space:nowrap}
+/* The Hub's menu on the figures page: links styled like the figures' own buttons. */
+.brand{display:block;text-decoration:none}
+.hubnav-wrap{display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.hubnav a{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;color:#d9e4de;font-size:14.5px;text-decoration:none}
+.hubnav a:hover{background:rgba(153,212,191,.10);color:var(--paper)}
+.hubnav a .dot{width:6px;height:6px;border-radius:3px;background:currentColor;opacity:.55}
+.hubnav-wrap > .nav-sep{margin:14px 12px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mint);opacity:.8}
+.side .who-links a{color:#d9e4de}
+/* A real photo in the page editor: fills its box like the printed crop; the size label stays on top. */
+.frame .ph.real{background:#ddd;overflow:hidden}
+.frame .ph.real img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame .ph.real span{position:relative;z-index:1}

@@ -53,12 +53,6 @@ export default function Issues() {
     <>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-display text-3xl">{t.issues}</h1>
-        {me.role === "owner" && (
-          // A plain link: the dashboard is static files, outside the Next.js app.
-          <a href="/#production" className="text-sm underline">
-            {t.prototype}
-          </a>
-        )}
       </div>
       {error && (
         <p role="alert" className="mb-3 text-sm text-warn">

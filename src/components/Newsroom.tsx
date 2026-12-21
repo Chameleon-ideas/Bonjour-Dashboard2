@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { btnPrimary, Card, inputCls } from "@/components/ui";
 import type { Lang } from "@/lib/i18n";
-import { canManageStaff, canUse, type Person, type Stage } from "@/lib/newsroom";
+import type { Person, Stage } from "@/lib/newsroom";
+import { Sidebar } from "@/components/Sidebar";
 import { NEWS_TEXT } from "@/lib/newsroomText";
 import { api } from "@/lib/store";
 
@@ -81,7 +80,6 @@ export function SignIn({ lang, onDone }: { lang: Lang; onDone: (p: Person) => vo
 }
 
 export function NewsroomFrame({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
   const [lang, setLang] = useState<Lang>("en");
   // undefined: not known yet. null: nobody signed in.
   const [me, setMe] = useState<Person | null | undefined>(undefined);
@@ -118,59 +116,10 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const inPrint = path.startsWith("/print");
-  const links = [
-    ...(me && canUse(me, "newsroom") ? [{ href: "/newsroom", label: t.articles, on: path.startsWith("/newsroom") && !["/newsroom/team", "/newsroom/schedule"].includes(path) }] : []),
-    ...(me && canUse(me, "newsroom") && me.role !== "writer" ? [{ href: "/newsroom/schedule", label: t.schedule, on: path === "/newsroom/schedule" }] : []),
-    ...(me && canUse(me, "print") ? [{ href: "/print", label: t.print, on: inPrint && !path.startsWith("/print/ads") }, { href: "/print/ads", label: t.printAds, on: path.startsWith("/print/ads") }] : []),
-    ...(me && canManageStaff(me) ? [{ href: "/newsroom/team", label: t.team, on: path === "/newsroom/team" }] : []),
-  ];
-
   return (
-    <div className="hub min-h-screen">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-brand px-4 py-3.5 text-paper sm:px-6">
-        <span className="font-display text-xl">{inPrint ? t.printTitle : t.title}</span>
-        {me && (
-          <nav aria-label={t.title} className="flex gap-1 text-sm">
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} aria-current={l.on ? "page" : undefined} className={`rounded-lg px-3 py-1.5 ${l.on ? "bg-paper font-semibold text-brand" : "text-[#d9e4de] hover:text-paper"}`}>
-                {l.label}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[#d9e4de]">
-          {me && canUse(me, "dashboard") && (
-            // A plain link: "/" is a static page, outside the Next.js app.
-            <a href="/" className="hover:text-paper">
-              {t.dashboard}
-            </a>
-          )}
-          {me && canUse(me, "ads") && (
-            <Link href="/campaigns" className="hover:text-paper">
-              {t.ads}
-            </Link>
-          )}
-          <span className="inline-flex rounded-full border border-paper/40 p-0.5 text-xs font-semibold">
-            {(["fr", "en"] as const).map((l) => (
-              <button key={l} onClick={() => choose(l)} aria-pressed={lang === l} className={`rounded-full px-2.5 py-1 uppercase ${lang === l ? "bg-paper text-brand" : ""}`}>
-                {l}
-              </button>
-            ))}
-          </span>
-          {me && (
-            <>
-              <Link href="/account" title={t.myPassword} className="hover:text-paper">
-                {me.name} · {t.roles[me.role]}
-              </Link>
-              <button onClick={() => void api("POST", "/api/staff/logout").then(() => window.location.assign("/signin"))} className="underline hover:text-paper">
-                {t.signOut}
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="hub min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      <Sidebar me={me ?? null} lang={lang} setLang={choose} />
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-9 lg:pt-7">
         {failed ? (
           <p className="py-16 text-center">
             {t.errors.network}{" "}

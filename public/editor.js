@@ -160,8 +160,12 @@ window.BOEditor = (() => {
       let y = 0;
       const photo = () => {
         if (!f.pc) return;
-        inner += `<div class="ph${pg.colour ? " c" : ""}" style="left:0;top:${y}px;width:${f.pw}px;height:${f.photoH}px"><span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span></div>
-          <div class="cap" style="left:0;top:${y + f.photoH + 4}px;width:${f.pw}px">Légende de la photo. (Photo : ${esc(f.st.author)})</div>`;
+        // A real issue: the article's first photo, in grey on a black-and-white page, with its caption and credit.
+        const m = R() && f.st.media && f.st.media[0];
+        const img = m ? `<img src="/api/newsroom/media/${encodeURIComponent(m.file)}" alt="" loading="lazy" style="filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
+        const cap = m ? `${esc(m.caption || f.st.title)}${m.credit ? ` (Photo : ${esc(m.credit)})` : ""}` : `Légende de la photo. (Photo : ${esc(f.st.author)})`;
+        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}" style="left:0;top:${y}px;width:${f.pw}px;height:${f.photoH}px">${img}<span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span></div>
+          <div class="cap" style="left:0;top:${y + f.photoH + 4}px;width:${f.pw}px">${cap}</div>`;
         for (let c = 0; c < f.pc; c++) colTop[c] = y + f.photoH + f.caption;
       };
       const headline = () => {
@@ -255,6 +259,7 @@ window.BOEditor = (() => {
         <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
         <div class="in-sec"><p class="in-t">Page</p><div class="row2"><span>Format</span><b>11 × 15 in</b></div><div class="row2"><span>Grid</span><b>5 text cols · 10 ad cols</b></div><div class="row2"><span>Body</span><b>Calisto 10.5/12</b></div></div>
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
+        ${R() ? `<div class="in-sec"><p class="in-t">Where the content comes from</p><p class="in-tip">Text and photos come from the newsroom: the writer writes the article and adds its photos, with caption and credit; the desk ticks Print and approves it. It then waits in this issue's Inbox. To change the text, change the article.</p></div>` : ""}
         ${templateSection(p)}
         <p class="in-tip">Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
     }
@@ -299,7 +304,7 @@ window.BOEditor = (() => {
   function topbar() {
     const X = P(), S = X.S, n = allIssues();
     return `<div class="ed-top">
-      <button class="tb back" data-a="back" title="Back to the edition">←</button>
+      <button class="tb back" data-a="back" title="${R() ? "Back to the issue" : "Back to the edition"}">${R() ? "← Issue" : "←"}</button>
       <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>${R() ? R().dayShort(D.issue.paper.date) : "17 déc. 2026"}</span></div>${R() && P().designOf(D.issue.paper.id).provisional ? '<span class="tb-prov" title="This paper\'s own InDesign files have not come yet: pages use Le Métropolitain\'s design.">Provisional design</span>' : ""}
       <span class="tb-sep"></span>
       <button class="tb" data-a="undo" title="Undo (⌘Z)" ${undo.length ? "" : "disabled"}>↶</button><button class="tb" data-a="redo" title="Redo (⇧⌘Z)" ${redo.length ? "" : "disabled"}>↷</button>

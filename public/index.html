@@ -6,19 +6,24 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Bonjour Ontario · Audience & Advertising Dashboard</title>
 <link rel="icon" href="/logos/bonjourontario.png">
-<link rel="stylesheet" href="/styles.css?v=20">
+<link rel="stylesheet" href="/styles.css?v=22">
 </head>
 <body>
 <div class="shell">
   <aside class="side">
-    <div class="brand">
+    <a class="brand" href="/home">
       <img src="/logos/bonjourontario-light.png" alt="Bonjour Ontario">
-      <p class="brand-sub">Altomédia · Audience &amp; Advertising</p>
+      <p class="brand-sub">Altomédia Hub</p>
+    </a>
+    <!-- The Hub's menu (live.js, from /api/staff/me), with this page's figures under "Figures". -->
+    <div class="hubnav-wrap">
+      <nav id="hubnav-top" class="hubnav" aria-label="Menu"></nav>
+      <p class="nav-sep">Figures</p>
+      <nav id="nav" aria-label="Figures"></nav>
+      <nav id="hubnav-bottom" class="hubnav" aria-label="More"></nav>
     </div>
-    <nav id="nav" aria-label="Dashboard pages"></nav>
     <div class="side-foot">
-      <p class="role">Signed in as <b>Owner</b></p>
-      <p class="muted-light">Team view only. Advertisers receive reports, never a login.</p>
+      <p class="role"></p>
     </div>
   </aside>
 
@@ -74,11 +79,11 @@
   </main>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="/printlive.js?v=4"></script>
-<script src="/prod.js?v=15"></script>
-<script src="/editor.js?v=16"></script>
+<script src="/printlive.js?v=6"></script>
+<script src="/prod.js?v=17"></script>
+<script src="/editor.js?v=18"></script>
 <script src="/tour.js?v=13"></script>
-<script src="/live.js?v=12"></script>
-<script src="/app.js?v=19"></script>
+<script src="/live.js?v=13"></script>
+<script src="/app.js?v=20"></script>
 </body>
 </html>

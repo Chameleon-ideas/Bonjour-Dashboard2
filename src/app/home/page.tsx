@@ -1,0 +1,226 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useNews } from "@/components/Newsroom";
+import { btnGhost, btnPrimary, Card } from "@/components/ui";
+import { addDays, statusOf, todayIso } from "@/lib/data";
+import { canUse, FORWARD, movesFor, type ArticleRow } from "@/lib/newsroom";
+import { FILERS, PLANNERS, printPaper, type Issue, type PrintAd } from "@/lib/print";
+import { api } from "@/lib/store";
+
+// Home: the first page after signing in, for every role. What is waiting for this person, each one click away,
+// and the one or two things they usually start. Built only from what their role may read.
+
+const T = {
+  fr: {
+    hello: "Bonjour", intro: "Voici ce qui vous attend.", nothing: "Rien en attente.",
+    write: "Écrire un article", plan: "Planifier une édition", place: "Placer une annonce",
+    toFix: "À corriger", toFixHint: "Renvoyés par la rédaction, avec la raison en haut de l'article.",
+    drafts: "Vos brouillons", submitted: "Envoyés, en attente de la rédaction",
+    desk: "À traiter par vous", moves: { select: "À sélectionner", check: "À vérifier", approve: "À approuver" } as Record<string, string>,
+    issues: "Prochaines éditions", printer: "imprimeur", layout: "Mettre en page", plan2: "Voir le plan",
+    noIssue: "Aucune édition planifiée dans les trois prochaines semaines.",
+    missing: "Annonces imprimées sans fichier", missingHint: "L'espace est réservé, le fichier manque.",
+    ending: "Campagnes à renouveler", ends: "se termine le",
+    all: "Tout voir", loading: "Chargement…",
+  },
+  en: {
+    hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.",
+    write: "Write an article", plan: "Plan an issue", place: "Place an ad",
+    toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
+    drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
+    desk: "Waiting for you", moves: { select: "To select", check: "To check", approve: "To approve" } as Record<string, string>,
+    issues: "Next issues", printer: "printer", layout: "Lay out pages", plan2: "See the plan",
+    noIssue: "No issue planned in the next three weeks.",
+    missing: "Print ads without their file", missingHint: "The space is held; the file is missing.",
+    ending: "Campaigns to renew", ends: "ends",
+    all: "See all", loading: "Loading…",
+  },
+};
+
+type Camp = { id: string; name: string; advertiserId: string; start: string; end: string };
+type Adv = { id: string; name: string };
+
+type Item = { key: string; href: string; title: string; sub?: string };
+
+function List({ items }: { items: Item[] }) {
+  return (
+    <ul className="mt-2 divide-y divide-chip/60">
+      {items.map((i) => (
+        <li key={i.key} className="py-2">
+          <Link href={i.href} className="font-medium hover:underline">
+            {i.title}
+          </Link>
+          {i.sub && <span className="text-sm text-secondary"> · {i.sub}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Box({ title, hint, children, more, moreLabel }: { title: string; hint?: string; children: React.ReactNode; more?: string; moreLabel?: string }) {
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {more && (
+          <Link href={more} className="text-sm underline">
+            {moreLabel}
+          </Link>
+        )}
+      </div>
+      {hint && <p className="mt-1 text-sm text-secondary">{hint}</p>}
+      {children}
+    </Card>
+  );
+}
+
+export default function Home() {
+  const { me, lang } = useNews();
+  const t = T[lang];
+  const [articles, setArticles] = useState<ArticleRow[] | null>(null);
+  const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [ads, setAds] = useState<PrintAd[] | null>(null);
+  const [camps, setCamps] = useState<{ campaigns: Camp[]; advertisers: Adv[] } | null>(null);
+  const news = canUse(me, "newsroom"), print = canUse(me, "print"), sell = canUse(me, "ads");
+  const today = todayIso();
+
+  useEffect(() => {
+    if (news) void api<{ articles: ArticleRow[] }>("GET", "/api/newsroom/articles").then((r) => setArticles(r.articles ?? []));
+    if (print) void api<{ issues: Issue[] }>("GET", "/api/print/issues").then((r) => setIssues(r.issues ?? []));
+    if (print && FILERS.includes(me.role)) void api<{ ads: PrintAd[] }>("GET", "/api/print/ads").then((r) => setAds(r.ads ?? []));
+    if (sell) void api<{ campaigns: Camp[]; advertisers: Adv[] }>("GET", "/api/hub").then((r) => setCamps(r.campaigns ? r : { campaigns: [], advertisers: [] }));
+  }, [news, print, sell, me.role]);
+
+  async function write() {
+    const r = await api<{ id: string }>("POST", "/api/newsroom/articles");
+    if (r.id) window.location.assign(`/newsroom/${r.id}`);
+  }
+
+  const mine = (articles ?? []).filter((a) => a.authorId === me.id);
+  const toFix = mine.filter((a) => a.stage === "returned");
+  const drafts = mine.filter((a) => a.stage === "draft");
+  const sent = mine.filter((a) => a.stage === "submitted");
+  const desk = FORWARD.map((m) => ({ m, list: (articles ?? []).filter((a) => movesFor(me, a).includes(m)) })).filter((g) => g.list.length);
+  const next = (issues ?? []).filter((i) => i.date >= today && i.date <= addDays(today, 21)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+  const noFile = (ads ?? []).filter((a) => !a.file && !a.deletedAt && a.dates.some((d) => d >= today));
+  const ending = (camps?.campaigns ?? []).filter((c) => statusOf(c, today) === "renewSoon");
+  const advName = (id: string) => camps?.advertisers.find((a) => a.id === id)?.name ?? "";
+  const day = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+  const isWriter = me.role === "writer";
+
+  const empty = <p className="mt-2 text-sm text-secondary">{t.nothing}</p>;
+  const loading = <p className="mt-2 text-sm text-secondary">{t.loading}</p>;
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl">
+            {t.hello}, {me.name.split(" ")[0]}
+          </h1>
+          <p className="mt-1 text-secondary">{t.intro}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {news && (
+            <button onClick={() => void write()} className={isWriter ? btnPrimary : btnGhost}>
+              + {t.write}
+            </button>
+          )}
+          {print && PLANNERS.includes(me.role) && (
+            <Link href="/print" className={btnGhost}>
+              {t.plan}
+            </Link>
+          )}
+          {sell && (
+            <Link href="/place" className={me.role === "sales" ? btnPrimary : btnGhost}>
+              {t.place}
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {news && toFix.length > 0 && (
+          <Box title={`${t.toFix} · ${toFix.length}`} hint={t.toFixHint}>
+            <List items={toFix.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—" }))} />
+          </Box>
+        )}
+        {news && !isWriter && (
+          <Box title={t.desk} more="/newsroom" moreLabel={t.all}>
+            {!articles ? loading : desk.length ? (
+              desk.map((g) => (
+                <div key={g.m} className="mt-3">
+                  <p className="text-xs uppercase tracking-[0.06em] text-secondary">
+                    {t.moves[g.m]} · {g.list.length}
+                  </p>
+                  <List items={g.list.slice(0, 4).map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: a.authorName }))} />
+                </div>
+              ))
+            ) : (
+              empty
+            )}
+          </Box>
+        )}
+        {news && (isWriter || drafts.length + sent.length > 0) && (
+          <Box title={t.drafts} more="/newsroom" moreLabel={t.all}>
+            {!articles ? loading : drafts.length + sent.length ? (
+              <List
+                items={[...drafts.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—" })), ...sent.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: t.submitted }))]}
+              />
+            ) : (
+              empty
+            )}
+          </Box>
+        )}
+        {print && (
+          <Box title={t.issues} more="/print" moreLabel={t.all}>
+            {!issues ? loading : next.length ? (
+              <ul className="mt-2 divide-y divide-chip/60">
+                {next.map((i) => (
+                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>
+                      <Link href={`/print/${i.id}`} className="font-medium hover:underline">
+                        {printPaper(i.paper)?.name} · {day(i.date)}
+                      </Link>
+                      <span className="text-sm text-secondary">
+                        {" "}
+                        · {t.printer} {day(i.printerDeadline)}
+                      </span>
+                    </span>
+                    {PLANNERS.includes(me.role) && (
+                      <a href={`/print/${i.id}/pages`} className="text-sm font-semibold underline">
+                        {t.layout} →
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-secondary">{t.noIssue}</p>
+            )}
+          </Box>
+        )}
+        {print && FILERS.includes(me.role) && (
+          <Box title={t.missing} hint={t.missingHint} more="/print/ads" moreLabel={t.all}>
+            {!ads ? loading : noFile.length ? (
+              <List items={noFile.slice(0, 6).map((a) => ({ key: a.id, href: "/print/ads", title: a.advertiser, sub: `${printPaper(a.paper)?.name} · ${a.size} · ${day(a.dates.filter((d) => d >= today).sort()[0])}` }))} />
+            ) : (
+              empty
+            )}
+          </Box>
+        )}
+        {sell && (
+          <Box title={t.ending} more="/campaigns" moreLabel={t.all}>
+            {!camps ? loading : ending.length ? (
+              <List items={ending.map((c) => ({ key: c.id, href: `/campaigns/${c.id}`, title: advName(c.advertiserId) || c.name, sub: `${c.name} · ${t.ends} ${day(c.end)}` }))} />
+            ) : (
+              empty
+            )}
+          </Box>
+        )}
+      </div>
+    </>
+  );
+}

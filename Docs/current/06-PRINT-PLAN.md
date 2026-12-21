@@ -24,8 +24,13 @@ Area `print` = editor, sales, admin (`src/lib/newsroom.ts`). Writers have no acc
 - Code: `src/lib/print.ts`, `src/server/print.ts`, `/api/print/*`, pages `/print`, `/print/[id]`, `/print/ads`.
 
 ## Step 2: layout on a real issue (built 2026-12-21, local; 37 API checks + screens on the emulator)
-- From an issue's plan (`/print/[id]`), **Open the pages** (editors and admins) opens the dashboard's print
-  pages on that issue: `/?issue=<paper-date>#production`. Without `?issue=` the prototype is unchanged.
+- From an issue's plan (`/print/[id]`) or from Home, **Lay out pages** (editors and admins) opens the page editor full
+  screen at `/print/<id>/pages` (`public/pages.html` + `pagesapp.js`, rewrite in `next.config.ts`); ← goes back to the
+  issue. (Before 2026-12-21, evening: `/?issue=<id>#production` inside the figures page; that still loads but is not
+  linked. The sample-data prototype is no longer in the figures menu; its code stays.)
+- Photos: each article's photos (file, caption, credit) come with its text; the editor shows the first one in the
+  story's photo box (grey on black-and-white pages) with its caption and credit. A note in the editor says where text
+  and photos come from (the article; to change them, change the article).
 - `public/printlive.js` loads `GET /api/print/issues/<id>/layout`: the issue plan, each article's summary and body, the
   saved pages and the list of saves. The prototype's engine (`prod.js`) drafts the pages from the real articles and
   booked ads; an ad without its file still holds its space and is flagged. The page editor (`editor.js`) sets the
