@@ -95,5 +95,17 @@ window.BOType = (() => {
     return cache.get(k);
   }
 
-  return { flow, linesOf, height, words, reset: () => cache.clear(), PCSS };
+  /** Width a short text takes on one line (a byline). */
+  function textWidth(text, css) {
+    const k = `TW|${css}|${text}`;
+    if (!cache.has(k)) {
+      const b = measurer();
+      b.setAttribute("style", `position:absolute;left:-20000px;top:0;visibility:hidden;pointer-events:none;width:auto;white-space:nowrap;${css}`);
+      b.textContent = text;
+      cache.set(k, Math.ceil(b.getBoundingClientRect().width) + 2);
+    }
+    return cache.get(k);
+  }
+
+  return { flow, linesOf, height, textWidth, words, reset: () => cache.clear(), PCSS };
 })();

@@ -521,3 +521,4 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .it.run{padding:1px 3px}
 .sheet:not(.preview) .it.mast:hover,.sheet:not(.preview) .it.run:hover{outline:1px dashed #2f7bf6}
 .it.run.off{color:#a9a59b;font-style:italic;font-weight:500}
+.frame [data-part]:not(.col){cursor:move}.it.mast{cursor:move}

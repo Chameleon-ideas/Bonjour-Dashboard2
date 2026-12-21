@@ -168,7 +168,7 @@ window.BOEditor = (() => {
     const deck = pr.deck === false ? "" : ((pr.deckText || "").trim() || (st.deck || "").trim());
     const deckCss = cssOf(SS.deck), deckW = wOf("deck", W);
     const deckH = deck ? T.linesOf(deck, deckW, deckCss, SS.deck.lead) * SS.deck.lead + 6 : 0;
-    const byOn = pr.byline !== false, byText = (pr.byText || "").trim() || st.author, byW = wOf("by", W), byH = byOn ? SS.byline.lead + 6 : 0;
+    const byOn = pr.byline !== false, byText = (pr.byText || "").trim() || st.author, byW = wOf("by", Math.min(W, T.textWidth(byText, cssOf(SS.byline)) + 4)), byH = byOn ? SS.byline.lead + 6 : 0;
     const blockH = headH + deckH + byH + 4;
     const media = st.media && st.media.length ? st.media[Math.min(pr.photo || 0, st.media.length - 1)] : null;
     const defPc = st.photos ? (front ? cols : cols <= 2 ? cols : Math.min(cols, st.photos > 1 ? 3 : 2)) : 0;
@@ -368,7 +368,7 @@ window.BOEditor = (() => {
     const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="${-f.diff} words of space left">−${-f.diff}</span>` : "";
     return `<div class="it frame ${f.fit}${sel === i.id ? " sel" : ""}${sel && itemById(sel)[1]?.sid === i.sid && sel !== i.id ? " sib" : ""}" data-id="${i.id}" style="left:${left}px;top:${top}px;width:${W}px;height:${H}px"><div class="clip">${inner}</div>${tag}${port}${handles(i)}</div>`;
   }
-  const handles = i => (sel === i.id && (onText(i) || i.kind === "fixed") ? ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map(h => `<i class="hd ${h}" data-h="${h}"></i>`).join("") : "");
+  const handles = i => (sel === i.id && !preview && (onText(i) || i.kind === "fixed" || i.kind === "mast") ? ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map(h => `<i class="hd ${h}" data-h="${h}"></i>`).join("") : "");
   // ---------- Boxes added by hand: text, photo or empty (like InDesign frames) ----------
   const boxSty = i => { const b = styles().body; return { ...b, ...(i.sty || {}) }; };
   const imgSrc = i => (i.img ? `/api/print/images/${encodeURIComponent(i.img)}` : i.src && /^\/api\/newsroom\/media\/[\w.%-]+$/.test(i.src) ? i.src : "");
@@ -426,7 +426,7 @@ window.BOEditor = (() => {
           : `<div class="${cls}" data-id="${i.id}" style="right:${K.PAGE_W - K.LIVE_X - K.LIVE_W}px">${body} ${i.hide ? "" : num}</div>`;
       } else if (i.kind === "mast") {
         const md = R() && R().data ? R().mastDate() : "Le jeudi 17 décembre 2026 • Vol. 34 no 40";
-        h += `<div class="it mast${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${K.LIVE_X}px;top:${K.LIVE_Y - 8}px;width:${K.LIVE_W}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt="" style="height:${i.logoH || 78}px;align-self:${i.logoAlign === "center" ? "center" : i.logoAlign === "right" ? "flex-end" : "flex-start"}"><span style="text-align:${i.logoAlign === "center" ? "center" : i.logoAlign === "right" ? "right" : "left"}">${esc(i.text || md)}</span></div>`;
+        h += `<div class="it mast${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y - 8 + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE}px"><img src="${paper.logo}" alt="" style="height:${i.logoH || 78}px;align-self:${i.logoAlign === "center" ? "center" : i.logoAlign === "right" ? "flex-end" : "flex-start"}"><span style="text-align:${i.logoAlign === "center" ? "center" : i.logoAlign === "right" ? "right" : "left"}">${esc(i.text || md)}</span>${handles(i)}</div>`;
       } else if (i.kind === "fixed") {
         h += `<div class="it fixed${sel === i.id ? " sel" : ""}" data-id="${i.id}" style="left:${X.adX(i.x)}px;top:${K.LIVE_Y + i.y * K.AGATE}px;width:${X.adW(i.w)}px;height:${i.h * K.AGATE - 6}px"><b>${esc(i.label)}</b><span>Weekly feature · filled from this week's file</span>${handles(i)}</div>`;
       } else if (i.kind === "box") {
@@ -583,12 +583,12 @@ window.BOEditor = (() => {
     const seg = (key, opts, cur) => `<div class="seg sm">${opts.map(([v, l]) => `<button data-a="${key}=${v}" ${cur === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div>`;
     if (i.kind === "mast") {
       const md = R() && R().data ? R().mastDate() : "";
-      return `<div class="in-h"><p class="in-k">Page 1</p><h3>Masthead</h3><p class="in-s">The paper's name and the date line.</p></div>
+      return `<div class="in-h"><p class="in-k">Page 1</p><h3>Masthead</h3><p class="in-s">The paper's name and the date line. Drag it to move it, pull an edge to resize it.</p></div>
         <div class="in-sec"><p class="in-t">Logo</p>
           <div class="row2"><span>Size</span><span class="step"><button data-a="mlogo-">−</button><b>${((i.logoH || 78) / 72).toFixed(2)} in</b><button data-a="mlogo+">+</button></span></div>
           <div class="row2"><span>Place</span>${seg("malign", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], i.logoAlign || "left")}</div></div>
         <div class="in-sec"><p class="in-t">Date line</p><input class="in-in" data-a="mtext" maxlength="160" value="${esc(i.text || "")}" placeholder="${esc(md)}" aria-label="Date line">
-          <p class="in-s">Empty: the issue's date. Add the volume and number here if you use them.</p></div>`;
+          <p class="in-s">Empty: the issue's date. Add the volume and number here if you use them.</p></div>${sizeSec(i, true)}`;
     }
     const date = R() && R().data ? R().runDate() : "";
     const def = `${D.issue.paper.name.toUpperCase()} • ${D.issue.paper.url} | ${date}`;
@@ -702,7 +702,7 @@ window.BOEditor = (() => {
       },
     };
     const PARTS = [["head", "Headline"], ["deck", "Standfirst", !!f.deck], ["by", "Byline", f.byOn], ["photo", "Photo", !!f.st.photos], ["cap", "Caption", !!(f.pc && f.capOn)], ["text", "Text"]].filter(x => x[2] !== false);
-    const partsBar = `<div class="in-sec parts"><p class="in-t">Parts of this story</p><div class="partbar">${PARTS.map(([v, l]) => `<button data-a="part=${v}" ${P_ === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div><p class="in-s">Or click the part on the page.</p></div>`;
+    const partsBar = `<div class="in-sec parts"><p class="in-t">Parts of this story</p><div class="partbar">${PARTS.map(([v, l]) => `<button data-a="part=${v}" ${P_ === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div><p class="in-s">Or grab the part on the page: drag it to move it, double-click it to change its words. Drag the text to move the whole story.</p></div>`;
     const head = `<div class="in-h"><p class="in-k">Story${f.fr.length > 1 ? ` · frame ${k + 1} of ${f.fr.length}` : ""}</p><h3>${esc(f.title)}</h3><p class="in-s">${esc(f.st.author)} · ${f.st.words} words · ${f.st.photos} photo${f.st.photos === 1 ? "" : "s"}</p></div>`;
     if (P_) {
       const NAME = { head: "Headline", deck: "Standfirst", by: "Byline", photo: "Photo", cap: "Caption", text: "Body text" };
@@ -811,19 +811,21 @@ window.BOEditor = (() => {
     const id = it.dataset.id; const [pg, i] = itemById(id);
     if (!i) return;
     useGrid(pg);
-    // The masthead and page headers: selected and changed in the panel, never moved
-    if (i.kind === "mast" || i.kind === "header") { if (sel !== id) { sel = id; part = null; rerender(); } return; }
+    // Page headers: selected and changed in the panel, never moved
+    if (i.kind === "header") { if (sel !== id) { sel = id; part = null; rerender(); } return; }
     // A story's parts: a click selects one; drag the selected part to move it, its handles to resize it;
     // a double-click edits its words
     const pdh = e.target.closest("[data-ph]");
     if (pdh && sel === id && partOn()) return startPartDrag(e, i, partOn(), pdh.dataset.ph);
     const pe = !hd && !preview && e.target.closest("[data-part]");
     const newPart = pe ? pe.dataset.part : null;
-    if (i.kind === "frame" && newPart && sel === id && newPart === partOn()) {
-      const dbl = lastDown && lastDown.id === id && lastDown.part === newPart && Date.now() - lastDown.t < 450;
+    // Every part of a story (headline, standfirst, byline, photo, caption) is grabbed directly: press and drag moves
+    // that part, even when it was not selected yet. The text is the story's body: dragging it moves the whole story.
+    if (i.kind === "frame" && newPart) {
+      const dbl = sel === id && partOn() === newPart && lastDown && lastDown.id === id && lastDown.part === newPart && Date.now() - lastDown.t < 450;
       lastDown = { id, part: newPart, t: Date.now() };
       if (dbl) { lastDown = null; e.preventDefault(); return beginEdit(i, newPart); }
-      if (newPart !== "text") return startPartDrag(e, i, newPart, null);
+      if (newPart !== "text") { sel = id; part = newPart; partFor = id; return startPartDrag(e, i, newPart, null); }
     } else lastDown = { id, part: newPart, t: Date.now() };
     if (i.kind === "frame" && (newPart !== partOn() || sel !== id)) { part = newPart; partFor = id; }
     if (sel !== id) { sel = id; rerender(); if (!hd) startDrag(e, pg, i, null); return; }
@@ -898,7 +900,7 @@ window.BOEditor = (() => {
     window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
   }
   function startDrag(e, pg, i, h) {
-    if (i.kind === "mast" || i.kind === "header") return;
+    if (i.kind === "header") return;
     e.preventDefault();
     const [x0, y0] = toPt(e);
     drag = { pg, i, h, x0, y0, orig: { ...i }, before: snapshot(), moved: false };
@@ -909,7 +911,7 @@ window.BOEditor = (() => {
     if (!drag) return;
     useGrid(drag.pg);
     const [x, y] = toPt(e), dxp = x - drag.x0, dyp = y - drag.y0;
-    const o = drag.orig, i = drag.i, isF = onText(i), fx = i.kind === "fixed";
+    const o = drag.orig, i = drag.i, isF = onText(i), fx = i.kind === "fixed" || i.kind === "mast";
     // Frames and boxes snap to text columns; weekly features to ad columns; ads move by 2 ad cols (one text column)
     const colPt = isF ? K.TCOL_W + K.TGUT : fx ? (K.LIVE_W + K.TGUT) / K.COLS : (K.LIVE_W + K.TGUT) / K.COLS * 2;
     const dc = Math.round(dxp / colPt), dr = Math.round(dyp / K.AGATE);
