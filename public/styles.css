@@ -444,3 +444,11 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .layout-only #nav button:not(.proto), .layout-only #nav .nav-sep:not(.proto) { display: none; }
 /* Print production on a real issue: the page editor's History menu (earlier saves). */
 .ed-top select.tb{width:auto;max-width:120px;flex:0 0 auto;border-color:#4a4b51;background:var(--c2,transparent);font:inherit}
+/* Page templates in the page editor (a real issue). */
+.in-sel{width:100%;margin:2px 0 8px;padding:6px 8px;border-radius:6px;border:1px solid #4a4b51;background:transparent;color:inherit;font:inherit}
+.tpl-prev{position:relative;width:110px;aspect-ratio:756/1008;margin:4px 0 8px;background:#f4f1ea;border-radius:2px;outline:1px solid #4a4b51}
+.tpl-prev i{position:absolute;background:rgba(120,150,230,.55);outline:1px solid #fff}
+.tpl-prev i.ad{background:rgba(70,70,70,.55)}
+.tpl-save{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
+.tpl-save input{width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid #4a4b51;background:transparent;color:inherit;font:inherit}
+.tb-prov{margin-left:8px;padding:2px 8px;border-radius:10px;background:#5a4a1a;color:#f3d98a;font-size:12px;white-space:nowrap}

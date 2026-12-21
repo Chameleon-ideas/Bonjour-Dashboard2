@@ -1,0 +1,726 @@
+{
+ "paper": "metropolitain",
+ "templates": [
+  {
+   "id": "metropolitain-2026-12-03-p1",
+   "name": "Front page · 12/03 · 1 story, 1 photo",
+   "front": true,
+   "source": "InDesign, page 1",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 5,
+       "y": 24,
+       "h": 176
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p2",
+   "name": "Page 2 · 12/03 · 3 stories, 3 photos",
+   "front": false,
+   "source": "InDesign, page 2",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 5,
+       "h": 195
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 3,
+       "w": 2,
+       "y": 5,
+       "h": 124
+      },
+      {
+       "t": 2,
+       "w": 1,
+       "y": 6,
+       "h": 116
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 2,
+       "w": 1,
+       "y": 127,
+       "h": 73
+      },
+      {
+       "t": 3,
+       "w": 2,
+       "y": 129,
+       "h": 71
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p3",
+   "name": "Page 3 · 12/03 · 1 story, 1 ad, 3 photos",
+   "front": false,
+   "source": "InDesign, page 3",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 6,
+       "h": 81
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 6,
+       "h": 194
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 0,
+     "w": 4,
+     "y": 93,
+     "h": 107
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p4",
+   "name": "Page 4 · 12/03 · 2 stories, 4 photos",
+   "front": false,
+   "source": "InDesign, page 4",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 6,
+       "h": 59
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 6,
+       "h": 194
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 67,
+       "h": 133
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p5",
+   "name": "Page 5 · 12/03 · 2 stories, 1 ad, 3 photos",
+   "front": false,
+   "source": "InDesign, page 5",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 6,
+       "h": 138
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 6,
+       "h": 109
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 145,
+       "h": 55
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 4,
+     "w": 6,
+     "y": 115,
+     "h": 85
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p6",
+   "name": "Page 6 · 12/03 · 1 story, 1 ad, 1 photo",
+   "front": false,
+   "source": "InDesign, page 6",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 3,
+       "y": 6,
+       "h": 89
+      },
+      {
+       "t": 3,
+       "w": 2,
+       "y": 6,
+       "h": 94
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 0,
+     "w": 10,
+     "y": 100,
+     "h": 100
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p7",
+   "name": "Page 7 · 12/03 · 1 story, 1 ad, 2 photos",
+   "front": false,
+   "source": "InDesign, page 7",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 7,
+       "h": 193
+      },
+      {
+       "t": 2,
+       "w": 1,
+       "y": 7,
+       "h": 72
+      },
+      {
+       "t": 3,
+       "w": 2,
+       "y": 7,
+       "h": 78
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 4,
+     "w": 6,
+     "y": 85,
+     "h": 115
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p8",
+   "name": "Page 8 · 12/03 · 1 story, 1 ad, 2 photos",
+   "front": false,
+   "source": "InDesign, page 8",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 3,
+       "y": 6,
+       "h": 106
+      },
+      {
+       "t": 3,
+       "w": 2,
+       "y": 6,
+       "h": 194
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 0,
+     "w": 6,
+     "y": 117,
+     "h": 83
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p9",
+   "name": "Page 9 · 12/03 · 1 story, 2 photos",
+   "front": false,
+   "source": "InDesign, page 9",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 5,
+       "y": 7,
+       "h": 193
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-03-p12",
+   "name": "Page 12 · 12/03 · 1 story, 1 ad, 2 photos",
+   "front": false,
+   "source": "InDesign, page 12",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 6,
+       "h": 93
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 6,
+       "h": 94
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 0,
+     "w": 10,
+     "y": 100,
+     "h": 100
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p1",
+   "name": "Front page · 12/10 · 1 story, 1 photo",
+   "front": true,
+   "source": "InDesign, page 1",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 5,
+       "y": 24,
+       "h": 176
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p2",
+   "name": "Page 2 · 12/10 · 3 stories, 2 photos",
+   "front": false,
+   "source": "InDesign, page 2",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 5,
+       "h": 195
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 2,
+       "w": 2,
+       "y": 5,
+       "h": 116
+      },
+      {
+       "t": 4,
+       "w": 1,
+       "y": 5,
+       "h": 172
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 2,
+       "w": 2,
+       "y": 121,
+       "h": 79
+      },
+      {
+       "t": 4,
+       "w": 1,
+       "y": 177,
+       "h": 23
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p3",
+   "name": "Page 3 · 12/10 · 2 stories, 4 photos",
+   "front": false,
+   "source": "InDesign, page 3",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 5,
+       "h": 33
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 5,
+       "h": 195
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 40,
+       "h": 160
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p4",
+   "name": "Page 4 · 12/10 · 3 stories, 4 photos",
+   "front": false,
+   "source": "InDesign, page 4",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 2,
+       "w": 3,
+       "y": 5,
+       "h": 195
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 121,
+       "h": 79
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 6,
+       "h": 115
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p5",
+   "name": "Page 5 · 12/10 · 1 story, 2 ads, 2 photos",
+   "front": false,
+   "source": "InDesign, page 5",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 1,
+       "y": 5,
+       "h": 128
+      },
+      {
+       "t": 1,
+       "w": 1,
+       "y": 5,
+       "h": 195
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 5,
+       "h": 110
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 4,
+     "w": 6,
+     "y": 115,
+     "h": 85
+    },
+    {
+     "kind": "ad",
+     "x": 0,
+     "w": 2,
+     "y": 139,
+     "h": 61
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p6",
+   "name": "Page 6 · 12/10 · 2 stories, 1 ad, 2 photos",
+   "front": false,
+   "source": "InDesign, page 6",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 2,
+       "w": 3,
+       "y": 18,
+       "h": 182
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 5,
+       "h": 87
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 5,
+       "h": 13
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 0,
+     "w": 4,
+     "y": 92,
+     "h": 108
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p7",
+   "name": "Page 7 · 12/10 · 1 story, 1 ad, 2 photos",
+   "front": false,
+   "source": "InDesign, page 7",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 5,
+       "h": 195
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 5,
+       "h": 80
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 4,
+     "w": 6,
+     "y": 85,
+     "h": 115
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p8",
+   "name": "Page 8 · 12/10 · 2 stories, 1 ad, 2 photos",
+   "front": false,
+   "source": "InDesign, page 8",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 5,
+       "h": 165
+      },
+      {
+       "t": 2,
+       "w": 3,
+       "y": 5,
+       "h": 112
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 2,
+       "y": 171,
+       "h": 29
+      }
+     ]
+    },
+    {
+     "kind": "ad",
+     "x": 4,
+     "w": 6,
+     "y": 117,
+     "h": 83
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p9",
+   "name": "Page 9 · 12/10 · 1 story, 2 photos",
+   "front": false,
+   "source": "InDesign, page 9",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 5,
+       "y": 5,
+       "h": 195
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metropolitain-2026-12-10-p12",
+   "name": "Page 12 · 12/10 · 2 stories, 2 photos",
+   "front": false,
+   "source": "InDesign, page 12",
+   "slots": [
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 1,
+       "w": 3,
+       "y": 24,
+       "h": 176
+      },
+      {
+       "t": 0,
+       "w": 1,
+       "y": 79,
+       "h": 121
+      },
+      {
+       "t": 4,
+       "w": 1,
+       "y": 79,
+       "h": 121
+      }
+     ]
+    },
+    {
+     "kind": "story",
+     "frames": [
+      {
+       "t": 0,
+       "w": 1,
+       "y": 5,
+       "h": 74
+      },
+      {
+       "t": 1,
+       "w": 3,
+       "y": 5,
+       "h": 16
+      },
+      {
+       "t": 4,
+       "w": 1,
+       "y": 5,
+       "h": 74
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

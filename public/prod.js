@@ -79,7 +79,14 @@ window.BOProd = (() => {
 
   // Fixed weekly furniture measured from the two editions: [page, adCol, row, adCols, rows, label, kind]
   const HEADER_ROWS = 5; // page header band (y 30-51 pt) before the first headline at about 62 pt
-  function furniture(N) {
+  // One design per paper: masthead, running heads and fixed features. Le Métropolitain's is measured from its InDesign
+  // issues; the other papers use it, marked provisional, until their own files arrive (then: their own entry here).
+  const DESIGNS = {
+    metro: { source: "Measured from Le Métropolitain's InDesign issues (3 and 10 Dec 2026)", furniture: furnitureMetro },
+  };
+  const designOf = paperId => DESIGNS[paperId] ? { ...DESIGNS[paperId], provisional: false } : { ...DESIGNS.metro, provisional: true };
+  const furniture = (N, paperId) => designOf(paperId).furniture(N);
+  function furnitureMetro(N) {
     const f = [[1, 0, 0, 10, 23, `Masthead · ${window.BOReal && window.BOReal.data ? window.BOReal.mastDate() : "Le jeudi 17 décembre 2026 · Vol. 34 no 40"}`, "mast"]];
     for (let n = 2; n <= N; n++) f.push([n, 0, 0, 10, HEADER_ROWS, "Page header", "header"]);
     f.push([2, 0, HEADER_ROWS, 4, LINES - HEADER_ROWS, "Éphémérides", "fixed"]);
@@ -142,6 +149,13 @@ window.BOProd = (() => {
   }
   const needColPt = s => s.words / WPL * LEAD + 2.5 * (HEAD_LEAD * 2 + 12) + (s.photos ? 2 * (tw(2) * 0.6 + 26) : 0);
 
+  /** Page templates for a real issue (printlive.js), or null: then the automatic layout invents the pages. */
+  function templatesFor(issue) {
+    const R = window.BOReal;
+    if (!R || issue !== R.data || !R.templates || !R.templates.length) return null;
+    return R.templates.filter(t => Array.isArray(t.slots) && t.slots.length);
+  }
+
   // ---------- Layout engine (demo version of the real one) ----------
   function layout(issue, opts) {
     const { paper, ads, stories } = issue;
@@ -151,15 +165,46 @@ window.BOProd = (() => {
     const occupy = (pg, x, y, w, h) => { for (let c = x; c < x + w; c++) pg.grid[c].fill(1, y, y + h); };
     const free = (pg, x, y, w, h) => { if (x < 0 || y < 0 || x + w > COLS || y + h > LINES) return false; for (let c = x; c < x + w; c++) for (let l = y; l < y + h; l++) if (pg.grid[c][l]) return false; return true; };
     const used = pg => pg.grid.reduce((s, col) => s + col.reduce((a, b) => a + b, 0), 0);
-    const fullPages = new Set(furniture(N).filter(f => f[3] === 10 && f[4] >= LINES - HEADER_ROWS).map(f => f[0]));
+    const fullPages = new Set(furniture(N, paper.id).filter(f => f[3] === 10 && f[4] >= LINES - HEADER_ROWS).map(f => f[0]));
 
-    furniture(N).forEach(([n, x, y, w, h, label, kind]) => { const pg = pages[n - 1]; if (!pg) return; occupy(pg, x, y, w, h); pg.items.push({ type: kind, x, y, w, h, label }); });
+    furniture(N, paper.id).forEach(([n, x, y, w, h, label, kind]) => { const pg = pages[n - 1]; if (!pg) return; occupy(pg, x, y, w, h); pg.items.push({ type: kind, x, y, w, h, label }); });
 
     // Ads: biggest first; colour ads onto colour pages; stacked from the bottom, aligned to text columns.
     const r = rng(7 + opts.version * 101);
     const preferRight = opts.version % 2 === 0;
     const placed = [], unplaced = [];
-    const sorted = ads.filter(a => a.file !== "missing").sort((a, b) => SIZES[b.size][0][0] * SIZES[b.size][0][1] - SIZES[a.size][0][0] * SIZES[a.size][0][1]);
+    const T = templatesFor(issue);
+    const fitsSlot = (s, w, h) => s.w === w && Math.abs(s.h - h) <= 20;
+    const orderOf = list => list.map((t, i) => list[(i + opts.version * 3) % list.length]); // each version starts elsewhere
+    let remainingAds = ads.filter(a => a.file !== "missing");
+    if (T) {
+      // A page takes the first template (in this version's order) that has a free slot for the ad; the ad sits at the
+      // slot's bottom, in the rate-card shape that matches it.
+      const inner = orderOf(T.filter(t => !t.front));
+      remainingAds = remainingAds.sort((a, b) => SIZES[b.size][0][0] * SIZES[b.size][0][1] - SIZES[a.size][0][0] * SIZES[a.size][0][1]).filter(ad => {
+        const wantColour = ad.colour && opts.plate;
+        const candidates = pages.filter(pg => pg.n !== 1 && pg.n !== 2 && !fullPages.has(pg.n) && (wantColour ? pg.colour : true))
+          .sort((a, b) => (wantColour ? 0 : (a.colour - b.colour)) || ((a.tpl ? 0 : 1) - (b.tpl ? 0 : 1)));
+        for (const pg of candidates) {
+          for (const t of pg.tpl ? [pg.tpl] : inner) {
+            for (const [k, sl] of t.slots.entries()) {
+              if (sl.kind !== "ad" || (pg.usedSlots && pg.usedSlots.has(k))) continue;
+              const shape = SIZES[ad.size].find(([w, h]) => fitsSlot(sl, w, h));
+              if (!shape) continue;
+              const [w, h] = shape, y = Math.min(LINES - h, sl.y + sl.h - h);
+              if (!free(pg, sl.x, y, w, h)) continue;
+              pg.tpl = t; (pg.usedSlots = pg.usedSlots || new Set()).add(k);
+              occupy(pg, sl.x, y, w, h);
+              pg.items.push({ type: "ad", x: sl.x, y, w, h, ad, printsBW: ad.colour && !pg.colour });
+              placed.push({ ad, page: pg.n, x: sl.x, y, w, h });
+              return false;
+            }
+          }
+        }
+        return true; // no template slot: placed by the usual search below
+      });
+    }
+    const sorted = remainingAds.sort((a, b) => SIZES[b.size][0][0] * SIZES[b.size][0][1] - SIZES[a.size][0][0] * SIZES[a.size][0][1]);
     sorted.forEach(ad => {
       const wantColour = ad.colour && opts.plate;
       const candidates = pages.filter(pg => pg.n !== 1 && pg.n !== 2 && !fullPages.has(pg.n) && (wantColour ? pg.colour : true))
@@ -198,6 +243,9 @@ window.BOProd = (() => {
     };
     const colPt = g => g.w * g.h * AGATE;
     const capacity = pg => regionsOf(pg).reduce((s, g) => s + colPt(g), 0);
+    if (T) {
+      storiesFromTemplates(T);
+    } else {
     const pageStories = pages.map(() => []);
     const queue = stories.filter(s => s.status === "Ready");
     const front = queue.find(s => s.front);
@@ -228,6 +276,57 @@ window.BOProd = (() => {
       const top = pg.items.filter(it => it.type === "story")[0]; // side columns continue the top story
       regs.slice(1).forEach(g => { if (colPt(g) > 250) top.extra.push(g); else pg.items.push({ type: "gap", ...g }); });
     });
+
+    }
+
+    // Pages from templates: each page without one yet takes the next template with no ad slot left empty (ads are
+    // placed already). Story slots keep the cells still free; the longest stories take the biggest slots.
+    function storiesFromTemplates(T) {
+      const fronts = orderOf(T.filter(t => t.front)), inner = orderOf(T.filter(t => !t.front));
+      let k = 0;
+      pages.forEach(pg => {
+        if (fullPages.has(pg.n) || pg.tpl) return;
+        const list = pg.n === 1 ? fronts : inner;
+        if (!list.length) return;
+        const noAds = list.filter(t => !t.slots.some(sl => sl.kind === "ad"));
+        pg.tpl = (noAds.length ? noAds : list)[k++ % (noAds.length || list.length)];
+      });
+      const slots = [];
+      pages.forEach(pg => {
+        if (!pg.tpl) return;
+        pg.tpl.slots.forEach(sl => {
+          if (sl.kind !== "story") return;
+          const frames = sl.frames.map(f => clipFree(pg, f)).filter(Boolean);
+          if (frames.length) slots.push({ pg, frames, area: frames.reduce((n, f) => n + f.w * f.h, 0) });
+        });
+      });
+      slots.sort((a, b) => b.area - a.area);
+      const queue = stories.filter(s => s.status === "Ready");
+      const front = queue.find(s => s.front);
+      const rest = queue.filter(s => s !== front).sort((a, b) => b.words - a.words);
+      const put = (slot, story) => {
+        if (slot.frames.some(f => !freeT(slot.pg, f))) return false;
+        slot.frames.forEach(f => occupy(slot.pg, 2 * f.t, f.y, 2 * f.w, f.h));
+        const [head, ...extra] = slot.frames;
+        slot.pg.items.push({ type: "story", t: head.t, w: head.w, y: head.y, h: head.h, story, extra });
+        return true;
+      };
+      const used = new Set();
+      if (front) { const s = slots.find(x => x.pg.n === 1); if (s && put(s, front)) used.add(s); }
+      rest.forEach(story => { const s = slots.find(x => !used.has(x) && x.pg.n !== 1); if (s && put(s, story)) used.add(s); });
+      pages.forEach(pg => regionsOf(pg).forEach(g => pg.items.push({ type: "gap", ...g })));
+    }
+    // The part of a template frame still free on this page: its longest free run of rows across all its columns.
+    function clipFree(pg, f) {
+      let best = null, s = null;
+      for (let y = f.y; y <= f.y + f.h; y++) {
+        const ok = y < f.y + f.h && freeT(pg, { t: f.t, w: f.w, y, h: 1 });
+        if (ok && s === null) s = y;
+        if (!ok && s !== null) { if (!best || y - s > best.h) best = { t: f.t, w: f.w, y: s, h: y - s }; s = null; }
+      }
+      return best && best.h >= 12 ? best : null;
+    }
+    function freeT(pg, f) { return free(pg, 2 * f.t, f.y, 2 * f.w, f.h); }
 
     pages.forEach(pg => pg.items.filter(it => it.type === "story").forEach(it => {
       Object.assign(it, fitBlock(it.story, it.w, it.h * AGATE, it.extra.reduce((s, g) => s + colPt(g), 0), pg.n === 1));
@@ -311,7 +410,7 @@ window.BOProd = (() => {
   function header(issue) {
     const R = window.BOReal;
     if (R) return `<div class="card span-12 pp-bar"><div class="pp-tabs"><button aria-pressed="true" title="${esc(issue.paper.name)}"><img src="${issue.paper.logo}" alt="${esc(issue.paper.name)}"></button></div>
-      <div class="pp-issue"><b>Edition of ${R.dayLong(issue.paper.date)} · ${issue.paper.pages} pages</b><span>Ad deadline ${R.dayShort(issue.paper.adDeadline)} · Printer ${R.dayShort(issue.paper.printerDeadline)} · <a href="/print/${encodeURIComponent(R.id)}">Back to the issue plan</a></span></div></div>`;
+      <div class="pp-issue"><b>Edition of ${R.dayLong(issue.paper.date)} · ${issue.paper.pages} pages${designOf(issue.paper.id).provisional ? ' <span class="tag" title="This paper\'s own InDesign files have not come yet: pages use Le Métropolitain\'s design.">Provisional design</span>' : ""}${templatesFor(issue) ? ` <span class="tag">${templatesFor(issue).length} page templates</span>` : ""}</b><span>Ad deadline ${R.dayShort(issue.paper.adDeadline)} · Printer ${R.dayShort(issue.paper.printerDeadline)} · <a href="/print/${encodeURIComponent(R.id)}">Back to the issue plan</a></span></div></div>`;
     const tabs = PRINT_PAPERS.map(p => `<button data-pp="${p.id}" ${p.id === S.paper ? 'aria-pressed="true"' : ""} aria-label="${p.name}" title="${p.name}"><img src="${p.logo}" alt="${p.name}"></button>`).join("");
     return `<div class="card span-12 pp-bar"><div class="pp-tabs">${tabs}</div>
       <div class="pp-issue"><b>Edition of Thursday, December 17</b><span>Ad deadline Fri Dec 11 · Printer Wed Dec 16, 3 p.m.</span></div></div>`;
@@ -520,6 +619,6 @@ window.BOProd = (() => {
   }
 
   return { production, builder, learned, onClick,
-    _x: { realWaiting, issueFor, layout, pageSVG, S, PRINT_PAPERS, SIZES, inch, esc,
+    _x: { designOf, realWaiting, issueFor, layout, pageSVG, S, PRINT_PAPERS, SIZES, inch, esc,
       K: { PAGE_W, PAGE_H, LIVE_X, LIVE_Y, LIVE_W, LIVE_H, COLS, LINES, AGATE, TCOLS, TCOL_W, TGUT, LEAD, WPL, HEAD_PT, HEAD_LEAD, FRONT_PT, FRONT_LEAD, HEADER_ROWS }, tx, tw, ay, adX, adW } };
 })();

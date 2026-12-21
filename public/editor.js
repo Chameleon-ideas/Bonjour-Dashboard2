@@ -255,6 +255,7 @@ window.BOEditor = (() => {
         <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
         <div class="in-sec"><p class="in-t">Page</p><div class="row2"><span>Format</span><b>11 × 15 in</b></div><div class="row2"><span>Grid</span><b>5 text cols · 10 ad cols</b></div><div class="row2"><span>Body</span><b>Calisto 10.5/12</b></div></div>
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
+        ${templateSection(p)}
         <p class="in-tip">Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
     }
     if (i.kind === "frame") {
@@ -299,7 +300,7 @@ window.BOEditor = (() => {
     const X = P(), S = X.S, n = allIssues();
     return `<div class="ed-top">
       <button class="tb back" data-a="back" title="Back to the edition">←</button>
-      <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>${R() ? R().dayShort(D.issue.paper.date) : "17 déc. 2026"}</span></div>
+      <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>${R() ? R().dayShort(D.issue.paper.date) : "17 déc. 2026"}</span></div>${R() && P().designOf(D.issue.paper.id).provisional ? '<span class="tb-prov" title="This paper\'s own InDesign files have not come yet: pages use Le Métropolitain\'s design.">Provisional design</span>' : ""}
       <span class="tb-sep"></span>
       <button class="tb" data-a="undo" title="Undo (⌘Z)" ${undo.length ? "" : "disabled"}>↶</button><button class="tb" data-a="redo" title="Redo (⇧⌘Z)" ${redo.length ? "" : "disabled"}>↷</button>
       <span class="tb-sep"></span>
@@ -440,6 +441,70 @@ window.BOEditor = (() => {
     }
     rerender();
   }
+  // ---------- Page templates (a real issue only: printlive.js loads them) ----------
+  let tplPick = "", tplName = "";
+  const templates = () => (R() && R().templates) || [];
+  const tplOf = id => templates().find(t => t.id === id);
+  /** A small picture of a template: stories in blue, ads in grey, on the live area. */
+  function tplPreview(t) {
+    const pc = (v, n) => (v / n * 100).toFixed(2) + "%";
+    const boxes = t.slots.flatMap(sl => sl.kind === "ad"
+      ? [`<i class="ad" style="left:${pc(sl.x, K.COLS)};width:${pc(sl.w, K.COLS)};top:${pc(sl.y, K.LINES)};height:${pc(sl.h, K.LINES)}"></i>`]
+      : sl.frames.map(f => `<i style="left:${pc(f.t, K.TCOLS)};width:${pc(f.w, K.TCOLS)};top:${pc(f.y, K.LINES)};height:${pc(f.h, K.LINES)}"></i>`));
+    return `<div class="tpl-prev" aria-hidden="true">${boxes.join("")}</div>`;
+  }
+  function templateSection(p) {
+    if (!R()) return "";
+    const list = templates().filter(t => !!t.front === (p.n === 1));
+    if (!list.some(t => t.id === tplPick)) tplPick = list[0] ? list[0].id : "";
+    const t = tplOf(tplPick);
+    const team = list.filter(x => !x.builtIn), built = list.filter(x => x.builtIn);
+    const opt = x => `<option value="${esc(x.id)}" ${x.id === tplPick ? "selected" : ""}>${esc(x.name)}</option>`;
+    const borrowed = built[0] && built[0].borrowedFrom;
+    return `<div class="in-sec"><p class="in-t">Page template</p>
+      ${list.length ? `<select class="in-sel" data-a="tplpick" aria-label="Template for page ${p.n}">${team.length ? `<optgroup label="Saved by the team">${team.map(opt).join("")}</optgroup>` : ""}${built.length ? `<optgroup label="${borrowed ? `From ${esc(borrowed)}'s InDesign issues` : "From InDesign issues"}">${built.map(opt).join("")}</optgroup>` : ""}</select>
+      ${t ? tplPreview(t) : ""}
+      <div class="in-act"><button class="mini" data-a="tplapply">Apply to page ${p.n}</button>${t && !t.builtIn ? `<button class="mini" data-a="tplhide" title="Remove this template from the team's list">Remove</button>` : ""}</div>
+      <p class="in-tip">Applying puts this page's stories and ads back in the Inbox, then fills the template: ads into slots of their size, the longest stories into the biggest slots.</p>` : `<p class="in-tip">No ${p.n === 1 ? "front-page " : ""}templates yet for this paper.</p>`}
+      <div class="tpl-save"><input data-a="tplname" maxlength="80" placeholder="Name, e.g. Sports page" value="${esc(tplName)}" aria-label="Template name"><button class="mini" data-a="tplsave">Save page as template</button></div></div>`;
+  }
+  /** Fills a page from a template: what was on it goes back to the Inbox first. */
+  function applyTemplate(pg, t) {
+    const sids = new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid));
+    sids.forEach(sid => { D.pages.forEach(p => (p.items = p.items.filter(x => x.sid !== sid))); if (!D.inbox.stories.includes(sid)) D.inbox.stories.push(sid); });
+    pg.items.filter(i => i.kind === "ad").forEach(i => { if (!D.inbox.ads.includes(i.aid)) D.inbox.ads.push(i.aid); });
+    pg.items = pg.items.filter(i => i.kind !== "ad");
+    let ads = 0, stories = 0;
+    t.slots.filter(sl => sl.kind === "ad").forEach(sl => {
+      for (const a of D.inbox.ads.map(adOf)) {
+        if (!a || a.file === "missing") continue;
+        const sh = P().SIZES[a.size].find(([w, h]) => w === sl.w && Math.abs(h - sl.h) <= 20);
+        if (!sh) continue;
+        const cand = { kind: "ad", x: sl.x, w: sh[0], y: Math.min(K.LINES - sh[1], sl.y + sl.h - sh[1]), h: sh[1] };
+        if (!fits(pg, cand)) continue;
+        pg.items.push({ id: "a" + uid++, aid: a.id, ...cand }); D.inbox.ads = D.inbox.ads.filter(x => x !== a.id); ads++; return;
+      }
+    });
+    const area = sl => sl.frames.reduce((n, f) => n + f.w * f.h, 0);
+    const slots = t.slots.filter(sl => sl.kind === "story").sort((a, b) => area(b) - area(a));
+    const queue = D.inbox.stories.map(story).filter(st => st && st.status === "Ready" && (pg.n === 1 || !st.front))
+      .sort((a, b) => (b.front ? 1 : 0) - (a.front ? 1 : 0) || b.words - a.words);
+    slots.forEach(sl => {
+      const fr = sl.frames.filter(f => fits(pg, { kind: "frame", ...f }));
+      if (!fr.length || !queue.length) return;
+      const st = queue.shift();
+      fr.forEach(f => { if (fits(pg, { kind: "frame", ...f })) pg.items.push({ id: "f" + uid++, kind: "frame", sid: st.id, seq: D.seq++, t: f.t, w: f.w, y: f.y, h: f.h }); });
+      D.inbox.stories = D.inbox.stories.filter(x => x !== st.id); stories++;
+    });
+    return { ads, stories };
+  }
+  /** This page's stories and ads as template slots. */
+  function slotsOf(pg) {
+    const by = {};
+    pg.items.filter(i => i.kind === "frame").sort((a, b) => a.seq - b.seq).forEach(i => (by[i.sid] = by[i.sid] || []).push({ t: i.t, w: i.w, y: i.y, h: i.h }));
+    return [...Object.values(by).map(frames => ({ kind: "story", frames: frames.slice(0, 8) })), ...pg.items.filter(i => i.kind === "ad").map(i => ({ kind: "ad", x: i.x, w: i.w, y: i.y, h: i.h }))].slice(0, 24);
+  }
+
   function firstFree(pg, minRows = 30) { return freeAreas(pg).filter(a => a.h >= minRows).sort((a, b) => b.h - a.h)[0]; }
   function act(a, val) {
     const X = P(), S = X.S;
@@ -459,6 +524,20 @@ window.BOEditor = (() => {
       case "preview": preview = !preview; sel = null; break;
       case "plate": S.plate = !S.plate; sel = null; window.BOToast(`Colour plate ${S.plate ? "on" : "off"}: a fresh draft for this setting.`); break;
       case "save": if (R()) R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }).then(rerender); return;
+      case "tplapply": {
+        const t = tplOf(tplPick); if (!t) return;
+        commit(); const n = applyTemplate(page(), t); sel = null;
+        window.BOToast(`Template applied: ${n.stories} stor${n.stories === 1 ? "y" : "ies"} and ${n.ads} ad${n.ads === 1 ? "" : "s"} placed. The rest is in the Inbox.`);
+        break;
+      }
+      case "tplsave": {
+        const name = tplName.trim(), slots = slotsOf(page());
+        if (!name) { window.BOToast("Give the template a name first."); return; }
+        if (!slots.some(sl => sl.kind === "story")) { window.BOToast("Put at least one story on the page first."); return; }
+        R().saveTemplate(name, slots, page().n === 1).then(ok => { if (ok) { tplName = ""; tplPick = R().templates[0].id; } rerender(); });
+        return;
+      }
+      case "tplhide": R().hideTemplate(tplPick).then(() => { tplPick = ""; rerender(); }); return;
       case "approve": if (R()) R().dirty = true; page().approved = !page().approved; if (page().approved) window.BOToast(`Page ${pageN} approved.`); break;
       case "export": { const open = D.pages.filter(p => !p.approved).length; window.BOToast(open ? `${open} page${open > 1 ? "s" : ""} still to approve before sending.` : "In the live tool this checks every page and sends the printer PDF."); return; }
       case "nextissue": {
@@ -504,6 +583,7 @@ window.BOEditor = (() => {
     const s = e.target.closest("[data-sel]"); if (s) { sel = s.dataset.sel; return rerender(); }
   }
   function onInput(e) {
+    if (e.target.dataset.a === "tplname") { tplName = e.target.value; return; }
     if (e.target.dataset.a !== "ph") return;
     const [, i] = itemById(sel); const pr = (D.params[i.sid] = D.params[i.sid] || {});
     if (!e.target._c) { commit(); e.target._c = true; }
@@ -517,6 +597,7 @@ window.BOEditor = (() => {
     const a = e.target.dataset.a; if (!a) return;
     const [pg, i] = sel ? itemById(sel) : [null, null];
     if (a === "ph") return rerender();
+    if (a === "tplpick") { tplPick = e.target.value; return rerender(); }
     if (a === "history" && R() && e.target.value) {
       const rev = +e.target.value;
       return R().loadVersion(rev).then(v => {

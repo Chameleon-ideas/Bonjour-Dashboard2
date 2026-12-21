@@ -7,7 +7,7 @@ window.BOReal = (() => {
   const id = new URLSearchParams(location.search).get("issue");
   if (!id || !/^[a-z]+-\d{4}-\d{2}-\d{2}$/.test(id)) return null;
   const PROTO_ID = { metropolitain: "metro", regional: "regional", rempart: "rempart", laction: "laction" };
-  const R = { id, data: null, failed: "", saved: null, rev: 0, dirty: false, savedBy: "", savedAt: "", versions: [] };
+  const R = { id, data: null, failed: "", saved: null, rev: 0, dirty: false, savedBy: "", savedAt: "", versions: [], templates: [], ownDesign: true, paperId: "" };
 
   const day = (iso, opts) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-CA", { timeZone: "UTC", ...opts });
   R.dayLong = iso => day(iso, { weekday: "long", month: "long", day: "numeric" });
@@ -23,6 +23,13 @@ window.BOReal = (() => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "server");
       const tpl = window.BOProd._x.PRINT_PAPERS.find(p => p.id === PROTO_ID[d.issue.paper]);
+      R.paperId = d.issue.paper;
+      // Page templates: the team's and the built-in ones (from the paper's InDesign issues). Without them the
+      // automatic layout still works as before.
+      try {
+        const t = await (await fetch(`/api/print/templates?paper=${encodeURIComponent(d.issue.paper)}`, { cache: "no-store" })).json();
+        R.templates = t.templates || []; R.ownDesign = t.ownDesign !== false;
+      } catch { R.templates = []; }
       const text = Object.fromEntries(d.texts.map(x => [x.id, [x.summary, x.body].filter(Boolean).join("\n\n")]));
       const ready = d.articles.filter(a => a.ready);
       R.data = {
@@ -61,6 +68,22 @@ window.BOReal = (() => {
     } catch {}
     window.BOToast("That version could not be opened.");
     return null;
+  };
+  /** Saves a page's arrangement as a template for this paper, for the whole team. */
+  R.saveTemplate = async (name, slots, front) => {
+    const r = await fetch("/api/print/templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paper: R.paperId, name, slots, front }) }).catch(() => null);
+    if (!r || !r.ok) { window.BOToast("The template was not saved."); return false; }
+    const { id } = await r.json();
+    R.templates.unshift({ id, name, front, slots, builtIn: false, source: "Saved by you" });
+    window.BOToast(`Template "${name}" saved for the team.`);
+    return true;
+  };
+  R.hideTemplate = async id => {
+    const r = await fetch(`/api/print/templates/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden: true }) }).catch(() => null);
+    if (!r || !r.ok) { window.BOToast("The template was not removed."); return false; }
+    R.templates = R.templates.filter(t => t.id !== id);
+    window.BOToast("Template removed from the list.");
+    return true;
   };
   R.when = iso => new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
 

@@ -44,9 +44,31 @@ Area `print` = editor, sales, admin (`src/lib/newsroom.ts`). Writers have no acc
 - Still sample-only on a real issue: "What we learned", the colour-plate cost figures, the photo and font checks in the
   overview, and the "Export printer PDF" button (step 5).
 
+## Paper designs and page templates (built 2026-12-21, local; 24 API checks + screens on the emulator)
+- **One design per paper** (`DESIGNS` in `public/prod.js`): masthead, running heads, fixed features. Le Métropolitain's
+  is measured from its InDesign issues. Le Régional, Le Rempart and L'Action use it, shown as **Provisional design**,
+  until their own InDesign files arrive. **Needs from the client**: one recent issue of each of the three papers as an
+  InDesign package (with the .idml: File > Export > InDesign Markup).
+- **Built-in templates** from InDesign: `scripts/idml-templates.py` reads an issue's .idml and writes each page's
+  arrangement (story blocks, ad slots; no text or pictures) to `src/lib/printTemplates/<paper>.json`. Le Métropolitain:
+  20 templates from 3 and 10 Dec 2026 (2 front pages; pages 10 and 11 left out, fixed features). Rules: placed PDF =
+  ad, JPEG/TIFF/PNG = photo, EPS = puzzle; headlines, captions and photos join the nearest story; ads take their space
+  first. A paper without its own gets Le Métropolitain's, marked as borrowed. To add a paper: run the script, add the
+  JSON to `BUILT_IN` in `src/server/printTemplates.ts`, and its furniture to `DESIGNS`.
+- **Team templates**: in the page editor, Page template > **Save page as template** (name) keeps the page's story
+  blocks and ad slots for that paper (`printTemplates/{id}`). **Remove** hides it (kept in the database). Editors and
+  admins only; `GET/POST /api/print/templates`, `PATCH /api/print/templates/<id>`. Built-in ones are read-only.
+- **Apply to page**: the page's stories and ads go back to the Inbox, then ads fill ad slots of their rate-card size
+  (within 20 lines) and ready stories fill the story slots, longest first (the front story only on page 1). Undo works.
+- **Automatic layout from templates** (real issues with templates): each ad goes to the first page whose template has a
+  free slot of its size (colour ads on colour pages); other pages take templates without ad slots; the front story
+  takes the front page, the longest stories the biggest slots; what is left goes to the Inbox. "Try another version"
+  starts from other templates. The prototype on sample data is unchanged.
+
 ## Next
 3. Checks on arrival: ad size and colour against the rate card, photo resolution; direct upload for large files.
 4. Owner sign-off: "Ready to print" locks the issue.
 5. Printer PDF. **Needs from the client**: the printer's file spec (PDF version, CMYK, bleed, marks) and whether the
    licensed fonts (Calisto MT and others) may be embedded by our server, or open look-alikes instead.
-Source files: Le Métropolitain printer PDFs (3, 10 Dec 2026) and the InDesign packages with IDML (Downloads, not in git).
+Source files: Le Métropolitain printer PDFs (3, 10 Dec 2026) and the InDesign packages with IDML (Downloads,
+`wetransfer_packages_2026-12-17_1913`, not in git; only the page geometry is kept, in `src/lib/printTemplates/`).
