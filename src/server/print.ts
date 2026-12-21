@@ -388,3 +388,56 @@ export async function saveLayout(id: string, i: Record<string, unknown>) {
     return { rev: out.rev, savedBy: out.savedBy, savedAt: out.savedAt };
   });
 }
+
+// ---------- Print package: everything InDesign needs for one issue ----------
+// The browser builds the .zip (public files come one by one, each under the host's 4.5 MB limit); this gives it the
+// texts and the list of files. Approved articles only: articles still at the desk are listed, not packed.
+
+/** Where the saved page plan put each story and ad: id → page numbers. Empty without a saved plan. */
+function placesOf(doc: string | undefined) {
+  const at: Record<string, number[]> = {};
+  try {
+    const d = JSON.parse(doc ?? "{}") as { pages?: { n: number; items: { kind: string; sid?: string; aid?: string }[] }[] };
+    for (const pg of d.pages ?? [])
+      for (const i of pg.items ?? []) {
+        const k = i.kind === "frame" ? i.sid : i.kind === "ad" ? i.aid : undefined;
+        if (k && !(at[k] ??= []).includes(pg.n)) at[k].push(pg.n);
+      }
+  } catch {
+    /* an unreadable plan: no pages */
+  }
+  return at;
+}
+
+export async function getPackage(id: string) {
+  const me = await requireArea("print");
+  may(me, PLANNERS);
+  const plan = await getIssue(id);
+  const saved = await (await db()).collection("printLayouts").doc(id).get();
+  const places = placesOf(saved.exists ? (saved.data() as { doc: string }).doc : undefined);
+  const articles = await Promise.all(
+    plan.articles
+      .filter((a) => a.ready)
+      .map(async (a) => {
+        const d = (await (await col("articles")).doc(a.id).get()).data() as Article | undefined;
+        return {
+          id: a.id,
+          title: d?.title ?? a.title,
+          summary: d?.summary ?? "",
+          body: d?.body ?? "",
+          author: d?.authorName ?? a.author,
+          category: d?.category ?? "",
+          words: a.words,
+          pages: places[a.id] ?? [],
+          photos: (d?.media ?? []).map((m) => ({ file: m.file, caption: m.caption, credit: m.credit })),
+        };
+      }),
+  );
+  return {
+    issue: { id: plan.issue.id, paper: plan.issue.paper, paperName: printPaper(plan.issue.paper)?.name ?? plan.issue.paper, date: plan.issue.date, pages: plan.issue.pages, adDeadline: plan.issue.adDeadline, printerDeadline: plan.issue.printerDeadline, notes: plan.issue.notes },
+    articles,
+    atDesk: plan.articles.filter((a) => !a.ready).map((a) => ({ title: a.title, author: a.author })),
+    ads: plan.ads.map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, file: a.file ? { name: a.file.name, type: a.file.type } : null, pages: places[a.id] ?? [] })),
+    planned: saved.exists,
+  };
+}

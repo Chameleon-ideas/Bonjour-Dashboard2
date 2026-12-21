@@ -49,6 +49,21 @@ export default function Issues() {
     window.location.assign(`/print/${w.paper}-${w.issueDate}`);
   }
 
+  // Every issue the waiting articles need, in one go (an article for three papers needs three issues).
+  async function createAll() {
+    setBusy(true);
+    const need = [...new Map(waiting.map((w) => [`${w.paper}-${w.issueDate}`, w])).values()];
+    for (const w of need) {
+      const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate, pages: printPaper(w.paper)!.pages });
+      if (r.error && r.error !== "issueExists") {
+        setBusy(false);
+        return setError(r.error);
+      }
+    }
+    setBusy(false);
+    await load();
+  }
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -76,9 +91,16 @@ export default function Issues() {
       )}
       {canPlan && waiting.length > 0 && (
         <Card className="mb-5 border-l-4 border-l-brand">
-          <h2 className="font-semibold">
-            {t.waitingTitle} · {waiting.length}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">
+              {t.waitingTitle} · {waiting.length}
+            </h2>
+            {waiting.length > 1 && (
+              <button onClick={() => void createAll()} disabled={busy} className={btnPrimary}>
+                {t.waitingAll(new Set(waiting.map((w) => `${w.paper}-${w.issueDate}`)).size)}
+              </button>
+            )}
+          </div>
           <p className="mt-1 text-sm text-secondary">{t.waitingHint}</p>
           <ul className="mt-3 divide-y divide-rule text-sm">
             {waiting.map((w) => (

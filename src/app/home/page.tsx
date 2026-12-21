@@ -19,7 +19,7 @@ const T = {
     toFix: "À corriger", toFixHint: "Renvoyés par la rédaction, avec la raison en haut de l'article.",
     drafts: "Vos brouillons", submitted: "Envoyés, en attente de la rédaction",
     desk: "À traiter par vous", moves: { select: "À sélectionner", check: "À vérifier", approve: "À approuver" } as Record<string, string>,
-    issues: "Prochaines éditions", printer: "imprimeur", layout: "Mettre en page", plan2: "Voir le plan",
+    issues: "Prochaines éditions", printer: "imprimeur", layout: "Ouvrir", plan2: "Voir le plan",
     noIssue: "Aucune édition planifiée dans les trois prochaines semaines.",
     missing: "Annonces imprimées sans fichier", missingHint: "L'espace est réservé, le fichier manque.",
     ending: "Campagnes à renouveler", ends: "se termine le",
@@ -32,7 +32,7 @@ const T = {
     toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
     drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
     desk: "Waiting for you", moves: { select: "To select", check: "To check", approve: "To approve" } as Record<string, string>,
-    issues: "Next issues", printer: "printer", layout: "Lay out pages", plan2: "See the plan",
+    issues: "Next issues", printer: "printer", layout: "Open", plan2: "See the plan",
     noIssue: "No issue planned in the next three weeks.",
     missing: "Print ads without their file", missingHint: "The space is held; the file is missing.",
     ending: "Campaigns to renew", ends: "ends",
@@ -202,7 +202,7 @@ export default function Home() {
                       </span>
                     </span>
                     {PLANNERS.includes(me.role) && (
-                      <a href={`/print/${i.id}/pages`} className="text-sm font-semibold underline">
+                      <a href={`/print/${i.id}`} className="text-sm font-semibold underline">
                         {t.layout} →
                       </a>
                     )}

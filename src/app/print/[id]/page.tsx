@@ -5,9 +5,10 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt } from "@/components/printUi";
-import { btnPrimary, Card, inputCls } from "@/components/ui";
+import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { PAGE_COUNTS, printPaper, type Issue, type PrintAdFile } from "@/lib/print";
+import { buildPackage, type PackageData } from "@/lib/printPackage";
 import { api } from "@/lib/store";
 
 interface Plan {
@@ -30,6 +31,31 @@ export default function IssuePlan() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const newsroom = canUse(me, "newsroom");
+  const [pack, setPack] = useState<{ done: number; total: number } | null>(null);
+  const [packMsg, setPackMsg] = useState<{ text: string; warn: boolean } | null>(null);
+
+  // The print package for InDesign: the texts from the server, then each photo and ad file, zipped in the browser.
+  async function download() {
+    setError("");
+    setPackMsg(null);
+    setPack({ done: 0, total: 0 });
+    const d = await api<PackageData>("GET", `/api/print/issues/${encodeURIComponent(id)}/package`);
+    if (d.error) {
+      setPack(null);
+      return setError(d.error);
+    }
+    const r = await buildPackage(d, (done, total) => setPack({ done, total }));
+    const url = URL.createObjectURL(r.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = r.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setPack(null);
+    setPackMsg(r.missing.length ? { text: t.packMissing(r.missing.length), warn: true } : { text: t.packDone(d.articles.length, d.ads.length), warn: false });
+  }
 
   const [tick, setTick] = useState(0);
   const load = () => setTick((n) => n + 1);
@@ -83,15 +109,25 @@ export default function IssuePlan() {
           {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
         </h1>
         {plan.canPlan && (
-          // A plain link: the page editor is a static page (public/pages.html), full screen.
-          <a href={`/print/${encodeURIComponent(issue.id)}/pages`} className={btnPrimary} title={t.openPagesHint}>
-            {t.openPages}
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* A plain link: the page plan is a static page (public/pages.html), full screen. */}
+            <a href={`/print/${encodeURIComponent(issue.id)}/pages`} className={btnGhost} title={t.openPagesHint}>
+              {t.openPages}
+            </a>
+            <button onClick={() => void download()} disabled={!!pack} className={btnPrimary} title={t.packHint}>
+              {pack ? t.packBusy(pack.done, pack.total) : t.pack}
+            </button>
+          </div>
         )}
       </div>
       {error && (
         <p role="alert" className="mb-3 text-sm text-warn">
           {perr(lang, error)}
+        </p>
+      )}
+      {packMsg && (
+        <p role="status" className={`mb-4 rounded-xl px-4 py-3 text-sm ${packMsg.warn ? "bg-warn-tint" : "bg-ok-tint"}`}>
+          {packMsg.text}
         </p>
       )}
 

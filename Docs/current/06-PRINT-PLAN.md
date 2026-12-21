@@ -70,6 +70,20 @@ Area `print` = editor, sales, admin (`src/lib/newsroom.ts`). Writers have no acc
   takes the front page, the longest stories the biggest slots; what is left goes to the Inbox. "Try another version"
   starts from other templates. The prototype on sample data is unchanged.
 
+## Decision 2026-12-21: final layout in InDesign, the Hub delivers a print package
+The browser page editor could not set type like InDesign (text fitting, overflow, headline control), and rebuilding
+InDesign is not the product. Agreed with the user: the Hub plans each issue and hands the layout team a **print
+package**; the page editor stays as **Page plan (preview)** to decide what goes on which page.
+- Issue page: **Download print package** (editors, admins). `GET /api/print/issues/<id>/package` gives the texts, captions,
+  ads and the saved page plan's page numbers; the browser fetches each photo and ad file (each under the host's 4.5 MB
+  limit) and zips them (`src/lib/zip.ts`, stored entries, no dependency; `src/lib/printPackage.ts`).
+- Contents: `LISEZ-MOI.txt` (FR/EN, how to place in InDesign), `edition.txt` (dates, what is missing, articles still at
+  the desk), `plan-des-pages.csv` (Excel, `;`), `articles/NN - pX - title/` (`article.txt` everything, `texte.txt` body
+  one paragraph per line, `legendes.txt`, `photo-N.jpg`), `publicites/pX - advertiser - size.ext` + `liste.csv`.
+  Texts UTF-8 with BOM, CRLF; file names plain ASCII (é → e) so every unzip tool opens them.
+- Also: approved print articles with no issue are listed on Issues and Home with one-click (or "Create all") issues;
+  "+ Add an article" in the page plan takes approved articles of any paper.
+
 ## Next
 3. Checks on arrival: ad size and colour against the rate card, photo resolution; direct upload for large files.
 4. Owner sign-off: "Ready to print" locks the issue.
