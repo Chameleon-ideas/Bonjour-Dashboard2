@@ -14,6 +14,8 @@ window.BOEditor = (() => {
   const docs = {};
   let D = null, sel = null, pageN = 3, zoom = 0, guides = true, baseline = false, preview = false, leftTab = "pages";
   let picking = null, openedEmpty = false;
+  let part = null, partFor = null; // the part of a story clicked (head, deck, by, photo, cap, text), and that story's frame
+  const partOn = () => (part && partFor && partFor === sel ? part : null);
   let stylesOpen = false, stylesBefore = null; // the paper styles panel, and the styles as they were when it opened
   const PAPER_NAMES = { metropolitain: "Le Métropolitain", regional: "Le Régional", rempart: "Le Rempart", laction: "L'Action", bonjour: "Bonjour Ontario" };
   const paperName = id => PAPER_NAMES[id] || id; // "Add an article": null (closed), "loading", or the list
@@ -121,7 +123,8 @@ window.BOEditor = (() => {
   /** A real story set with the paper's styles: measured headline, standfirst, byline, photo and caption, and body text
       flowed through its frames by BOType (whole lines only; what does not fit is overset). */
   function fitReal(sid, st, fr, pr) {
-    const SS = styles();
+    const SS0 = styles(), o = pr.sty || {};
+    const SS = Object.fromEntries(Object.keys(SS0).map(k => [k, { ...SS0[k], ...(o[k] || {}) }]));
     const head = fr[0].i, front = fr[0].p.n === 1, cols = head.w, W = tw(cols);
     const size = pr.head || (front ? SS.head.front : SS.head.size), lead = Math.round(size * (front ? 0.92 : 0.99) * 100) / 100;
     const title = (pr.headText || "").trim() || st.title;
@@ -242,22 +245,23 @@ window.BOEditor = (() => {
     const idx = f.fr.findIndex(x => x.i === i), isHead = idx === 0, isLast = idx === f.fr.length - 1;
     const pr = D.params[i.sid] || {};
     let inner = "";
+    const ps = k => (sel === i.id && partOn() === k ? " psel" : ""); // the selected part is outlined
     const colTop = isHead ? f.colTop : Array(i.w).fill(0);
     if (isHead) {
       if (f.pc) {
         const m = f.media, fitMode = pr.fitMode === "fit" ? "contain" : "cover", crop = pr.crop || "center";
         const img = m ? `<img src="/api/newsroom/media/${encodeURIComponent(m.file)}" alt="" style="object-fit:${fitMode};object-position:${crop};filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
-        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}" style="left:0;top:${f.photoY}px;width:${f.pw}px;height:${f.photoH}px">${img}<span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span></div>`;
-        if (f.capOn) inner += `<div class="cap" style="left:0;top:${f.photoY + f.photoH + 4}px;width:${f.pw}px;${f.capCss}">${esc(f.capText)}</div>`;
+        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}${ps("photo")}" data-part="photo" style="left:0;top:${f.photoY}px;width:${f.pw}px;height:${f.photoH}px">${img}<span>${f.pc} col · ${pg.colour ? "CMYK" : "grayscale"}</span>${sel === i.id && partOn() === "photo" ? '<i class="ph-h" data-phh="1" title="Drag to change the photo height"></i>' : ""}</div>`;
+        if (f.capOn) inner += `<div class="cap${ps("cap")}" data-part="cap" style="left:0;top:${f.photoY + f.photoH + 4}px;width:${f.pw}px;${f.capCss}">${esc(f.capText)}</div>`;
       }
-      inner += `<div class="hl" style="top:${f.headY}px;width:${W}px;${f.headCss}text-align:${f.align}">${esc(f.title)}</div>`;
-      if (f.deck) inner += `<div class="deck" style="top:${f.deckY}px;width:${W}px;${f.deckCss}text-align:${f.align}">${esc(f.deck)}</div>`;
-      if (f.byOn) inner += `<div class="by" style="top:${f.byY}px;width:${W}px;${cssOf(f.SS.byline)}text-align:${f.align}">${esc(f.st.author)}</div>`;
+      inner += `<div class="hl${ps("head")}" data-part="head" style="top:${f.headY}px;width:${W}px;${f.headCss}text-align:${f.align}">${esc(f.title)}</div>`;
+      if (f.deck) inner += `<div class="deck${ps("deck")}" data-part="deck" style="top:${f.deckY}px;width:${W}px;${f.deckCss}text-align:${f.align}">${esc(f.deck)}</div>`;
+      if (f.byOn) inner += `<div class="by${ps("by")}" data-part="by" style="top:${f.byY}px;width:${W}px;${cssOf(f.SS.byline)}text-align:${f.align}">${esc(f.st.author)}</div>`;
     }
     const off = f.fr.slice(0, idx).reduce((n, x) => n + x.i.w, 0);
     for (let c = 0; c < i.w; c++) {
       const col = f.flow.cols[off + c] || { html: "" };
-      inner += `<div class="col set" lang="fr" style="left:${c * (K.TCOL_W + K.TGUT)}px;top:${colTop[c]}px;width:${K.TCOL_W}px;height:${Math.max(0, H - colTop[c])}px;${cssOf(f.SS.body)}">${col.html}</div>`;
+      inner += `<div class="col set${ps("text")}" data-part="text" lang="fr" style="left:${c * (K.TCOL_W + K.TGUT)}px;top:${colTop[c]}px;width:${K.TCOL_W}px;height:${Math.max(0, H - colTop[c])}px;${cssOf(f.SS.body)}">${col.html}</div>`;
     }
     const tag = f.fr.length > 1 ? `<span class="thread">${idx + 1}/${f.fr.length}</span>` : "";
     const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit: enlarge the frame, shrink the photo or continue on another page">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="About ${-f.diff} words of space left">−${-f.diff}</span>` : "";
@@ -438,32 +442,34 @@ window.BOEditor = (() => {
     return `<div class="in-h"><p class="in-k">Weekly feature</p><h3>${esc(i.label)}</h3><p class="in-s">Same place every week. Filled automatically from this week's file.</p></div>`;
   }
 
-  /** The story's controls on a real issue: like InDesign's, on the paper's styles. */
+  /** The story's controls on a real issue, like InDesign's. A click on one part of the story (headline, standfirst,
+      byline, photo, caption, text) shows only that part's controls, with its own type settings for this story. */
   function inspectorReal(pg, i, f, pr) {
     const pct = Math.min(130, Math.round((f.st.words / Math.max(1, f.cap)) * 100));
     const pages = D.pages.filter(p => p.n !== pg.n && freeAreas(p).length).map(p => `<option value="${p.n}">Page ${p.n}</option>`).join("");
     const k = f.fr.findIndex(x => x.i === i);
     const seg = (key, opts, cur) => `<div class="seg sm">${opts.map(([v, l]) => `<button data-a="${key}=${v}" ${cur === v ? 'aria-pressed="true"' : ""}>${l}</button>`).join("")}</div>`;
     const media = f.st.media || [];
-    return `<div class="in-h"><p class="in-k">Story${f.fr.length > 1 ? ` · frame ${k + 1} of ${f.fr.length}` : ""}</p><h3>${esc(f.title)}</h3><p class="in-s">${esc(f.st.author)} · ${f.st.words} words · ${f.st.photos} photo${f.st.photos === 1 ? "" : "s"}</p></div>
-      <div class="in-sec"><p class="in-t">Copy fit</p>
+    const P_ = partOn();
+    const S = {
+      fit: () => `<div class="in-sec"><p class="in-t">Copy fit</p>
         <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i></div>
         <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.st.words} words set</span></p>
         ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
-      </div>
-      <div class="in-sec"><p class="in-t">Frame</p>
+      </div>`,
+      frame: () => `<div class="in-sec"><p class="in-t">Frame</p>
         <div class="row2"><span>Columns</span><span class="step"><button data-a="w-">−</button><b>${i.w}</b><button data-a="w+">+</button></span></div>
         <div class="row2"><span>Height</span><span class="step"><button data-a="h-">−</button><b>${(i.h / 14).toFixed(1)} in</b><button data-a="h+">+</button></span></div>
-        <div class="row2"><span>Position</span><b>col ${i.t + 1} · ${(i.y / 14).toFixed(1)} in from top</b></div></div>
-      <div class="in-sec"><p class="in-t">Headline</p>
+        <div class="row2"><span>Position</span><b>col ${i.t + 1} · ${(i.y / 14).toFixed(1)} in from top</b></div></div>`,
+      head: () => `<div class="in-sec"><p class="in-t">Headline</p>
         <input class="in-in" data-a="headtext" maxlength="200" value="${esc(pr.headText || "")}" placeholder="${esc(f.st.title)}" aria-label="Headline for print">
         <div class="row2"><span>Size</span><span class="step"><button data-a="head-">−</button><b>${Math.round(f.size * 10) / 10} pt</b><button data-a="head+">+</button></span></div>
         <div class="row2"><span>Align</span>${seg("align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], f.align)}</div>
-        <p class="in-s">${f.hl} line${f.hl > 1 ? "s" : ""} · empty box: the article's title</p></div>
-      <div class="in-sec"><p class="in-t">Under the headline</p>
+        <p class="in-s">${f.hl} line${f.hl > 1 ? "s" : ""} · empty box: the article's title</p></div>`,
+      under: () => `<div class="in-sec"><p class="in-t">Under the headline</p>
         <label class="sw"><input type="checkbox" data-a="deck" ${pr.deck === false ? "" : "checked"} ${f.st.deck ? "" : "disabled"}> Standfirst${f.st.deck ? "" : " (the article has none)"}</label>
-        <label class="sw"><input type="checkbox" data-a="byline" ${f.byOn ? "checked" : ""}> Byline</label></div>
-      ${f.st.photos ? `<div class="in-sec"><p class="in-t">Photo <label class="sw"><input type="checkbox" data-a="nophoto" ${pr.noPhoto ? "" : "checked"}> Show</label></p>
+        <label class="sw"><input type="checkbox" data-a="byline" ${f.byOn ? "checked" : ""}> Byline</label></div>`,
+      photo: () => f.st.photos ? `<div class="in-sec"><p class="in-t">Photo <label class="sw"><input type="checkbox" data-a="nophoto" ${pr.noPhoto ? "" : "checked"}> Show</label></p>
         ${pr.noPhoto ? "" : `${media.length > 1 ? `<div class="row2"><span>Photo</span><select class="in-sel" data-a="photo">${media.map((m, n) => `<option value="${n}" ${(pr.photo || 0) === n ? "selected" : ""}>${n + 1}. ${esc((m.caption || "Photo").slice(0, 40))}</option>`).join("")}</select></div>` : ""}
         <div class="row2"><span>Width</span><div class="seg sm">${[1, 2, 3, 4, 5].filter(n => n <= f.fr[0].i.w).map(n => `<button data-a="pc=${n}" ${f.pc === n ? 'aria-pressed="true"' : ""}>${n} col</button>`).join("")}</div></div>
         <div class="row2"><span>Height</span><input type="range" data-a="ph" min="${f.minH}" max="${f.maxH}" value="${Math.round(f.photoH)}"></div>
@@ -471,13 +477,40 @@ window.BOEditor = (() => {
         <div class="row2"><span>Fit</span>${seg("fitmode", [["fill", "Fill frame"], ["fit", "Whole photo"]], pr.fitMode === "fit" ? "fit" : "fill")}</div>
         ${pr.fitMode === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("crop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], pr.crop || "center")}</div>`}
         <div class="row2"><span>Place</span>${seg("phpos", [["above", "Above headline"], ["below", "Below"]], f.phAbove ? "above" : "below")}</div>
-        <label class="sw"><input type="checkbox" data-a="capshow" ${f.capOn ? "checked" : ""}> Caption</label>
-        ${f.capOn ? `<input class="in-in" data-a="captext" maxlength="400" value="${esc(pr.capText || "")}" placeholder="${esc(f.capText)}" aria-label="Caption for print">` : ""}
-        <p class="in-s">${pg.colour ? "Colour page" : "Black & white page: printed in grey"}</p>`}</div>` : ""}
-      <div class="in-sec"><p class="in-t">Text flow</p>
+        <p class="in-s">${pg.colour ? "Colour page" : "Black & white page: printed in grey"}${P_ === "photo" ? " · drag the blue bar at the bottom of the photo to change its height" : ""}</p>`}</div>` : `<div class="in-sec"><p class="in-t">Photo</p><p class="in-s">This article has no photo.</p></div>`,
+      cap: () => `<div class="in-sec"><p class="in-t">Caption</p>
+        <label class="sw"><input type="checkbox" data-a="capshow" ${f.capOn ? "checked" : ""}> Show caption</label>
+        ${f.capOn ? `<input class="in-in" data-a="captext" maxlength="400" value="${esc(pr.capText || "")}" placeholder="${esc(f.capText)}" aria-label="Caption for print">` : ""}</div>`,
+      flow: () => `<div class="in-sec"><p class="in-t">Text flow</p>
         <div class="row2"><span>Continue on</span><select data-a="contpage"><option value="">Choose a page…</option>${pages}</select></div>
         ${f.fr.length > 1 && k > 0 ? '<button class="mini" data-a="unthread">Remove this frame</button>' : ""}
-        <p class="in-s">Text is set on the paper's styles (${esc(FONT_LABEL(f.SS.body.font))} ${f.SS.body.size}/${f.SS.body.lead}). To change the words, change the article.</p></div>
+        <p class="in-s">To change the words, change the article.</p></div>`,
+      // This story's own type for one part; empty = the paper style
+      type: (key, label, noLead) => {
+        const own = (pr.sty || {})[key] || {}, st = f.SS[key];
+        return `<div class="in-sec"><p class="in-t">${label} type <span class="in-s">${Object.keys(own).length ? "this story only" : "paper style"}</span></p>
+        <div class="row2"><span>Font</span><select class="in-sel" data-a="psty" data-k="${key}.font">${Object.keys(FONT_CSS).map(x => `<option value="${x}" ${st.font === x ? "selected" : ""}>${FONT_LABEL(x)}</option>`).join("")}</select></div>
+        ${key === "head" ? "" : `<div class="row2"><span>Size / leading</span><span class="pair"><input class="in-num" type="number" step="0.5" data-a="psty" data-k="${key}.size" value="${st.size}" aria-label="Size">${noLead ? "" : `<input class="in-num" type="number" step="0.5" data-a="psty" data-k="${key}.lead" value="${st.lead}" aria-label="Leading">`}</span></div>`}
+        <div class="row2"><span>Style</span><span class="pair"><label class="sw"><input type="checkbox" data-a="psty" data-k="${key}.bold" ${st.bold ? "checked" : ""}> Bold</label><label class="sw"><input type="checkbox" data-a="psty" data-k="${key}.italic" ${st.italic ? "checked" : ""}> Italic</label></span></div>
+        ${Object.keys(own).length ? `<button class="link" data-a="pstyreset=${key}">Back to the paper style</button>` : ""}</div>`;
+      },
+    };
+    const head = `<div class="in-h"><p class="in-k">Story${f.fr.length > 1 ? ` · frame ${k + 1} of ${f.fr.length}` : ""}</p><h3>${esc(f.title)}</h3><p class="in-s">${esc(f.st.author)} · ${f.st.words} words · ${f.st.photos} photo${f.st.photos === 1 ? "" : "s"}</p></div>`;
+    if (P_) {
+      const NAME = { head: "Headline", deck: "Standfirst", by: "Byline", photo: "Photo", cap: "Caption", text: "Body text" };
+      const body = {
+        head: () => S.head() + S.type("head", "Headline"),
+        deck: () => `<div class="in-sec"><p class="in-t">Standfirst</p><label class="sw"><input type="checkbox" data-a="deck" ${pr.deck === false ? "" : "checked"}> Show standfirst</label><div class="row2"><span>Align</span>${seg("align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], f.align)}</div><p class="in-s">The article's summary. To change the words, change the article.</p></div>` + S.type("deck", "Standfirst"),
+        by: () => `<div class="in-sec"><p class="in-t">Byline</p><label class="sw"><input type="checkbox" data-a="byline" ${f.byOn ? "checked" : ""}> Show byline</label></div>` + S.type("byline", "Byline", true),
+        photo: () => S.photo() + (f.pc ? S.cap() : ""),
+        cap: () => S.cap() + S.type("caption", "Caption"),
+        text: () => S.fit() + S.type("body", "Body text") + S.frame() + S.flow(),
+      }[P_];
+      return `<div class="in-h"><p class="in-k"><button class="link" data-a="part=">← Whole story</button></p><h3>${NAME[P_]}</h3><p class="in-s">${esc(f.title)}</p></div>${body ? body() : ""}`;
+    }
+    return `${head}
+      <div class="in-sec"><p class="in-tip">Click a part of the story on the page (headline, photo, caption, standfirst, byline or text) to adjust just that part.</p></div>
+      ${S.fit()}${S.frame()}${S.head()}${S.under()}${S.photo()}${f.st.photos && !pr.noPhoto ? S.cap() : ""}${S.flow()}
       <div class="in-act"><button class="mini" data-a="inbox">Send back to inbox</button></div>`;
   }
   const FONT_LABEL = k => ({ serif: "Source Serif 4", caslon: "Libre Caslon Display", bookman: "Bookman", georgia: "Georgia", sans: "Archivo" })[k] || k;
@@ -562,9 +595,26 @@ window.BOEditor = (() => {
     const it = e.target.closest(".it"); const hd = e.target.closest("[data-h]");
     if (!it) { if (sel) { sel = null; rerender(); } return; }
     const id = it.dataset.id; const [pg, i] = itemById(id);
+    // A story's parts: a click selects that part (headline, photo, caption, text…); the photo's handle sets its height
+    if (e.target.closest("[data-phh]")) return startPhotoDrag(e, i);
+    const pe = !hd && !preview && e.target.closest("[data-part]");
+    const newPart = pe ? pe.dataset.part : null;
+    if (i.kind === "frame" && (newPart !== partOn() || sel !== id)) { part = newPart; partFor = id; }
     if (sel !== id) { sel = id; rerender(); if (!hd) startDrag(e, pg, i, null); return; }
     if (i.kind === "fixed") return;
     startDrag(e, pg, i, hd ? hd.dataset.h : null);
+  }
+  function startPhotoDrag(e, i) {
+    e.preventDefault(); e.stopPropagation();
+    const f = fitStory(i.sid), y0 = toPt(e)[1], h0 = f.photoH, before = snapshot();
+    let raf = 0, moved = false;
+    const mv = ev => {
+      const pr = (D.params[i.sid] = D.params[i.sid] || {});
+      pr.ph = Math.max(f.minH, Math.min(f.maxH, Math.round(h0 + (toPt(ev)[1] - y0)))); moved = true;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
   }
   function startDrag(e, pg, i, h) {
     if (i.kind === "fixed") return;
@@ -773,6 +823,8 @@ window.BOEditor = (() => {
         if (a.startsWith("ver=")) { S.version = +a.slice(4); sel = null; break; }
         if (a.startsWith("head=")) { commit(); pr.head = +a.slice(5); break; }
         if (a.startsWith("pc=")) { commit(); pr.pc = +a.slice(3); delete pr.ph; break; }
+        if (a.startsWith("part=")) { part = a.slice(5) || null; partFor = sel; break; }
+        if (a.startsWith("pstyreset=")) { commit(); if (pr.sty) { delete pr.sty[a.slice(10)]; if (!Object.keys(pr.sty).length) delete pr.sty; } break; }
         if (a.startsWith("align=")) { commit(); pr.align = a.slice(6); break; }
         if (a.startsWith("fitmode=")) { commit(); if (a.endsWith("fit")) pr.fitMode = "fit"; else delete pr.fitMode; break; }
         if (a.startsWith("crop=")) { commit(); pr.crop = a.slice(5); break; }
@@ -825,6 +877,15 @@ window.BOEditor = (() => {
       });
     }
     const prOf = () => (D.params[i.sid] = D.params[i.sid] || {});
+    if (a === "psty") {
+      commit();
+      const [k, fld] = e.target.dataset.k.split("."), pr = prOf();
+      const o = ((pr.sty = pr.sty || {})[k] = pr.sty[k] || {});
+      if (fld === "font") o.font = e.target.value;
+      else if (fld === "bold" || fld === "italic") o[fld] = e.target.checked;
+      else { const v = parseFloat(e.target.value); if (isFinite(v) && v > 0) o[fld] = Math.min(96, Math.max(5, v)); }
+      return rerender();
+    }
     if (a === "headtext") { commit(); const v = e.target.value.trim(); if (v) prOf().headText = v; else delete prOf().headText; return rerender(); }
     if (a === "captext") { commit(); const v = e.target.value.trim(); if (v) prOf().capText = v; else delete prOf().capText; return rerender(); }
     if (a === "deck") { commit(); if (e.target.checked) delete prOf().deck; else prOf().deck = false; return rerender(); }
@@ -856,7 +917,7 @@ window.BOEditor = (() => {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === "s" && R()) { e.preventDefault(); return act("save"); }
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return act(e.shiftKey ? "redo" : "undo"); }
-    if (e.key === "Escape") { sel = null; return rerender(); }
+    if (e.key === "Escape") { if (partOn()) part = null; else sel = null; return rerender(); }
     if (e.key === "g" || e.key === "G") return act("guides");
     if (e.key === "w" || e.key === "W") return act("preview");
     if (e.key === "PageDown" || (e.key === "ArrowDown" && !sel)) { pageN = Math.min(D.pages.length, pageN + 1); sel = null; e.preventDefault(); return rerender(); }

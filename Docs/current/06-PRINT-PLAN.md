@@ -96,6 +96,10 @@ Built (local, phase 1):
 - **Story controls** (stored per story in the saved layout, `params`): headline text for print, size ±2 pt, align
   left/centre/right; standfirst and byline on/off; photo: which photo, width in columns, height, fill or whole photo,
   crop top/centre/bottom, above or below the headline, caption on/off and caption text for print.
+- **One part at a time** (2026-12-22): a click on a story's headline, standfirst, byline, photo, caption or body text
+  outlines that part in orange and the panel shows only its controls, with its own type for this story (font, size,
+  leading, bold, italic; "Back to the paper style"), saved in `params[sid].sty`. A selected photo has a blue bar to drag
+  its height. "← Whole story" or Esc goes back to all controls; dragging still moves the whole frame.
 - **Paper styles** (like InDesign paragraph styles): body, headline (inside pages and page 1), standfirst, byline, caption:
   font (Source Serif 4, Libre Caslon Display, Bookman, Georgia, Archivo), size, leading, bold, italic. Changes show at once;
   Save keeps them for the paper (`printStyles/{paper}`, `GET/PUT /api/print/styles?paper=`, planners save). Page setup is
