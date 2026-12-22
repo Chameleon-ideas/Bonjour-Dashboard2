@@ -91,6 +91,12 @@ window.BOEditor = (() => {
   }
   const story = id => D.issue.stories.find(s => s.id === id);
   const adOf = id => D.issue.ads.find(a => a.id === id);
+  /** A full-page ad (10 columns × 200 lines) takes the whole page, running header included, on a page with nothing else. */
+  const isFullAd = a => { const s = (P().SIZES[a.size] || [])[0]; return !!s && s[0] >= K.COLS && s[1] >= K.LINES; };
+  const emptyForFull = pg => pg.n !== 1 && pg.items.every(i => i.kind === "header");
+  const FULL_NEEDS = "A full-page ad needs an empty page: move what is on that page first.";
+  /** A page left empty by a full-page ad gets its running header back. */
+  const headerBack = pg => { if (pg.n !== 1 && !pg.items.some(x => x.kind === "header") && !pg.items.some(x => x.kind === "ad" && x.h >= K.LINES)) pg.items.unshift({ id: "x" + uid++, kind: "header", x: 0, y: 0, w: K.COLS, h: K.HEADER_ROWS, label: "Page header" }); };
   /** Page 1 is the front page and the last page the back page: named so in the page list and the checks. */
   const pageName = n => n === 1 ? "the front page" : n === D.pages.length ? "the back page" : `page ${n}`;
   const soldPage = a => ({ front: 1, p3: 3, back: D.pages.length }[a.position] || null);
@@ -548,7 +554,7 @@ window.BOEditor = (() => {
       const p = page(), iss = pageIssues(p);
       const stories = new Set(p.items.filter(x => x.kind === "frame").map(x => x.sid)).size, ads = p.items.filter(x => x.kind === "ad").length;
       return `<div class="in-h"><p class="in-k">Page</p><h3>Page ${p.n}</h3><p class="in-s">${p.colour ? "Colour (plate page)" : "Black & white"} · ${stories} stor${stories === 1 ? "y" : "ies"} · ${ads} ad${ads === 1 ? "" : "s"}</p></div>
-        <div class="in-sec"><p class="in-t">Problems on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
+        <div class="in-sec"><p class="in-t">Problems on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No problems. Ready to approve.</p>'}</div>
         ${gridSec(p)}
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
         <div class="in-sec"><p class="in-t">Add to this page</p>
@@ -1096,6 +1102,12 @@ window.BOEditor = (() => {
       D.inbox.stories = D.inbox.stories.filter(s => s !== id); sel = pg.items[pg.items.length - 1].id;
     } else {
       const a = adOf(id), shapes = P().SIZES[a.size];
+      // A full-page ad takes the whole page, running header included: only on a page with nothing else on it
+      if (isFullAd(a)) {
+        if (!emptyForFull(pg)) return window.BOToast(FULL_NEEDS);
+        commit(); pg.items = [{ id: "a" + uid++, kind: "ad", aid: id, x: 0, y: 0, w: K.COLS, h: K.LINES }];
+        D.inbox.ads = D.inbox.ads.filter(s => s !== id); sel = pg.items[0].id; rerender(); return;
+      }
       for (const [w, h] of shapes) {
         const x0 = Math.min(K.COLS - w, col * 2), cand = { kind: "ad", x: x0 - (x0 % 2), w, y: Math.min(K.LINES - h, row), h };
         if (fits(pg, cand)) { commit(); const it = { id: "a" + uid++, aid: id, ...cand }; pg.items.push(it); D.inbox.ads = D.inbox.ads.filter(s => s !== id); sel = it.id; rerender(); return; }
@@ -1316,7 +1328,7 @@ window.BOEditor = (() => {
       case "inbox": commit();
         pg.items = pg.items.filter(x => x !== i);
         if (i.kind === "frame") { D.pages.forEach(p => (p.items = p.items.filter(x => x.sid !== i.sid))); D.inbox.stories.push(i.sid); }
-        else D.inbox.ads.push(i.aid);
+        else { D.inbox.ads.push(i.aid); headerBack(pg); }
         sel = null; leftTab = "inbox"; break;
       case "gcols-": case "gcols+": case "ggut-": case "ggut+": case "gml-": case "gml+": case "gmr-": case "gmr+": {
         const p = page(), g = gridOf(p), d = a.endsWith("+") ? 1 : -1, k2 = a.slice(1, -1);
@@ -1436,6 +1448,11 @@ window.BOEditor = (() => {
     }
     if (a === "placead" && e.target.value) {
       const id = e.target.value, pg2 = page(), ad = adOf(id), shapes = P().SIZES[ad.size] || [];
+      if (isFullAd(ad)) {
+        if (!emptyForFull(pg2)) { window.BOToast(FULL_NEEDS); return rerender(); }
+        commit(); pg2.items = [{ id: "a" + uid++, kind: "ad", aid: id, x: 0, y: 0, w: K.COLS, h: K.LINES }];
+        D.inbox.ads = D.inbox.ads.filter(s2 => s2 !== id); sel = pg2.items[0].id; window.BOToast(`${ad.name} placed on the whole page.`); return rerender();
+      }
       // Ads sit low on the page: try from the bottom up, left to right
       for (const [w, h] of shapes) for (let y = K.LINES - h; y >= (pg2.n === 1 ? 0 : K.HEADER_ROWS); y--) for (let x = 0; x + w <= K.COLS; x += 2) {
         const cand = { kind: "ad", x, w, y, h };
@@ -1501,9 +1518,13 @@ window.BOEditor = (() => {
     }
     if (a === "adpage" && e.target.value) {
       const to = D.pages[+e.target.value - 1], shapes = P().SIZES[adOf(i.aid).size];
+      if (isFullAd(adOf(i.aid))) {
+        if (!emptyForFull(to)) return window.BOToast(FULL_NEEDS);
+        commit(); pg.items = pg.items.filter(z => z !== i); headerBack(pg); Object.assign(i, { x: 0, y: 0, w: K.COLS, h: K.LINES }); to.items = [i]; pageN = to.n; return rerender();
+      }
       for (const [w, h] of shapes) for (let y = K.LINES - h; y >= K.HEADER_ROWS; y--) for (let x = K.COLS - w; x >= 0; x -= 2) {
         const cand = { kind: "ad", x, w, y, h };
-        if (fits(to, cand)) { commit(); pg.items = pg.items.filter(z => z !== i); Object.assign(i, cand); to.items.push(i); pageN = to.n; return rerender(); }
+        if (fits(to, cand)) { commit(); pg.items = pg.items.filter(z => z !== i); headerBack(pg); Object.assign(i, cand); to.items.push(i); pageN = to.n; return rerender(); }
       }
       return window.BOToast("Not enough room for this ad on that page.");
     }

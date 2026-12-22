@@ -183,6 +183,25 @@ window.BOProd = (() => {
     const sold = new Set(ads.map(soldOn).filter(Boolean));
     const adPages = (ad, wantColour) => soldOn(ad) ? pages.filter(pg => pg.n === soldOn(ad))
       : pages.filter(pg => pg.n !== 1 && pg.n !== 2 && !sold.has(pg.n) && !fullPages.has(pg.n) && (wantColour ? pg.colour : true));
+
+    // Full-page ads first: each takes a whole page, running header included (the ad is made to the full 10 × 200).
+    // Its sold page, else the latest free inside page (ads sit at the back of the paper), never the front page.
+    const isFull = ad => SIZES[ad.size] && SIZES[ad.size][0][0] === COLS && SIZES[ad.size][0][1] >= LINES;
+    const bare = pg => pg.items.every(it => it.type === "header") && pg.n !== 1;
+    remainingAds = remainingAds.filter(ad => {
+      if (!isFull(ad)) return true;
+      const wantColour = ad.colour && opts.plate;
+      const pg = adPages(ad, wantColour).filter(bare).sort((a, b) => b.n - a.n)[0]
+        || (!soldOn(ad) && wantColour ? adPages(ad, false).filter(bare).sort((a, b) => b.n - a.n)[0] : null);
+      if (!pg) { unplaced.push(ad); return false; }
+      pg.items = pg.items.filter(it => it.type !== "header");
+      pg.grid.forEach(col => col.fill(0));
+      occupy(pg, 0, 0, COLS, LINES);
+      pg.items.push({ type: "ad", x: 0, y: 0, w: COLS, h: LINES, ad, printsBW: ad.colour && !pg.colour });
+      placed.push({ ad, page: pg.n, x: 0, y: 0, w: COLS, h: LINES });
+      fullPages.add(pg.n); // no stories, no template, no other ad on it
+      return false;
+    });
     if (T) {
       // A page takes the first template (in this version's order) that has a free slot for the ad; the ad sits at the
       // slot's bottom, in the rate-card shape that matches it.
