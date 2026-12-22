@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { btnPrimary, Card, inputCls } from "@/components/ui";
-import { canManagePerson, rolesToGive, type Person } from "@/lib/newsroom";
+import { canManagePerson, rolesToGive, type Person, canManageStaff } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 const BLANK = { name: "", email: "", role: "writer", password: "" };
@@ -22,10 +22,13 @@ export default function Team() {
     if (r.error) setError(r.error);
     else setStaff(r.staff);
   }, []);
+  const manager = canManageStaff(me);
   useEffect(() => {
+    // Only those who manage the team see it; anyone else goes back to Home instead of a half-empty page
+    if (!manager) return void window.location.replace("/home");
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [load]);
+  }, [load, manager]);
 
   async function run(call: Promise<{ error?: string }>) {
     const r = await call;
@@ -35,6 +38,7 @@ export default function Team() {
     return !r.error;
   }
 
+  if (!manager) return null;
   return (
     <>
       <h1 className="mb-5 font-display text-3xl">{t.team}</h1>

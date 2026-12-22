@@ -154,7 +154,7 @@ export default function Issues() {
           </form>
         </Card>
       )}
-      {issues && !issues.length && <p className="text-secondary">{t.noIssues}</p>}
+      {issues && !issues.length && <p className="text-secondary">{canPlan ? t.noIssues : t.noIssuesView}</p>}
       {groups?.map(
         (g) =>
           g.list.length > 0 && (

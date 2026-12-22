@@ -33,7 +33,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <p className="py-16 text-center text-secondary">{t.common.loading}</p>
           )}
         </main>
-        <footer className="no-print mt-8 text-xs text-secondary">{t.prototype}</footer>
+        {t.prototype && <footer className="no-print mt-8 text-xs text-secondary">{t.prototype}</footer>}
       </div>
     </div>
   );

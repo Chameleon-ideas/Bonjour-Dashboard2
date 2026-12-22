@@ -2,7 +2,7 @@ export type Lang = "fr" | "en";
 
 const fr = {
   hub: "Auditoire et publicité",
-  prototype: "Prototype · publie seulement vers les sites WordPress configurés (HUB_WP_SITES)",
+  prototype: "",
   nav: { campaigns: "Campagnes", place: "Placer une annonce", reports: "Rapports", placements: "Emplacements", inventory: "Inventaire et annonces", advertisers: "Annonceurs", outbox: "Courriels", calendar: "Calendrier des réservations", slots: "Emplacements et formats", sent: "Courriels envoyés", menu: "Pages", dashboard: "Tableau de bord", groupSell: "Vendre et placer", groupShare: "Partager avec les annonceurs" },
   teamOnly: "Réservé à l'équipe. Les annonceurs reçoivent des rapports, jamais un accès.",
   scope: { all: "Tous les journaux + app", allPapers: "Tous les journaux", label: "Afficher" },
@@ -24,7 +24,7 @@ const fr = {
     unpublish: "Impossible de retirer l'annonce de WordPress. Réessayez ; la campagne n'a pas été supprimée.",
   } as Record<string, string>,
   overview: {
-    title: "Toutes les campagnes, tous les journaux, un seul écran",
+    title: "Campagnes",
     figuresNote: "Les vues, clics et ventes de toutes les campagnes sont dans la page Chiffres, onglet Publicité.", figuresLink: "Ouvrir les chiffres",
     impressions: "Impressions", clicks: "Clics", ctr: "Taux de clics", live: "Campagnes en cours",
     vsPrev: "vs", networkAvg: "Moyenne du réseau", endThisMonth: "se terminent ce mois-ci",
@@ -61,7 +61,7 @@ const fr = {
     price: "Prix total (CAD, avant taxes)", priceNote: "Facultatif. Visible par l'équipe seulement, jamais dans les rapports.",
     report: "Voir le rapport", deleteNote: "Retire la campagne et ses statistiques du Centre. Les données sont conservées.", totals: "Depuis le début",
     tagPreview: "Balise publicitaire (non affichée dans le prototype)",
-    wp: "Publication WordPress", wpNone: "Aucun site WordPress connecté (HUB_WP_SITES). Rien n'est publié.",
+    wp: "Publication WordPress", wpNone: "Aucun site web n'est encore connecté : rien n'est publié en ligne.",
     wpNever: "Pas encore publiée.", wpRepublish: "Publier de nouveau", wpPublishing: "Publication…",
     wpStates: { published: "Publiée", removed: "Retirée", skipped: "Non publiée", error: "Erreur" } as Record<string, string>,
     target: "Sur quelles pages", everywhere: "Partout (tous les articles et pages)", targetNote: "Sites web seulement pour l'instant. Sur ces pages, cette annonce prend la place des autres.",
@@ -71,9 +71,9 @@ const fr = {
   },
   outbox: {
     title: "Courriels", kicker: "Rapports mensuels et rappels",
-    local: "Mode local : aucun courriel ne quitte cet ordinateur. Chacun est enregistré ici en fichier .eml (s'ouvre dans Mail ou Outlook).",
-    live: "Envoi réel activé (HUB_EMAIL_LIVE). Les courriels partent vers les vraies adresses.",
-    staff: (e: string) => (e ? `L'équipe (${e}) est en copie des rapports et reçoit les rappels.` : "HUB_STAFF_EMAIL n'est pas réglé : pas de copie à l'équipe, pas de rappels de fin de campagne."),
+    local: "Mode test : aucun courriel n'est envoyé. Chacun est gardé ici ; cliquez sur .eml pour l'ouvrir dans Mail ou Outlook.",
+    live: "Envoi activé : les courriels partent vers les vraies adresses.",
+    staff: (e: string) => (e ? `L'équipe (${e}) est en copie des rapports et reçoit les rappels.` : "Aucune adresse d'équipe n'est réglée : pas de copie à l'équipe, pas de rappels de fin de campagne. Demandez à l'administrateur technique."),
     run: "Vérifier maintenant", running: "Vérification…", lastRun: (w: string) => `Dernière vérification : ${w}`,
     none: "Aucun courriel pour l'instant.", to: "À", subject: "Objet", when: "Quand", state: "État", open: ".eml",
     kinds: { report: "Rapport", reminder: "Rappel", alert: "Alerte équipe" } as Record<string, string>,
@@ -105,7 +105,7 @@ const fr = {
     note: "Annonces non personnalisées tant qu'il n'y a pas de bannière de consentement (LPRPDE / Loi 25).",
   },
   placements: {
-    title: "Emplacements par journal", intro: "Les formats sont des valeurs provisoires, à confirmer avec Altomédia pour chaque site.",
+    title: "Emplacements et formats", intro: "Les formats sont des valeurs provisoires, à confirmer avec Altomédia pour chaque site.",
     size: "Format", where: "Journaux", kind: "Type", web: "Site web", app: "App", accepts: "Accepte",
     imageAndTag: "Image ou balise", imageOnly: "Image seulement", nameFr: "Nom (français)", nameEn: "Nom (anglais)",
     activeNow: "Campagnes en cours", add: "Ajouter un emplacement",
@@ -134,7 +134,7 @@ export type Dict = typeof fr;
 
 const en: Dict = {
   hub: "Audience & Advertising",
-  prototype: "Prototype · publishes only to the WordPress sites configured in HUB_WP_SITES",
+  prototype: "",
   nav: { campaigns: "Campaigns", place: "Place an ad", reports: "Reports", placements: "Placements", inventory: "Inventory & ads", advertisers: "Advertisers", outbox: "Emails", calendar: "Booking calendar", slots: "Slots and sizes", sent: "Emails sent", menu: "Pages", dashboard: "Dashboard", groupSell: "Sell and place", groupShare: "Share with advertisers" },
   teamOnly: "Team view only. Advertisers receive reports, never a login.",
   scope: { all: "All papers + app", allPapers: "All papers", label: "Show" },
@@ -156,7 +156,7 @@ const en: Dict = {
     unpublish: "Couldn't remove the ad from WordPress. Try again; the campaign was not deleted.",
   },
   overview: {
-    title: "Every campaign, every paper, one screen",
+    title: "Campaigns",
     figuresNote: "Views, clicks and sales across all campaigns are on the Figures page, Ads tab.", figuresLink: "Open the figures",
     impressions: "Impressions", clicks: "Clicks", ctr: "Click-through rate", live: "Live campaigns",
     vsPrev: "vs", networkAvg: "Network average", endThisMonth: "end this month",
@@ -193,7 +193,7 @@ const en: Dict = {
     price: "Total price (CAD, before tax)", priceNote: "Optional. Seen by the team only, never in reports.",
     report: "View report", deleteNote: "Removes the campaign and its statistics from the Hub. The data is kept.", totals: "To date",
     tagPreview: "Ad tag (not rendered in the prototype)",
-    wp: "WordPress publishing", wpNone: "No WordPress site connected (HUB_WP_SITES). Nothing is published.",
+    wp: "WordPress publishing", wpNone: "No website is connected yet: nothing is published online.",
     wpNever: "Not published yet.", wpRepublish: "Publish again", wpPublishing: "Publishing…",
     wpStates: { published: "Published", removed: "Removed", skipped: "Not published", error: "Error" },
     target: "Which pages", everywhere: "Everywhere (all articles and pages)", targetNote: "Websites only for now. On these pages this ad takes the space from the others.",
@@ -203,9 +203,9 @@ const en: Dict = {
   },
   outbox: {
     title: "Emails", kicker: "Monthly reports and reminders",
-    local: "Local mode: no email leaves this computer. Each one is saved here as an .eml file (opens in Mail or Outlook).",
-    live: "Real sending is on (HUB_EMAIL_LIVE). Emails go to the real addresses.",
-    staff: (e: string) => (e ? `The team (${e}) is copied on reports and receives reminders.` : "HUB_STAFF_EMAIL is not set: no team copy and no end-of-campaign reminders."),
+    local: "Test mode: no email is sent. Each one is kept here; click .eml to open it in Mail or Outlook.",
+    live: "Sending is on: emails go to the real addresses.",
+    staff: (e: string) => (e ? `The team (${e}) is copied on reports and receives reminders.` : "No team address is set: no team copy and no end-of-campaign reminders. Ask the technical administrator."),
     run: "Check now", running: "Checking…", lastRun: (w: string) => `Last checked ${w}`,
     none: "No emails yet.", to: "To", subject: "Subject", when: "When", state: "State", open: ".eml",
     kinds: { report: "Report", reminder: "Reminder", alert: "Team alert" } as Record<string, string>,
@@ -237,7 +237,7 @@ const en: Dict = {
     note: "Ads are non-personalised until there is a consent banner (PIPEDA / Law 25).",
   },
   placements: {
-    title: "Placements by paper", intro: "Sizes are placeholders until Altomédia confirms each site's real slot sizes.",
+    title: "Slots and sizes", intro: "Sizes are placeholders until Altomédia confirms each site's real slot sizes.",
     size: "Size", where: "Papers", kind: "Type", web: "Website", app: "App", accepts: "Accepts",
     imageAndTag: "Image or tag", imageOnly: "Image only", nameFr: "Name (French)", nameEn: "Name (English)",
     activeNow: "Live campaigns", add: "Add a slot",
