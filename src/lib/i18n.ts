@@ -112,7 +112,9 @@ const fr = {
     footnote: "Les chiffres indiquent les campagnes en cours. L'app accepte seulement des images (contrat, SOW §9).",
   },
   inventory: {
-    kicker: "Ce que vous pouvez vendre", title: "Espaces publicitaires, vendus et libres", calendar: "Réservations par semaine", week: "Semaine du", legendBooked: "Réservé", legendOpen: "Libre",
+    kicker: "Ce que vous pouvez vendre", title: "Espaces publicitaires, vendus et libres", calendar: "Réservations par semaine", week: "Semaine du",
+    print: "Journal imprimé", printSub: "Annonces réservées par édition. Les places de choix se vendent plus cher.", edition: "Édition", noEdition: "pas encore créée",
+    adSpace: "Espace publicitaire", ads: (n: number, pct: number) => `${n} annonce${n > 1 ? "s" : ""} · ${pct} %`, pctNote: (pct: number) => `Les annonces prennent ${pct} % des pages`, front: "Une (bandeau)", p3: "Page 3", back: "Dernière page", legendBooked: "Réservé", legendOpen: "Libre",
     sold: "Espace vendu ce mois-ci", free: "Encore libre ce mois-ci", active: "Campagnes en cours", ending: "Se terminent d'ici 14 jours", revenue: "Revenus de ce mois",
     vsLast: (p: number) => `${p > 0 ? "+" : ""}${p} pt${Math.abs(p) > 1 ? "s" : ""} par rapport au mois dernier`,
     ofMonth: "Part des jours du mois", noPrice: (n: number) => (n ? `${n} campagne${n > 1 ? "s" : ""} sans prix, non comptée${n > 1 ? "s" : ""}` : "Prix répartis sur la durée des campagnes"),
@@ -242,7 +244,9 @@ const en: Dict = {
     footnote: "Numbers show live campaigns. The app accepts images only (contract, SOW §9).",
   },
   inventory: {
-    kicker: "What you can sell", title: "Ad slots, sold and available", calendar: "Bookings by week", week: "Week of", legendBooked: "Booked", legendOpen: "Open",
+    kicker: "What you can sell", title: "Ad slots, sold and available", calendar: "Bookings by week", week: "Week of",
+    print: "Printed paper", printSub: "Ads booked per edition. Premium places sell for more.", edition: "Edition", noEdition: "not created yet",
+    adSpace: "Ad space", ads: (n: number, pct: number) => `${n} ad${n > 1 ? "s" : ""} · ${pct}%`, pctNote: (pct: number) => `Ads take ${pct}% of the pages`, front: "Front (strip)", p3: "Page 3", back: "Back page", legendBooked: "Booked", legendOpen: "Open",
     sold: "Slots sold this month", free: "Unsold this month", active: "Active campaigns", ending: "Ending in 14 days", revenue: "Revenue this month",
     vsLast: (p: number) => `${p > 0 ? "+" : ""}${p} pt${Math.abs(p) > 1 ? "s" : ""} vs last month`,
     ofMonth: "Share of the month's days", noPrice: (n: number) => (n ? `${n} campaign${n > 1 ? "s" : ""} without a price, not counted` : "Prices spread over each campaign's dates"),
