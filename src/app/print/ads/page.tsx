@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
@@ -20,6 +20,7 @@ export default function PrintAds() {
   const [advertisers, setAdvertisers] = useState<string[]>([]);
   const [paper, setPaper] = useState("all");
   const [form, setForm] = useState<Form | null>(null);
+  const prefilled = useRef(false);
   const [editing, setEditing] = useState<PrintAd | null>(null);
   const [extra, setExtra] = useState("");
   const [error, setError] = useState("");
@@ -45,6 +46,14 @@ export default function PrintAds() {
     if (canUse(me, "ads")) void api<{ advertisers: { name: string }[] }>("GET", "/api/hub").then((r) => !r.error && setAdvertisers(r.advertisers.map((x) => x.name)));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [load, me]);
+  // From the page editor's "Book a print ad →": the form opens with that edition's paper and date (?book=paper~date)
+  useEffect(() => {
+    const m = /^([a-z]+)~(\d{4}-\d{2}-\d{2})$/.exec(new URLSearchParams(window.location.search).get("book") ?? "");
+    if (m && rights.canBook && !prefilled.current && printPaper(m[1])) {
+      prefilled.current = true; // once: closing the form does not reopen it
+      setForm({ ...BLANK, paper: m[1] as Form["paper"], dates: [m[2]] });
+    }
+  }, [rights.canBook]);
 
   function open(ad: PrintAd | null) {
     setEditing(ad);
