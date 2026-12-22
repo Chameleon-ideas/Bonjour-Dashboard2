@@ -188,6 +188,7 @@ export async function getIssue(id: string) {
       planned: a.planned,
       added: (issue.added ?? []).includes(a.id),
       ready: a.stage === "approved",
+      stage: a.stage,
       area: storyArea(a.words, a.media.length),
     }));
 

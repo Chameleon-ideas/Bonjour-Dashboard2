@@ -150,12 +150,32 @@ export const wordTarget = (papers: PaperId[]) => {
   const t = papers.map((p) => PRINT_WORDS_BY_PAPER[p] ?? PRINT_WORDS);
   return t.length ? { min: Math.max(...t.map((x) => x.min)), max: Math.min(...t.map((x) => x.max)) } : PRINT_WORDS;
 };
-/** Warnings, never blocking: too long or too short for print, no photo. */
-export function lengthNotes(a: Pick<Article, "words" | "papers" | "media">): ("long" | "short" | "noPhoto")[] {
-  const t = wordTarget(a.papers), out: ("long" | "short" | "noPhoto")[] = [];
+/** How many paragraphs (40 characters or more) or sentences (30 or more) appear more than once: pasted twice by
+    mistake. Sentences count only from their third time, since a quote may be repeated on purpose. */
+export function repeats(body: string): number {
+  const norm = (x: string) => x.toLocaleLowerCase().replace(/\s+/g, " ").trim();
+  const seen = new Map<string, number>();
+  let n = 0;
+  for (const p of body.split(/\n\s*\n|\n/).map(norm).filter((x) => x.length >= 40)) {
+    const k = (seen.get("p" + p) ?? 0) + 1;
+    seen.set("p" + p, k);
+    if (k === 2) n++;
+  }
+  for (const s of body.split(/(?<=[.!?…])\s+/).map(norm).filter((x) => x.length >= 30)) {
+    const k = (seen.get("s" + s) ?? 0) + 1;
+    seen.set("s" + s, k);
+    if (k === 3) n++;
+  }
+  return n;
+}
+
+/** Warnings, never blocking: too long or too short for print, no photo, the same text more than once. */
+export function lengthNotes(a: Pick<Article, "words" | "papers" | "media"> & { body?: string }): ("long" | "short" | "noPhoto" | "repeated")[] {
+  const t = wordTarget(a.papers), out: ("long" | "short" | "noPhoto" | "repeated")[] = [];
   if (a.words > t.max) out.push("long");
   else if (a.words > 0 && a.words < t.min) out.push("short");
   if (!a.media.length) out.push("noPhoto");
+  if (a.body && repeats(a.body)) out.push("repeated");
   return out;
 }
 

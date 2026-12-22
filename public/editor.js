@@ -52,7 +52,7 @@ window.BOEditor = (() => {
       const items = [];
       pg.items.forEach(it => {
         if (it.type === "story") {
-          items.push({ id: "f" + uid++, kind: "frame", sid: it.story.id, seq: doc.seq++, t: it.t, w: it.w, y: it.y, h: it.h });
+          items.push({ id: "f" + uid++, kind: "frame", sid: it.story.id, seq: doc.seq++, t: it.t, w: it.w, y: it.y, h: it.h, fresh: 1 });
           it.extra.forEach(g => items.push({ id: "f" + uid++, kind: "frame", sid: it.story.id, seq: doc.seq++, t: g.t, w: g.w, y: g.y, h: g.h }));
         } else if (it.type === "ad") items.push({ id: "a" + uid++, kind: "ad", aid: it.ad.id, x: it.x, w: it.w, y: it.y, h: it.h });
         else if (it.type !== "gap") items.push({ id: "x" + uid++, kind: it.type, x: it.x, w: it.w, y: it.y, h: it.h, label: it.label });
@@ -165,11 +165,11 @@ window.BOEditor = (() => {
     // Page 1's big headline size is for its main story (4 columns or more); narrower stories get smaller headlines
     const big = front && cols >= 4;
     const size = pr.head || (big ? SS.head.front : Math.round(SS.head.size * (cols >= 3 ? 1 : cols === 2 ? 0.82 : 0.62) * 10) / 10), lead = Math.round(size * (big ? 0.92 : 0.99) * 100) / 100;
-    const title = (pr.headText || "").trim() || st.title;
+    const title = T.fr((pr.headText || "").trim() || st.title);
     const headCss = cssOf(SS.head, size, lead) + "letter-spacing:-.01em;";
     const wOf = (k, d) => (pos[k] && pos[k].w ? Math.min(W, pos[k].w) : d);
     const headW = wOf("head", W), hl = T.linesOf(title, headW, headCss, lead), headH = hl * lead + 6;
-    const deck = pr.deck === false ? "" : ((pr.deckText || "").trim() || (st.deck || "").trim());
+    const deck = pr.deck === false ? "" : T.fr((pr.deckText || "").trim() || (st.deck || "").trim());
     const deckCss = cssOf(SS.deck), deckW = wOf("deck", W);
     const deckH = deck ? T.linesOf(deck, deckW, deckCss, SS.deck.lead) * SS.deck.lead + 6 : 0;
     const byOn = pr.byline !== false, byText = (pr.byText || "").trim() || st.author, byW = wOf("by", Math.min(W, T.textWidth(byText, cssOf(SS.byline)) + 4)), byH = byOn ? SS.byline.lead + 6 : 0;
@@ -179,7 +179,7 @@ window.BOEditor = (() => {
     const pc = pr.noPhoto ? 0 : Math.min(cols, pr.pc || defPc);
     const pw = pc ? wOf("photo", tw(pc)) : 0;
     const capOn = pr.cap !== false;
-    const capText = (pr.capText || "").trim() || (media ? `${media.caption || st.title}${media.credit ? ` (Photo : ${media.credit})` : ""}` : `Légende de la photo. (Photo : ${st.author})`);
+    const capText = T.fr((pr.capText || "").trim()) || (media ? `${media.caption || st.title}${media.credit ? ` (Photo : ${media.credit})` : ""}` : `Légende de la photo. (Photo : ${st.author})`);
     const capCss = cssOf(SS.caption), capW = pc ? wOf("cap", pw) : 0;
     const caption = pc ? (capOn ? T.linesOf(capText, capW, capCss, SS.caption.lead) * SS.caption.lead + 8 : 6) : 0;
     const Hpt = head.h * K.AGATE - 6;
@@ -291,10 +291,25 @@ window.BOEditor = (() => {
       if (f.fit === "short") iss.push({ sev: "warn", id: f.fr[0].i.id, text: `“${f.st.title}” is ${-f.diff} words short` });
     });
     pg.items.filter(i => i.kind === "ad").forEach(i => { const a = adOf(i.aid); if (a.colour && !pg.colour) iss.push({ sev: "bad", id: i.id, text: `${a.name}: colour ad on a black & white page` }); });
-    const fa = freeAreas(pg);
-    if (fa.length) iss.push({ sev: "warn", id: null, text: `${fa.length} empty area${fa.length > 1 ? "s" : ""} on the page` });
+    const fa = freeAreas(pg), pct = emptyPct(pg, fa);
+    if (pct >= EMPTY_MAX) iss.push({ sev: "bad", id: null, text: `The page is ${pct}% empty: fill it before approving` });
+    else if (fa.length) iss.push({ sev: "warn", id: null, text: `${fa.length} empty area${fa.length > 1 ? "s" : ""} on the page` });
+    sids.forEach(sid => { const st = story(sid); if (st && st.text && repeatedText(st.text)) iss.push({ sev: "warn", id: pg.items.find(i => i.kind === "frame" && i.sid === sid).id, text: `“${st.title}” has text that appears more than once` }); });
     return iss;
   }
+  /** Share of the page's text area left empty, in %. A page more empty than this cannot be approved. */
+  const EMPTY_MAX = 25;
+  const emptyPct = (pg, fa) => inGrid(pg, () => Math.round(100 * (fa || freeAreas(pg)).reduce((n, a) => n + a.h, 0) / (K.TCOLS * K.LINES)));
+  /** A paragraph (40+ characters) twice, or a sentence (30+) three times: pasted twice by mistake (as in the newsroom). */
+  function repeatedText(t) {
+    const norm = x => x.toLowerCase().replace(/\s+/g, " ").trim(), seen = new Map();
+    for (const p of String(t).split(/\n+/).map(norm).filter(x => x.length >= 40)) { const k = (seen.get("p" + p) || 0) + 1; seen.set("p" + p, k); if (k === 2) return true; }
+    for (const x of String(t).split(/(?<=[.!?…])\s+/).map(norm).filter(x => x.length >= 30)) { const k = (seen.get("s" + x) || 0) + 1; seen.set("s" + x, k); if (k === 3) return true; }
+    return false;
+  }
+  /** What stops a page from being approved: its errors (words cut off, colour ad on black & white, mostly empty). */
+  const blockers = pg => pageIssues(pg).filter(x => x.sev === "bad");
+  let lastIssue = "";
   const allIssues = () => D.pages.reduce((s, p) => s + pageIssues(p).length, 0) + D.inbox.stories.length;
 
   // ---------- Rendering ----------
@@ -336,7 +351,7 @@ window.BOEditor = (() => {
     }
     (f.segs[idx] || []).forEach(sg => {
       const col = f.flow.cols[sg.n] || { html: "" };
-      inner += `<div class="col set${ps("text")}" data-part="text" lang="fr" style="left:${sg.x}px;top:${sg.top}px;width:${sg.w}px;height:${Math.max(0, sg.h)}px;${cssOf(f.SS.body)}">${col.html}</div>`;
+      inner += `<div class="col set${ps("text")}" data-part="text" lang="fr" style="left:${sg.x}px;top:${sg.top}px;width:${sg.w}px;height:${Math.max(0, sg.h)}px;${cssOf(f.SS.body)}--lead:${f.SS.body.lead}px;">${col.html}</div>`;
     });
     const tag = f.fr.length > 1 ? `<span class="thread">${idx + 1}/${f.fr.length}</span>` : "";
     const port = isLast && f.fit === "over" ? `<span class="overset" title="${f.diff} words don't fit: enlarge the frame, shrink the photo or continue on another page">+${f.diff}</span>` : isLast && f.fit === "short" ? `<span class="underset" title="About ${-f.diff} words of space left">−${-f.diff}</span>` : "";
@@ -399,7 +414,7 @@ window.BOEditor = (() => {
     if (i.type === "text") {
       const b = boxFit(i);
       if (b.tH) inner += `<div class="bx-t" style="left:${b.pad}px;top:${b.pad}px;width:${W - 2 * b.pad}px;${b.tCss}text-align:${i.align || "left"}">${esc(i.title.trim())}</div>`;
-      for (let c = 0; c < b.q.n; c++) inner += `<div class="col set" lang="fr" style="left:${b.pad + c * (b.cw + K.TGUT)}px;top:${b.pad + b.tH}px;width:${b.cw}px;height:${Math.max(0, H - 2 * b.pad - b.tH)}px;${cssOf(b.st)}">${(b.flow.cols[c] || {}).html || ""}</div>`;
+      for (let c = 0; c < b.q.n; c++) inner += `<div class="col set" lang="fr" style="left:${b.pad + c * (b.cw + K.TGUT)}px;top:${b.pad + b.tH}px;width:${b.cw}px;height:${Math.max(0, H - 2 * b.pad - b.tH)}px;${cssOf(b.st)}--lead:${b.st.lead}px;">${(b.flow.cols[c] || {}).html || ""}</div>`;
       if (!(i.text || "").trim() && !preview) inner += `<p class="bx-hint">Text box · type the text in the panel on the right</p>`;
       if (b.flow.left > 0) port = `<span class="overset" title="${b.flow.left} words don't fit">+${b.flow.left}</span>`;
     } else if (i.type === "photo") {
@@ -480,7 +495,7 @@ window.BOEditor = (() => {
     if (leftTab === "pages") {
       const list = D.pages.map(pg => {
         const n = pageIssues(pg).length;
-        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}">${thumbPage(pg)}</span><span class="th-n">${pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
+        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}">${thumbPage(pg)}</span><span class="th-n">${pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : ""}${n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
       });
       const spreads = [`<div class="spread single">${list[0]}</div>`];
       for (let k = 1; k < list.length - 1; k += 2) spreads.push(`<div class="spread">${list[k]}${list[k + 1] || ""}</div>`);
@@ -759,13 +774,13 @@ window.BOEditor = (() => {
       <button class="tb tog" data-a="preview" aria-pressed="${preview}" title="Preview as printed (W)">Preview</button>
       <span class="tb-sep"></span>
       <span class="tb-lab">Version</span><div class="seg dark">${["a", "b", "c"].map((v, k) => `<button data-a="ver=${k}" ${S.version === k ? 'aria-pressed="true"' : ""}>${v}</button>`).join("")}</div>
-      <button class="tb tog" data-a="plate" aria-pressed="${S.plate}" title="Colour plate on pages 1, 6, 7, 12">Colour plate</button>
+      <button class="tb tog" data-a="plate" aria-pressed="${S.plate}" title="Colour plate on pages 1, ${D.pages.length / 2}, ${D.pages.length / 2 + 1}, ${D.pages.length}">Colour plate</button>
       <span class="tb-grow"></span>
       <button class="tb issues${n ? "" : " zero"}" data-a="nextissue" title="Go to the next issue">${n ? `${n} to fix` : "No issues"}</button>
       <button class="tb" data-a="approve">${page().approved ? "Approved ✓" : "Approve page"}</button>
       ${R() && R().versions.length ? `<select class="tb" data-a="history" aria-label="Open an earlier save"><option value="">History</option>${R().versions.map(v => `<option value="${v.rev}">Version ${v.rev} · ${esc(v.savedBy)} · ${R().when(v.savedAt)}${v.rev === R().rev ? " (current)" : ""}</option>`).join("")}</select>` : ""}
       ${R() ? `<button class="tb" data-a="pdf" title="A PDF of every page at newspaper size (11 × 15 in), for the printer">Export PDF</button>` : ""}
-      ${R() && RO() ? `<span class="tb-ro" title="${R().released ? "Sent to the printer: the pages are locked" : "You can look at the pages and export the PDF"}">${R().released ? "Sent to the printer · locked" : "View only"}</span>` : R() ? `<button class="tb primary" data-a="save" title="Save these pages for everyone (⌘S)">${R().dirty || !R().rev ? "Save pages" : "Saved"}</button>` : `<button class="tb primary" data-a="export">Send to printer</button>`}
+      ${R() && RO() ? `<span class="tb-ro" title="${R().released ? "Sent to the printer: the pages are locked" : "You can look at the pages and export the PDF"}">${R().released ? "Sent to the printer · locked" : "View only"}</span>` : R() ? `<button class="tb primary" data-a="save" title="Save these pages for everyone (⌘S)" ${R().saving ? "disabled" : ""}>${R().saving ? "Saving…" : R().dirty || !R().rev ? "Save pages" : "Saved"}</button>` : `<button class="tb primary" data-a="export">Send to printer</button>`}
     </div>`;
   }
 
@@ -774,7 +789,7 @@ window.BOEditor = (() => {
     const approved = D.pages.filter(p => p.approved).length;
     return `<div class="ed-status"><span>Page ${pageN} of ${D.pages.length}</span><span>${page().colour ? "Colour" : "Black & white"}</span><span>Snap to columns and agate lines</span>
       <span>${i ? (i.kind === "frame" ? `Story frame · ${i.w} col × ${(i.h / 14).toFixed(2)} in` : i.kind === "ad" ? `Ad · ${i.w} col × ${(i.h / 14).toFixed(2)} in` : "Weekly feature") : "Nothing selected"}</span>
-      <span class="grow"></span><span>${approved} of ${D.pages.length} pages approved</span>${R() ? `<span>${R().dirty ? "Unsaved changes" : R().savedAt ? `Version ${R().rev}, saved by ${esc(R().savedBy)}, ${R().when(R().savedAt)}` : "Not saved yet"}</span>` : '<span class="sample">Sample data</span>'}</div>`;
+      <span class="grow"></span><span>${approved} of ${D.pages.length} pages approved</span>${R() ? `<span>${R().saving ? "Saving…" : R().dirty ? "Unsaved changes" : R().savedAt ? `Version ${R().rev}, saved by ${esc(R().savedBy)}, ${R().when(R().savedAt)}` : "Not saved yet"}</span>` : '<span class="sample">Sample data</span>'}</div>`;
   }
 
   let root = null;
@@ -782,13 +797,26 @@ window.BOEditor = (() => {
     K = P().K; tx = P().tx; tw = P().tw; ay = P().ay;
     const wait = P().realWaiting(); if (wait) return wait;
     ensureDoc();
+    if (D) { settleFresh(); useGrid(page()); }
     if (!RO()) autoFitPage(page());
     return `<div class="ed${RO() ? " ro" : ""}" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
       <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}</div>`;
   }
+  /** A story just placed (automatic layout, template, Add to this page) gets a frame as tall as its text, when the text
+      is shorter than the space it was given; the next frames of a story are left as they are. */
+  function settleFresh() {
+    for (const pg of D.pages) for (const i of pg.items) {
+      if (!i.fresh) continue;
+      delete i.fresh;
+      const fr = framesOf(i.sid), f = fr.length && fitStory(i.sid);
+      if (f && f.real && f.fit === "short" && fr[fr.length - 1].i === i) fitToText(pg, i, true);
+    }
+  }
   function rerender() {
     const el = document.getElementById("ed"); if (!el) return;
+    const lost = D.pages.filter(p => p.approved && blockers(p).length);
+    if (lost.length) { lost.forEach(p => (p.approved = false)); if (R()) R().dirty = true; window.BOToast(`Approval taken off page${lost.length > 1 ? "s" : ""} ${lost.map(p => p.n).join(", ")}: ${blockers(lost[0])[0].text}.`); }
     const sc = document.getElementById("ed-canvas"), st = sc ? [sc.scrollLeft, sc.scrollTop] : [0, 0];
     const lp = el.querySelector(".ed-pages, .ed-inbox"), lst = lp ? lp.scrollTop : 0;
     el.outerHTML = render();
@@ -1051,7 +1079,7 @@ window.BOEditor = (() => {
       if (!area) return window.BOToast("No room there. Drop it on an empty area.");
       let w = 1; while (w < 3 && freeAreas(pg).some(a => a.t === col + w && a.y <= area.y && a.y + a.h >= area.y + area.h)) w++;
       commit();
-      pg.items.push({ id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: col, w, y: area.y, h: area.h });
+      pg.items.push({ id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: col, w, y: area.y, h: area.h, fresh: 1 });
       D.inbox.stories = D.inbox.stories.filter(s => s !== id); sel = pg.items[pg.items.length - 1].id;
     } else {
       const a = adOf(id), shapes = P().SIZES[a.size];
@@ -1115,7 +1143,7 @@ window.BOEditor = (() => {
       const fr = sl.frames.filter(f => fits(pg, { kind: "frame", ...f }));
       if (!fr.length || !queue.length) return;
       const st = queue.shift();
-      fr.forEach(f => { if (fits(pg, { kind: "frame", ...f })) pg.items.push({ id: "f" + uid++, kind: "frame", sid: st.id, seq: D.seq++, t: f.t, w: f.w, y: f.y, h: f.h }); });
+      fr.forEach(f => { if (fits(pg, { kind: "frame", ...f })) pg.items.push({ id: "f" + uid++, kind: "frame", sid: st.id, seq: D.seq++, t: f.t, w: f.w, y: f.y, h: f.h, fresh: 1 }); });
       D.inbox.stories = D.inbox.stories.filter(x => x !== st.id); stories++;
     });
     return { ads, stories };
@@ -1229,7 +1257,7 @@ window.BOEditor = (() => {
       case "stydefault": R().styles = JSON.parse(JSON.stringify(R().styleDefaults || DEF_STYLES)); window.BOType.reset(); break;
       case "stysave": R().saveStyles(R().styles).then(ok => { if (ok) { stylesOpen = false; window.BOToast("Paper styles saved: every page of this paper uses them."); } window.BOType.reset(); rerender(); }); return;
       case "pdf": return exportPDF();
-      case "save": if (R()) R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }).then(rerender); return;
+      case "save": if (R() && !R().saving) { const p = R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }); rerender(); p.then(rerender); } return;
       case "tplapply": {
         const t = tplOf(tplPick); if (!t) return;
         commit(); const n = applyTemplate(page(), t); sel = null;
@@ -1244,11 +1272,19 @@ window.BOEditor = (() => {
         return;
       }
       case "tplhide": R().hideTemplate(tplPick).then(() => { tplPick = ""; rerender(); }); return;
-      case "approve": if (R()) R().dirty = true; page().approved = !page().approved; if (page().approved) window.BOToast(`Page ${pageN} approved.`); break;
+      case "approve": {
+        const b = blockers(page());
+        if (!page().approved && b.length) { window.BOToast(`Page ${pageN} can't be approved yet: ${b.map(x => x.text).join("; ")}.`); return; }
+        if (R()) R().dirty = true; page().approved = !page().approved; if (page().approved) window.BOToast(`Page ${pageN} approved.`); break;
+      }
       case "export": { const open = D.pages.filter(p => !p.approved).length; window.BOToast(open ? `${open} page${open > 1 ? "s" : ""} still to approve before sending.` : "In the live tool this checks every page and sends the printer PDF."); return; }
       case "nextissue": {
-        for (let k = 0; k < D.pages.length; k++) { const p = D.pages[(pageN - 1 + k + (sel ? 1 : 0)) % D.pages.length]; const iss = pageIssues(p).find(x => x.id); if (iss) { pageN = p.n; sel = iss.id; break; } }
-        if (!sel && D.inbox.stories.length) { leftTab = "inbox"; window.BOToast("Stories waiting in the inbox."); }
+        // Every issue of every page in order, starting after the one shown last; empty-area notes open their page
+        const all = D.pages.flatMap(p => pageIssues(p).map((x, k) => ({ p, x, key: `${p.n}:${k}` })));
+        if (!all.length) { if (D.inbox.stories.length) { leftTab = "inbox"; window.BOToast("Stories waiting in the inbox."); } else window.BOToast("No issues left."); break; }
+        const at = all.findIndex(e => e.key === lastIssue), next = all[(at + 1) % all.length];
+        lastIssue = next.key; pageN = next.p.n; sel = next.x.id || null;
+        window.BOToast(`Page ${next.p.n}: ${next.x.text} (${(at + 1) % all.length + 1} of ${all.length})`);
         break;
       }
       case "ph-": commit(); pr.ph = f.photoH - 24; if (pr.pos && pr.pos.photo) pr.pos.photo.h = Math.max(30, f.photoH - 24); break;
@@ -1380,7 +1416,7 @@ window.BOEditor = (() => {
       if (!area) { window.BOToast("No empty space on this page: click a story and make it narrower or shorter first."); return rerender(); }
       let w = 1; while (area.t + w < K.TCOLS && fits(pg2, { kind: "frame", t: area.t, w: w + 1, y: area.y, h: area.h })) w++;
       commit();
-      const it = { id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: area.t, w, y: area.y, h: area.h };
+      const it = { id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: area.t, w, y: area.y, h: area.h, fresh: 1 };
       pg2.items.push(it); D.inbox.stories = D.inbox.stories.filter(x => x !== id); sel = it.id; part = null;
       window.BOToast(`“${story(id).title}” placed. Drag it or pull its edges to adjust.`);
       return rerender();

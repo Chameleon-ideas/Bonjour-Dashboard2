@@ -138,6 +138,13 @@ export default function PlaceAd() {
     setBusy(false);
     if (r.error) return setError(r.error);
     setSaved(r.id);
+    // A clean form, so a second click cannot book the same campaign twice (the advertiser and dates stay)
+    setName("");
+    setPrice("");
+    setTag("");
+    if (img) URL.revokeObjectURL(img.url);
+    setImg(null);
+    setPapers([]);
     await refresh();
   }
 

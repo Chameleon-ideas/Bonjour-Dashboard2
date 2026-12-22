@@ -79,6 +79,8 @@ window.BOReal = (() => {
 
   R.save = async doc => {
     if (R.readOnly) return window.BOToast(R.released ? "This issue was sent to the printer: its pages are locked." : "View only: these pages cannot be saved.");
+    if (R.saving) return;
+    R.saving = true;
     try {
       const r = await fetch(`/api/print/issues/${encodeURIComponent(id)}/layout`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc, rev: R.rev }) });
       const d = await r.json().catch(() => ({}));
@@ -86,7 +88,7 @@ window.BOReal = (() => {
       R.rev = d.rev; R.savedBy = d.savedBy; R.savedAt = d.savedAt; R.dirty = false;
       R.versions.unshift({ rev: d.rev, savedBy: d.savedBy, savedAt: d.savedAt });
       window.BOToast("Pages saved.");
-    } catch { window.BOToast("Not saved: the Hub did not answer."); }
+    } catch { window.BOToast("Not saved: the Hub did not answer."); } finally { R.saving = false; }
   };
 
   /** An earlier save, to open as a draft. */

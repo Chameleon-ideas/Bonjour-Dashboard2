@@ -16,7 +16,7 @@ interface Plan {
   canPlan: boolean;
   /** May open the pages (and the package): layout, and the distributor who checks them. */
   canOpen: boolean;
-  articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; area: number }[];
+  articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; stage?: string; area: number }[];
   ads: { id: string; advertiser: string; size: string; colour: boolean; file: PrintAdFile | null; area: number }[];
   space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
 }
@@ -25,7 +25,7 @@ const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 export default function IssuePlan() {
   const { id } = useParams<{ id: string }>();
-  const { me, lang } = useNews();
+  const { me, lang, t: nt } = useNews();
   const t = pt(lang);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [form, setForm] = useState<Pick<Issue, "pages" | "adDeadline" | "printerDeadline" | "notes"> | null>(null);
@@ -217,7 +217,7 @@ export default function IssuePlan() {
                 <span className="w-40 text-secondary">
                   {a.words} {t.words} · {a.photos} {t.photos}
                 </span>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${a.ready ? "bg-ok-tint text-good" : "bg-[#fff4d6] text-[#6a4d00]"}`}>{a.ready ? t.ready : t.atDesk}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${a.ready ? "bg-ok-tint text-good" : "bg-[#fff4d6] text-[#6a4d00]"}`}>{a.ready ? t.ready : (a.stage && nt.stages[a.stage as keyof typeof nt.stages]) || t.atDesk}</span>
               </li>
             ))}
           </ul>

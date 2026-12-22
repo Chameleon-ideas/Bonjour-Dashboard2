@@ -31,17 +31,33 @@ window.BOType = (() => {
 
   /** A short fingerprint of a text, so a cached result is reused only for the same words. */
   function hash(t) { let h = 2166136261; for (let k = 0; k < t.length; k++) h = Math.imul(h ^ t.charCodeAt(k), 16777619); return `${t.length}.${(h >>> 0).toString(36)}`; }
+  /** French typography: no line break inside "21 h", "15 %", "« mot »", "1 000", "M. Dupont", or before ; : ! ?
+      (non-breaking spaces, as the printer's typesetting would). */
+  const NB = "\u00a0", NNB = "\u202f";
+  function fr(t) {
+    return String(t || "")
+      .replace(/«[ \t]*/g, "«" + NB).replace(/[ \t]*»/g, NB + "»")
+      .replace(/[ \t]+([;!?])/g, NNB + "$1").replace(/[ \t]+:/g, NB + ":")
+      .replace(/(\d)[ \t]+(?=\d{3}\b)/g, "$1" + NNB)
+      .replace(/(\d)[ \t]+(h|min|s|%|\$|€|km|m|cm|kg|g|°C|°|ans|an|ha|L)(?=[\s.,;:!?)»]|$)/g, "$1" + NB + "$2")
+      .replace(/\b(M\.|Mme|Mmes|MM\.|Dr|Me|St|Ste|p\.|art\.|no|n°)[ \t]+/g, "$1" + NB);
+  }
+  // Splits on ordinary spaces only: a non-breaking space keeps its two words together
+  const split = p => p.trim().split(/[ \t\r\f\v]+/).filter(Boolean);
   /** Paragraphs of words. Blank lines and single line breaks both start a new paragraph. */
   function words(text) {
-    return String(text || "").split(/\n+/).map(p => p.trim().split(/\s+/).filter(Boolean)).filter(p => p.length);
+    return fr(text).split(/\n+/).map(split).filter(p => p.length);
   }
+  /** A subheading: a short line on its own inside the story (not the first), without a sentence's end. */
+  const isSub = (raw, k) => k > 0 && raw.length <= 70 && raw.split(/\s+/).length <= 9 && !/[.,;:!?…»"”)]$/.test(raw);
 
   /** Body text CSS: the style's font CSS, justified and hyphenated. */
   const bodyCss = s => `${s.css}text-align:justify;hyphens:auto;-webkit-hyphens:auto;`;
   /** One paragraph segment: indented unless it is the story's first paragraph or carries on from the column before;
       justified to the end when it carries on into the next column. */
-  const seg = (ws, first, cont, split) => `<p class="tp${first || cont ? " ni" : ""}${split ? " sp" : ""}">${esc(ws.join(" "))}</p>`;
-  const PCSS = `<style>.bt-measure p{margin:0}.bt-measure p.tp:not(.ni){text-indent:1em}.bt-measure p.sp{text-align-last:justify}</style>`;
+  const seg = (ws, first, cont, split, sh, top) => `<p class="tp${first || cont || sh ? " ni" : ""}${split ? " sp" : ""}${sh ? " sh" : ""}${sh && top ? " top" : ""}">${esc(ws.join(" "))}</p>`;
+  // Subheadings: bold, not justified, one blank line above (none at the top of a column), so lines stay on the grid
+  const PCSS = `<style>.bt-measure p{margin:0}.bt-measure p.tp:not(.ni){text-indent:1em}.bt-measure p.sp{text-align-last:justify}.bt-measure p.sh{font-weight:700;text-align:left;hyphens:manual;-webkit-hyphens:manual;padding-top:var(--lead)}.bt-measure p.sh.top{padding-top:0}</style>`;
 
   /**
    * Flows a story's text through columns, in order.
@@ -51,7 +67,8 @@ window.BOType = (() => {
   function flow(key, text, cols, style) {
     const ck = `${key}|${style.css}|${style.lead}|${cols.map(c => `${Math.round(c.w)}x${Math.round(c.h)}`).join(",")}|${hash(String(text))}`;
     if (cache.has(ck)) return cache.get(ck);
-    const P = words(text), css = bodyCss(style);
+    const raw = fr(text).split(/\n+/).map(x => x.trim()).filter(x => split(x).length);
+    const P = raw.map(split), SH = raw.map(isSub), css = bodyCss(style) + `--lead:${style.lead}px;`;
     let p = 0, w = 0, placed = 0;
     const out = [];
     for (const c of cols) {
@@ -59,12 +76,15 @@ window.BOType = (() => {
       let room = maxLines * style.lead, html = "", used = 0;
       while (p < P.length && room >= style.lead - 0.5) {
         const rest = P[p].slice(w);
-        const first = p === 0 && w === 0, cont = w > 0;
-        const hAll = height(PCSS + seg(rest, first, cont, false), c.w, css);
+        const first = p === 0 && w === 0, cont = w > 0, sh = SH[p] && w === 0, top = used === 0;
+        const hAll = height(PCSS + seg(rest, first, cont, false, sh, top), c.w, css);
+        // A subheading is never split, and never left at the foot of a column without two lines of text under it
+        if (sh && hAll + 2 * style.lead > room + 0.5 && !top) { room = 0; continue; }
         if (hAll <= room + 0.5) {
-          html += seg(rest, first, cont, false); room -= hAll; used += hAll; placed += rest.length; p++; w = 0;
+          html += seg(rest, first, cont, false, sh, top); room -= hAll; used += hAll; placed += rest.length; p++; w = 0;
           continue;
         }
+        if (sh) { room = 0; continue; }
         // Part of the paragraph: the most words that fit the lines left
         let lo = 0, hi = rest.length;
         while (lo < hi) {
@@ -107,5 +127,5 @@ window.BOType = (() => {
     return cache.get(k);
   }
 
-  return { flow, linesOf, height, textWidth, words, reset: () => cache.clear(), PCSS };
+  return { flow, linesOf, height, textWidth, words, fr, reset: () => cache.clear(), PCSS };
 })();

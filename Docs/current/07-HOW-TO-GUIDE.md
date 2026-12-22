@@ -51,6 +51,11 @@ Everyone starts on **Home**, which shows what is waiting for them.
   back with the reason, and the publication dates coming up.
 - Articles list: search box (title, summary, writer, category); "This week" also shows articles with no date yet.
 
+- A short line on its own inside the text (9 words at most, no full stop) becomes a **subheading** in print: bold,
+  a blank line above, never left alone at the foot of a column.
+- Text that appears twice (a paragraph pasted twice, or a sentence three times) shows a warning, for the writer, the
+  editor before approving, and on the page in the page editor.
+
 ## Page layout (Print → Issues → an issue → Lay out pages)
 
 The page editor works like a simple InDesign. Everything on a page can be selected, moved and resized.
@@ -98,6 +103,16 @@ The page editor works like a simple InDesign. Everything on a page can be select
   turns blue: drag the picture to choose what shows. **Zoom** − / + enlarges it inside the frame. Esc or **Done**
   to finish. Works for story photos and photo boxes.
 - **Fit**: *Fill frame* (cropped) or *Whole photo*. **Crop**: top, centre, bottom.
+
+**Approving a page**
+- **Approve page** is refused while the page has an error: words that don't fit, a colour ad on a black & white page,
+  or a page more than 25% empty (`EMPTY_MAX` in `public/editor.js`). The message says what to fix.
+- A page that gets an error after it was approved loses its approval (a message says so). Approved pages keep their
+  warning count in the page list.
+- **N to fix** walks through every issue of every page in turn.
+- Stories placed by the automatic layout, a template or Add to this page get a frame as tall as their text.
+- French spacing is automatic in print: no line break in "21 h", "15 %", "1 500", "M. Tremblay", inside « », or
+  before ; : ! ?
 
 **Boxes, ads and more on a page**
 - **Add to this page**: another article, an ad, a **text box**, a **photo box** or an empty box. Several articles and

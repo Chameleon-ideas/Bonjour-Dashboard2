@@ -280,7 +280,7 @@ window.BOLive = (() => {
     }
     if (ui.state.page === "articles") ui.render();
   }
-  const STAGE = { submitted: "Submitted, not picked yet", selected: "Being edited", checked: "Checked, waiting for approval" };
+  const STAGE = { submitted: "Submitted, not picked yet", selected: "Selected", checked: "Checked, waiting for approval" };
   const RELEASE = {
     published: ["ok", "Published"], scheduled: ["", "Scheduled"], notConnected: ["", "Site not connected"],
     printOnly: ["", "Print only"], offline: ["soon", "Taken offline"], error: ["soon", "Failed"],

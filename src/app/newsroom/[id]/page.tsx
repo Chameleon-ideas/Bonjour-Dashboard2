@@ -9,6 +9,10 @@ import { surface, SURFACES, type PaperId } from "@/lib/data";
 import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
+/** Button order in the action bar: turning down and sending back on the left, the step forward always last, on the
+    right, so a new button never lands where the one just clicked was. */
+const RANK: Record<Move, number> = { reject: 0, return: 1, withdraw: 2, restore: 3, reopen: 4, submit: 9, select: 9, check: 9, approve: 9 };
+
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
 /** The app reads from the website, so the two go together. */
@@ -556,12 +560,12 @@ export default function ArticlePage() {
                   <button disabled={busy || saving || !dirty} onClick={() => void save()} className={btnGhost}>
                     {t.save}
                   </button>
-                  <span className="mr-auto text-xs text-secondary" title={t.autoNote}>
+                  <span className="text-xs text-secondary" title={t.autoNote}>
                     {saving ? t.autosaving : dirty ? t.unsaved : savedAt ? t.savedAt(savedAt) : t.saved}
                   </span>
                 </>
               )}
-              {!open && <span className="mr-auto" />}
+
               {canDiscard(me, a) &&
                 (discarding ? (
                   <span className="flex items-center gap-2 rounded-lg border border-warn px-2 py-1">
@@ -578,8 +582,9 @@ export default function ArticlePage() {
                     {t.discard}
                   </button>
                 ))}
-              {movesFor(me, a).map((m) => (
-                <button key={m} disabled={busy || !!missing(m, a)} onClick={() => void move(m)} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
+              {/* Turning down and sending back sit on the left; the step forward stays alone on the right */}
+              {[...movesFor(me, a)].sort((x, y) => RANK[x] - RANK[y]).map((m, k, all) => (
+                <button key={m} style={RANK[m] === 9 && (k === 0 || RANK[all[k - 1]] !== 9) ? { marginLeft: "auto" } : undefined} disabled={busy || !!missing(m, a)} onClick={() => void move(m)} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
                   {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
                 </button>
               ))}
