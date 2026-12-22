@@ -5,6 +5,8 @@ import { InputError } from "./repo";
 import { requireArea, requireStaff } from "./staff";
 import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
+import { alertArticle } from "./email";
+import { after } from "next/server";
 import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
@@ -131,7 +133,9 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
   const move = i.move as Move;
   if (!MOVES.includes(move)) throw new InputError("move");
   const note = text(i.note, 2000);
+  let by: Person | null = null;
   const a = await edit(id, i.rev ?? -1, (a, me) => {
+    by = me;
     if (!movesFor(me, a).includes(move)) throw new InputError("forbidden");
     const lacks = missing(move, a);
     if (lacks) throw new InputError(lacks);
@@ -149,6 +153,9 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
     };
   });
   // Approval no longer publishes: the distributor does. Reopening leaves what is online as it is.
+  // The writer hears about it by email (kept in the outbox unless live sending is on), after the answer is sent.
+  const actor = by as Person | null;
+  if (actor) after(() => alertArticle(a, move, actor, note));
   return a;
 }
 

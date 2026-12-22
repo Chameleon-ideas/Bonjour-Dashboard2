@@ -5,6 +5,8 @@ import type { Lang } from "@/lib/i18n";
 import { periodLabel } from "@/components/ReportCard";
 import { db, getMeta, saveFile, setMeta, stamp } from "./db";
 import { advertiserById, createReportLink, hubData } from "./repo";
+import { roleOf, type Article, type Move, type Person, type Role } from "@/lib/newsroom";
+import { printPaper, type Issue, type PrintAd } from "@/lib/print";
 import { reportFileName, reportPdf, reportXlsx } from "./reportFiles";
 
 // Emails the Growth Plan promises (p. 10 and 12):
@@ -61,7 +63,7 @@ const COPY = {
 
 export interface EmailLog {
   key: string;
-  kind: "report" | "reminder";
+  kind: "report" | "reminder" | "alert";
   to: string;
   subject: string;
   mode: "outbox" | "sent" | "error";
@@ -201,8 +203,104 @@ export async function runEmailJobs(today = todayIso()) {
     }
   }
 
+  queued += await adFileAlerts(today);
+
   await setMeta("email_jobs", new Date().toISOString());
   return { queued, live: cfg().live };
 }
 
 export const lastEmailRun = () => getMeta<string>("email_jobs");
+
+// ---------- Alerts to the team (2026-12-23) ----------
+// To staff only, never to advertisers, and through deliver(): kept in the outbox unless live sending is on.
+// French first, English under it: the team works in both.
+
+/** Active staff, read without a signed-in manager: only for addressing alerts. */
+async function staffWhere(test: (p: Person) => boolean): Promise<Person[]> {
+  const docs = (await (await db()).collection("staff").get()).docs;
+  return docs
+    .map((d) => ({ id: d.id, name: d.get("name"), email: d.get("email"), role: roleOf(d.get("role")), active: d.get("active") }) as Person)
+    .filter((p) => p.active !== false && !!p.email && test(p));
+}
+
+const ARTICLE_ALERT: Partial<Record<Move, { fr: (t: string) => string; en: (t: string) => string; bodyFr: string; bodyEn: string }>> = {
+  return: {
+    fr: (t) => `Article renvoyé : ${t}`,
+    en: (t) => `Article sent back: ${t}`,
+    bodyFr: "Votre article vous a été renvoyé pour correction.",
+    bodyEn: "Your article was sent back to you to fix.",
+  },
+  reject: {
+    fr: (t) => `Article refusé : ${t}`,
+    en: (t) => `Article rejected: ${t}`,
+    bodyFr: "Votre article a été refusé.",
+    bodyEn: "Your article was rejected.",
+  },
+  approve: {
+    fr: (t) => `Article approuvé : ${t}`,
+    en: (t) => `Article approved: ${t}`,
+    bodyFr: "Votre article a été approuvé.",
+    bodyEn: "Your article was approved.",
+  },
+};
+
+/** Tells the writer when an editor sends their article back, rejects it or approves it. Never throws. */
+export async function alertArticle(a: Article, move: Move, by: { id: string; name: string }, note: string) {
+  try {
+    const copy = ARTICLE_ALERT[move];
+    if (!copy || a.authorId === by.id) return;
+    const [writer] = await staffWhere((p) => p.id === a.authorId);
+    if (!writer) return;
+    const title = a.title || "Sans titre / Untitled";
+    const link = `${cfg().base}/newsroom/${a.id}`;
+    const where = move === "approve" ? `\n${a.channels.includes("print") ? "Imprimé / Print" : ""}${a.channels.includes("print") && a.channels.some((c) => c !== "print") ? " + " : ""}${a.channels.filter((c) => c !== "print").length ? "Web" : ""}` : "";
+    const comment = note ? `\n\n« ${note} »\n— ${by.name}` : `\n\n— ${by.name}`;
+    await deliver({
+      key: `alert:article:${a.id}:${move}:${a.rev}`,
+      kind: "alert",
+      to: writer.email,
+      subject: `${copy.fr(title)} / ${copy.en(title)}`,
+      text:
+        `Bonjour ${writer.name},\n\n${copy.bodyFr}${where}\n« ${title} »${comment}\n\nOuvrir l'article : ${link}\n\n———\n\n` +
+        `Hello ${writer.name},\n\n${copy.bodyEn}\n"${title}"\n\nOpen the article: ${link}\n\nAltomédia Hub`,
+    });
+  } catch (e) {
+    console.error("article alert failed:", e); // the move itself has succeeded: an alert must not undo it
+  }
+}
+
+/** Days before an edition's ad deadline when ad sales hear about ads still without a file. */
+export const AD_FILE_WARN_DAYS = 2;
+
+/** Print ads with no file yet, for editions whose ad deadline is close: one email per ad and edition, to ad sales. */
+async function adFileAlerts(today: string) {
+  const fs = await db();
+  const issues = (await fs.collection("printIssues").get()).docs
+    .map((d) => ({ ...d.data(), id: d.id }) as Issue)
+    .filter((i) => !i.released && i.adDeadline && today >= addDays(i.adDeadline, -AD_FILE_WARN_DAYS) && today <= i.date);
+  if (!issues.length) return 0;
+  const ads = (await fs.collection("printAds").get()).docs.map((d) => ({ ...d.data(), id: d.id }) as PrintAd).filter((a) => !a.deletedAt && !a.file);
+  const sales = await staffWhere((p) => (["sales"] as Role[]).includes(p.role));
+  const to = sales.map((p) => p.email).join(", ") || cfg().staff;
+  if (!to) return 0;
+  let n = 0;
+  for (const i of issues)
+    for (const ad of ads.filter((a) => a.paper === i.paper && a.dates.includes(i.date))) {
+      const key = `alert:adfile:${ad.id}:${i.date}`;
+      if (await logged(key)) continue;
+      const paper = printPaper(i.paper)?.name ?? i.paper;
+      const sent = await deliver({
+        key,
+        kind: "alert",
+        to,
+        subject: `Fichier d'annonce manquant · ${ad.advertiser} · ${paper} ${longDate(i.date, "fr")} / Ad file missing`,
+        text:
+          `L'annonce de ${ad.advertiser} (${ad.size}) pour ${paper} du ${longDate(i.date, "fr")} n'a pas encore de fichier.\n` +
+          `Date limite des annonces : ${longDate(i.adDeadline, "fr")}.\n\nAjouter le fichier : ${cfg().base}/print/ads\n\n———\n\n` +
+          `${ad.advertiser}'s ad (${ad.size}) for ${paper}, ${longDate(i.date, "en")}, has no file yet.\nAd deadline: ${longDate(i.adDeadline, "en")}.\n\n` +
+          `Add the file: ${cfg().base}/print/ads\n\nAltomédia Hub`,
+      });
+      if (sent) n++;
+    }
+  return n;
+}
