@@ -30,18 +30,18 @@ const T = {
   },
   en: {
     hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.", toPublish: "To publish", toPublishHint: "Approved by the desk: choose website and app.", publish: "Publish", seePages: "See the pages", sent: "sent to the printer",
-    write: "Write an article", plan: "Plan an issue", place: "Place an ad",
+    write: "Write an article", plan: "Plan an edition", place: "Place an ad",
     toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
     drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
     mine: "Your articles", withDesk: "With the desk", approved: "Approved (last 14 days)", rejected: "Rejected (last 14 days)",
     coming: "Coming up", comingHint: "Publication dates set by the desk, in the next two weeks.",
     desk: "Waiting for you", moves: { select: "To select", check: "To check", approve: "To approve" } as Record<string, string>,
-    issues: "Next issues", printer: "printer", layout: "Lay out pages", plan2: "See the plan",
-    noIssue: "No issue planned in the next three weeks.",
+    issues: "Next editions", printer: "printer", layout: "Lay out pages", plan2: "See the plan",
+    noIssue: "No edition planned in the next three weeks.",
     missing: "Print ads without their file", missingHint: "The space is held; the file is missing.",
     ending: "Campaigns to renew", ends: "ends",
     all: "See all", loading: "Loading…",
-    noIssueYet: "Approved for print, not in an issue yet", noIssueYetHint: "Create their issue in one click under Print → Issues.",
+    noIssueYet: "Approved for print, not in an edition yet", noIssueYetHint: "Create their edition in one click under Print → Editions.",
   },
 };
 

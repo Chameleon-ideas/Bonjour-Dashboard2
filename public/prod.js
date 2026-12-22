@@ -419,9 +419,9 @@ window.BOProd = (() => {
   function realWaiting() {
     const R = window.BOReal;
     if (!R || R.data) return "";
-    if (!R.failed) { if (!R.loading) { R.loading = true; R.load(); } return `<div class="card span-12"><p class="muted">Loading the issue…</p></div>`; }
-    const why = { forbidden: "Only editors and admins can open an issue's pages.", notFound: "This issue does not exist." }[R.failed] || "The Hub did not answer.";
-    return `<div class="card span-12"><h2>The issue could not be opened</h2><p class="sub">${why}</p><a class="mini" href="/print">Print issues</a></div>`;
+    if (!R.failed) { if (!R.loading) { R.loading = true; R.load(); } return `<div class="card span-12"><p class="muted">Loading the edition…</p></div>`; }
+    const why = { forbidden: "Only editors, designers and admins can open an edition's pages.", notFound: "This edition does not exist." }[R.failed] || "The Hub did not answer.";
+    return `<div class="card span-12"><h2>The edition could not be opened</h2><p class="sub">${why}</p><a class="mini" href="/print">Print editions</a></div>`;
   }
 
   function production() {

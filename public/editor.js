@@ -26,7 +26,7 @@ window.BOEditor = (() => {
   // View only: the distributor (checks the pages, makes the PDF), or an issue already sent to the printer.
   const RO = () => !!(R() && R().readOnly);
   const VIEW_ACTS = new Set(["back", "z+", "z-", "zfit", "guides", "baseline", "preview", "pdf", "nextissue", "inbox"]);
-  const roSay = () => window.BOToast(R().released ? "This issue was sent to the printer: its pages are locked. The distributor can reopen it." : "View only: you can look at the pages and export the PDF.");
+  const roSay = () => window.BOToast(R().released ? "This edition was sent to the printer: its pages are locked. The distributor can reopen it." : "View only: you can look at the pages and export the PDF.");
   function keyOf() { const S = P().S; return `${R() ? "real" : S.paper}|${S.version}|${S.plate}`; }
 
   /** The saved pages of a real issue, matched to its current articles and ads: anything gone is removed,
@@ -535,7 +535,7 @@ window.BOEditor = (() => {
       const p = page(), iss = pageIssues(p);
       const stories = new Set(p.items.filter(x => x.kind === "frame").map(x => x.sid)).size, ads = p.items.filter(x => x.kind === "ad").length;
       return `<div class="in-h"><p class="in-k">Page</p><h3>Page ${p.n}</h3><p class="in-s">${p.colour ? "Colour (plate page)" : "Black & white"} · ${stories} stor${stories === 1 ? "y" : "ies"} · ${ads} ad${ads === 1 ? "" : "s"}</p></div>
-        <div class="in-sec"><p class="in-t">Issues on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
+        <div class="in-sec"><p class="in-t">Problems on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No issues. Ready to approve.</p>'}</div>
         ${gridSec(p)}
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
         <div class="in-sec"><p class="in-t">Add to this page</p>
@@ -613,7 +613,7 @@ window.BOEditor = (() => {
           <div class="row2"><span>Size</span><span class="step"><button data-a="mlogo-">−</button><b>${((i.logoH || 78) / 72).toFixed(2)} in</b><button data-a="mlogo+">+</button></span></div>
           <div class="row2"><span>Place</span>${seg("malign", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], i.logoAlign || "left")}</div></div>
         <div class="in-sec"><p class="in-t">Date line</p><input class="in-in" data-a="mtext" maxlength="160" value="${esc(i.text || "")}" placeholder="${esc(md)}" aria-label="Date line">
-          <p class="in-s">Empty: the issue's date. Add the volume and number here if you use them.</p></div>${sizeSec(i, true)}`;
+          <p class="in-s">Empty: the edition's date. Add the volume and number here if you use them.</p></div>${sizeSec(i, true)}`;
     }
     const date = R() && R().data ? R().runDate() : "";
     const def = `${D.issue.paper.name.toUpperCase()} • ${D.issue.paper.url} | ${date}`;
@@ -762,7 +762,7 @@ window.BOEditor = (() => {
   function topbar() {
     const X = P(), S = X.S, n = allIssues();
     return `<div class="ed-top">
-      <button class="tb back" data-a="back" title="${R() ? "Back to the issue" : "Back to the edition"}">${R() ? "← Issue" : "←"}</button>
+      <button class="tb back" data-a="back" title="Back to the edition">${R() ? "← Edition" : "←"}</button>
       <div class="tb-paper"><img src="${D.issue.paper.logo}" alt="${D.issue.paper.name}"><span>${R() ? R().dayShort(D.issue.paper.date) : "17 déc. 2026"}</span></div>${R() && P().designOf(D.issue.paper.id).provisional ? '<span class="tb-prov" title="This paper\'s own InDesign files have not come yet: pages use Le Métropolitain\'s design.">Provisional design</span>' : ""}
       <span class="tb-sep"></span>
       <button class="tb" data-a="undo" title="Undo (⌘Z)" ${undo.length ? "" : "disabled"}>↶</button><button class="tb" data-a="redo" title="Redo (⇧⌘Z)" ${redo.length ? "" : "disabled"}>↷</button>
@@ -776,7 +776,7 @@ window.BOEditor = (() => {
       <span class="tb-lab">Version</span><div class="seg dark">${["a", "b", "c"].map((v, k) => `<button data-a="ver=${k}" ${S.version === k ? 'aria-pressed="true"' : ""}>${v}</button>`).join("")}</div>
       <button class="tb tog" data-a="plate" aria-pressed="${S.plate}" title="Colour plate on pages 1, ${D.pages.length / 2}, ${D.pages.length / 2 + 1}, ${D.pages.length}">Colour plate</button>
       <span class="tb-grow"></span>
-      <button class="tb issues${n ? "" : " zero"}" data-a="nextissue" title="Go to the next issue">${n ? `${n} to fix` : "No issues"}</button>
+      <button class="tb issues${n ? "" : " zero"}" data-a="nextissue" title="Go to the next problem">${n ? `${n} to fix` : "No problems"}</button>
       <button class="tb" data-a="approve">${page().approved ? "Approved ✓" : "Approve page"}</button>
       ${R() && R().versions.length ? `<select class="tb" data-a="history" aria-label="Open an earlier save"><option value="">History</option>${R().versions.map(v => `<option value="${v.rev}">Version ${v.rev} · ${esc(v.savedBy)} · ${R().when(v.savedAt)}${v.rev === R().rev ? " (current)" : ""}</option>`).join("")}</select>` : ""}
       ${R() ? `<button class="tb" data-a="pdf" title="A PDF of every page at newspaper size (11 × 15 in), for the printer">Export PDF</button>` : ""}
@@ -1281,7 +1281,7 @@ window.BOEditor = (() => {
       case "nextissue": {
         // Every issue of every page in order, starting after the one shown last; empty-area notes open their page
         const all = D.pages.flatMap(p => pageIssues(p).map((x, k) => ({ p, x, key: `${p.n}:${k}` })));
-        if (!all.length) { if (D.inbox.stories.length) { leftTab = "inbox"; window.BOToast("Stories waiting in the inbox."); } else window.BOToast("No issues left."); break; }
+        if (!all.length) { if (D.inbox.stories.length) { leftTab = "inbox"; window.BOToast("Stories waiting in the inbox."); } else window.BOToast("No problems left."); break; }
         const at = all.findIndex(e => e.key === lastIssue), next = all[(at + 1) % all.length];
         lastIssue = next.key; pageN = next.p.n; sel = next.x.id || null;
         window.BOToast(`Page ${next.p.n}: ${next.x.text} (${(at + 1) % all.length + 1} of ${all.length})`);

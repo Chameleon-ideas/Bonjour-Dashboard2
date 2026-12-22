@@ -30,8 +30,8 @@ Everyone starts on **Home**, which shows what is waiting for them.
    **Website** and/or **App** (the app needs the website) and press **Publish**. Under **Published**: change the
    choice and **Update**, or **Take off the web and the app**.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for the week of
-   its publication date (Print → Issues). The designer or editor places it on the pages.
-5. **Distributor**: when the pages are done, Publishing → Print issues → **Send to the printer**. The pages are then
+   its publication date (Print → Editions). The designer or editor places it on the pages.
+5. **Distributor**: when the pages are done, Publishing → Print editions → **Send to the printer**. The pages are then
    locked (nobody can save changes) until the distributor presses **Reopen**.
 
 **Writing an article (writers)**
@@ -56,7 +56,7 @@ Everyone starts on **Home**, which shows what is waiting for them.
 - Text that appears twice (a paragraph pasted twice, or a sentence three times) shows a warning, for the writer, the
   editor before approving, and on the page in the page editor.
 
-## Page layout (Print → Issues → an issue → Lay out pages)
+## Page layout (Print → Editions → an issue → Lay out pages)
 
 The page editor works like a simple InDesign. Everything on a page can be selected, moved and resized.
 

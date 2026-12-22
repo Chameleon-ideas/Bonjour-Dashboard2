@@ -25,7 +25,7 @@ const L = {
     placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", newsroom: "Rédaction", publish: "Diffusion", toPublish: "À publier",
   },
   en: {
-    home: "Home", articles: "Articles", schedule: "Schedule", print: "Print", issues: "Issues", printAds: "Print ads",
+    home: "Home", articles: "Articles", schedule: "Schedule", print: "Print", issues: "Editions", printAds: "Print ads",
     ads: "Advertising", campaigns: "Campaigns", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory",
     placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", newsroom: "Newsroom", publish: "Publishing", toPublish: "To publish",
   },
@@ -47,8 +47,8 @@ export function navFor(me: Pick<Person, "id" | "role">, lang: NavLang): NavSecti
     out.push({ title: t.publish, items: [{ href: "/publish", label: t.toPublish }] });
   }
   if (canUse(me, "print")) {
-    // Print ads are booked by ad sales and filed by the desk: designers and the distributor only lay out and release
-    const ads = ["sales", "editor", "owner"].includes(me.role);
+    // Print ads: booked by ad sales; their files handled by the desk and the designer. The distributor only releases.
+    const ads = ["sales", "editor", "owner", "designer"].includes(me.role);
     out.push({ title: t.print, items: [{ href: "/print", label: t.issues }, ...(ads ? [{ href: "/print/ads", label: t.printAds }] : [])] });
   }
   if (canUse(me, "ads")) {
