@@ -1,6 +1,7 @@
 # Docs index
 
 Trust in this order:
+0. [07-HOW-TO-GUIDE.md](07-HOW-TO-GUIDE.md) — plain how-to for the team: roles, an article from start to finish, publishing, page layout
 1. `README.md` — how to run the Hub and connect Firebase
 2. Latest `Docs/SESSION_*.md` — what changed last, and where to resume
 3. `bonjour-ontario-app/Docs/current/11-ADVERTISING.md` (app repo) — how ads work end to end, go-live checklist

@@ -1,0 +1,93 @@
+# How to use the Hub: roles, articles, publishing, page layout
+
+Plain notes for the team (and for showing the client). Written 22 Dec 2026; update when a screen changes.
+
+## Who does what
+
+| Role | Does |
+|---|---|
+| **Writer** | Writes articles, adds photos with caption and credit, submits them to the desk. |
+| **Editor** | Selects, edits, proofreads, checks facts; sends back to the writer, **rejects**, or **approves**. Plans print issues and can lay out pages. |
+| **Designer** | Lays out the print pages only: stories, photos, boxes, ads on the page, paper styles, templates, grid, PDF. No newsroom, no ad sales, no publishing. |
+| **Distributor** | Publishes approved articles to the **website** and the **app**, takes them off; sends finished print issues **to the printer**. Sees the pages view-only and can export the PDF. |
+| **Ad sales** | Campaigns, advertisers, print ad bookings. |
+| **Admin** | Everything, and manages the team (Team page: add people, choose their role). |
+
+Everyone starts on **Home**, which shows what is waiting for them.
+
+## An article from start to finish
+
+1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos. **Submit to the desk**.
+   Before an editor picks it up, the writer can withdraw it to change it.
+2. **Editor**: picks the publication date, chooses where it goes (printed paper, website, app), proofreads and
+   checks the facts, then one of:
+   - **Send back to the author**: write what to change; the writer fixes it and submits again.
+   - **Reject the article**: write why; the writer sees the reason. It will never be published. An editor can
+     bring it back with **Back to the desk** if it was a mistake.
+   - **Approve**: the article is ready. Approving does **not** publish it.
+   Nobody checks, approves or rejects their own article.
+3. **Distributor**: Publishing → **To publish**. Each approved article shows what the desk asked for; tick
+   **Website** and/or **App** (the app needs the website) and press **Publish**. Under **Published**: change the
+   choice and **Update**, or **Take off the web and the app**.
+4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for the week of
+   its publication date (Print → Issues). The designer or editor places it on the pages.
+5. **Distributor**: when the pages are done, Publishing → Print issues → **Send to the printer**. The pages are then
+   locked (nobody can save changes) until the distributor presses **Reopen**.
+
+## Page layout (Print → Issues → an issue → Lay out pages)
+
+The page editor works like a simple InDesign. Everything on a page can be selected, moved and resized.
+
+**Pages and saving**
+- Pages are on the left; the selected thing's settings are on the right.
+- **Save pages** (⌘S) saves for everyone; **History** opens an earlier save. **Undo** ↶ / **Redo** ↷.
+- **Export PDF**: every page at newspaper size (11 × 15 in) for the printer.
+- **Approve page** marks a page as finished.
+
+**A story (article) on the page**
+- Click a story's text to select the whole story; drag it to move it; pull its square handles to change its size
+  (it snaps to the columns).
+- Each part can be grabbed on its own, directly: **headline, summary line (standfirst), byline, photo, caption**.
+  - Drag the part to move it. The text flows around it.
+  - **Square side handles**: change its width.
+  - **Round corner handles**: make its type bigger or smaller (headline, summary, byline, caption).
+  - **Double-click** a headline, summary, byline or caption to change its words for print (the article itself is
+    not changed). Enter keeps, Esc cancels.
+  - The **Parts** bar on the right selects a part too; **Back to its automatic place** undoes a move.
+- **Text for print**: select the text to shorten or change the body for print only.
+
+**Fitting a story or text box to its text**
+- A red **+number** at the bottom of a frame means that many words do not fit; a grey **−number** means empty space.
+- **Fit frame to text** (right panel, under Copy fit, or **double-click the frame's bottom handle**): the frame
+  becomes exactly as tall as its text, nothing cut, no empty space.
+- **Always fit**: the frame keeps growing and shrinking with its text (when the text, the headline size or the photo
+  changes). Resizing the frame by hand turns it off.
+- If the page has no more room below, it says so: make the frame wider, the type smaller, or continue the story on
+  another page (**Continue on…**).
+
+**Photos**
+- Drag the photo to move it; its handles size it.
+- **Move the picture inside its frame**: double-click the photo (or **Move inside frame** in the panel). The frame
+  turns blue: drag the picture to choose what shows. **Zoom** − / + enlarges it inside the frame. Esc or **Done**
+  to finish. Works for story photos and photo boxes.
+- **Fit**: *Fill frame* (cropped) or *Whole photo*. **Crop**: top, centre, bottom.
+
+**Boxes, ads and more on a page**
+- **Add to this page**: another article, an ad, a **text box**, a **photo box** or an empty box. Several articles and
+  ads can share a page.
+- Text boxes have columns, a title, a border or shading; photo boxes take a photo from the articles or an upload.
+- The **masthead** (paper name and date) and the **page headers** can be selected and changed; the masthead moves and
+  resizes.
+- **Grid**: columns, gutter and margins per page (or for all pages).
+- **Paper styles**: fonts and sizes for body, headline, summary, byline and caption, for the whole paper.
+  A story can have its own type (right panel, *This story only*).
+- **Templates**: apply a saved page arrangement, or save the current page as a template for the team.
+
+**View only**
+- The distributor sees the pages with a **View only** badge: they can look, zoom and export the PDF.
+- After **Send to the printer**, everyone sees **Sent to the printer · locked** until it is reopened.
+
+## Test accounts (local emulator only)
+
+`writer`, `editor`, `designer`, `distributor`, `sales`, `owner` @test.example, password `journal-test`. They exist only
+on the local test database, never on the live site. Live accounts are created by the admin on the Team page.

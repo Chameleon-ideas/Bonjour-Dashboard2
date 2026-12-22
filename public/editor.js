@@ -299,6 +299,11 @@ window.BOEditor = (() => {
 
   // ---------- Rendering ----------
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  // A picture inside its frame: where it sits (top, centre, bottom, or "x% y%" when moved by hand) and how far it is
+  // zoomed in (pz, 1 to 4)
+  let pan = null; // the item whose picture is being moved inside its frame (double-click the photo)
+  const cropOf = c => ({ top: "50% 0%", center: "50% 50%", bottom: "50% 100%" })[c || "center"] || c;
+  const imgPos = (crop, z) => `object-position:${cropOf(crop)};${z > 1 ? `transform:scale(${z});transform-origin:${cropOf(crop)};` : ""}`;
   /** Characters of a real story already set before column c of frame idx. */
   function textOff(f, idx, c, colTop) {
     let n = 0;
@@ -321,8 +326,8 @@ window.BOEditor = (() => {
     if (isHead) {
       if (R_.photo) {
         const m = f.media, fitMode = pr.fitMode === "fit" ? "contain" : "cover", crop = pr.crop || "center";
-        const img = m ? `<img src="/api/newsroom/media/${encodeURIComponent(m.file)}" alt="" style="object-fit:${fitMode};object-position:${crop};filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
-        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}${ps("photo")}" data-part="photo" style="${box_(R_.photo)}height:${R_.photo.h}px">${img}<span>${pg.colour ? "CMYK" : "grayscale"}</span>${ph("photo")}</div>`;
+        const img = m ? `<img src="/api/newsroom/media/${encodeURIComponent(m.file)}" alt="" style="object-fit:${fitMode};${fitMode === "cover" ? imgPos(crop, pr.pz) : "object-position:center;"}filter:${pg.colour ? "none" : "grayscale(1)"}">` : "";
+        inner += `<div class="ph${pg.colour ? " c" : ""}${m ? " real" : ""}${fitMode === "contain" ? " whole" : ""}${pan === i.id ? " pan" : ""}${ps("photo")}" data-part="photo" style="${box_(R_.photo)}height:${R_.photo.h}px">${img}<span>${pg.colour ? "CMYK" : "grayscale"}</span>${ph("photo")}</div>`;
         if (R_.cap) inner += `<div class="cap${ps("cap")}" data-part="cap" style="${box_(R_.cap)}${f.capCss}">${esc(f.capText)}${ph("cap")}</div>`;
       }
       inner += `<div class="hl${ps("head")}" data-part="head" style="${box_(R_.head)}${f.headCss}text-align:${f.align}">${esc(f.title)}${ph("head")}</div>`;
@@ -399,7 +404,7 @@ window.BOEditor = (() => {
       if (b.flow.left > 0) port = `<span class="overset" title="${b.flow.left} words don't fit">+${b.flow.left}</span>`;
     } else if (i.type === "photo") {
       const src = imgSrc(i), capH = (i.cap || "").trim() ? 26 : 0;
-      inner += src ? `<div class="ph real" style="left:0;top:0;width:${W}px;height:${H - capH}px"><img src="${src}" alt="" style="object-fit:${i.fit === "fit" ? "contain" : "cover"};object-position:${i.crop || "center"};filter:${pg.colour ? "none" : "grayscale(1)"}"></div>`
+      inner += src ? `<div class="ph real${pan === i.id ? " pan" : ""}" style="left:0;top:0;width:${W}px;height:${H - capH}px"><img src="${src}" alt="" style="object-fit:${i.fit === "fit" ? "contain" : "cover"};${i.fit === "fit" ? "object-position:center;" : imgPos(i.crop, i.pz)}filter:${pg.colour ? "none" : "grayscale(1)"}"></div>`
         : `<div class="ph" style="left:0;top:0;width:${W}px;height:${H - capH}px"><span>Photo box · choose or upload a photo in the panel</span></div>`;
       if (capH) inner += `<div class="cap" style="left:0;top:${H - capH + 4}px;width:${W}px;${cssOf(styles().caption)}">${esc(i.cap.trim())}</div>`;
     } else {
@@ -626,7 +631,7 @@ window.BOEditor = (() => {
           <div class="row2"><span>Size</span><span class="step"><button data-a="bts-">−</button><b>${i.ts || 18} pt</b><button data-a="bts+">+</button></span></div>
           <div class="row2"><span>Align</span>${seg("balign", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], i.align || "left")}</div></div>
         <div class="in-sec"><p class="in-t">Text</p><textarea class="in-in in-ta" data-a="btext" rows="8" maxlength="20000" placeholder="Type or paste the text. A blank line starts a new paragraph." aria-label="Text">${esc(i.text || "")}</textarea>
-          <p class="fitline ${b.flow.left > 0 ? "over" : "fits"}">${b.flow.left > 0 ? `${b.flow.left} words don't fit: make the box bigger or the text smaller` : "Fits"}</p></div>
+          <p class="fitline ${b.flow.left > 0 ? "over" : "fits"}">${b.flow.left > 0 ? `${b.flow.left} words don't fit: make the box bigger or the text smaller` : "Fits"}</p><div class="fixes"><button class="mini" data-a="fitframe" title="Make the frame exactly as tall as its text (or double-click its bottom handle)">Fit frame to text</button><button class="mini tog" data-a="autofit" aria-pressed="${!!i.autofit}" title="The frame grows and shrinks with its text">Always fit</button></div></div>
         ${colsSec(i)}
         <div class="in-sec"><p class="in-t">Text type</p>
           <div class="row2"><span>Font</span><select class="in-sel" data-a="bsty" data-k="font">${Object.keys(FONT_CSS).map(x => `<option value="${x}" ${st.font === x ? "selected" : ""}>${FONT_LABEL(x)}</option>`).join("")}</select></div>
@@ -640,7 +645,9 @@ window.BOEditor = (() => {
           <label class="mini upl">Upload a photo…<input type="file" data-a="bupload" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden></label>
           <p class="in-s">JPG or PNG; large photos are made smaller first.</p>
           <div class="row2"><span>Fit</span>${seg("bfit", [["fill", "Fill box"], ["fit", "Whole photo"]], i.fit === "fit" ? "fit" : "fill")}</div>
-          ${i.fit === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("bcrop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], i.crop || "center")}</div>`}</div>
+          ${i.fit === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("bcrop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], i.crop || "center")}</div>
+          <div class="row2"><span>Picture</span><button class="mini${pan === i.id ? " on" : ""}" data-a="pan">${pan === i.id ? "Done" : "Move inside frame"}</button></div>
+        <div class="row2"><span>Zoom</span><div class="seg sm"><button data-a="pz-" ${(i.pz || 1) <= 1 ? "disabled" : ""}>−</button><button disabled>${Math.round((i.pz || 1) * 100)}%</button><button data-a="pz+" ${(i.pz || 1) >= 4 ? "disabled" : ""}>+</button></div></div>`}</div>
         <div class="in-sec"><p class="in-t">Caption</p><input class="in-in" data-a="bcap" maxlength="400" value="${esc(i.cap || "")}" placeholder="No caption" aria-label="Caption"></div>`;
     } else {
       body = `<div class="in-sec"><p class="in-t">Name</p><input class="in-in" data-a="blabel" maxlength="60" value="${esc(i.label || "")}" placeholder="Box" aria-label="Name"><p class="in-s">A space kept for something to come (weather, a notice…). Change it to a text or photo box below.</p>
@@ -665,6 +672,7 @@ window.BOEditor = (() => {
       fit: () => `<div class="in-sec"><p class="in-t">Copy fit</p>
         <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i></div>
         <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.words} words set</span></p>
+        <div class="fixes"><button class="mini" data-a="fitframe" title="Make the frame exactly as tall as its text (or double-click its bottom handle)">Fit frame to text</button><button class="mini tog" data-a="autofit" aria-pressed="${!!i.autofit}" title="The frame grows and shrinks with its text">Always fit</button></div>
         ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
       </div>`,
       frame: () => `<div class="in-sec"><p class="in-t">Frame</p>
@@ -686,7 +694,9 @@ window.BOEditor = (() => {
         <div class="row2"><span>Height</span><input type="range" data-a="ph" min="${f.minH}" max="${f.maxH}" value="${Math.round(f.photoH)}"></div>
         <div class="row2"><span></span><button class="link" data-a="phauto" ${f.auto ? "disabled" : ""}>${f.auto ? "Sized to fit the text" : "Back to auto size"}</button></div>
         <div class="row2"><span>Fit</span>${seg("fitmode", [["fill", "Fill frame"], ["fit", "Whole photo"]], pr.fitMode === "fit" ? "fit" : "fill")}</div>
-        ${pr.fitMode === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("crop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], pr.crop || "center")}</div>`}
+        ${pr.fitMode === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("crop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], pr.crop || "center")}</div>
+        <div class="row2"><span>Picture</span><button class="mini${pan === i.id ? " on" : ""}" data-a="pan">${pan === i.id ? "Done" : "Move inside frame"}</button></div>
+        <div class="row2"><span>Zoom</span><div class="seg sm"><button data-a="pz-" ${(pr.pz || 1) <= 1 ? "disabled" : ""}>−</button><button disabled>${Math.round((pr.pz || 1) * 100)}%</button><button data-a="pz+" ${(pr.pz || 1) >= 4 ? "disabled" : ""}>+</button></div></div>`}
         <div class="row2"><span>Place</span>${seg("phpos", [["above", "Above headline"], ["below", "Below"]], f.phAbove ? "above" : "below")}</div>
         <p class="in-s">${pg.colour ? "Colour page" : "Black & white page: printed in grey"}${P_ === "photo" ? "" : ""}</p>`}</div>` : `<div class="in-sec"><p class="in-t">Photo</p><p class="in-s">This article has no photo.</p></div>`,
       cap: () => `<div class="in-sec"><p class="in-t">Caption</p>
@@ -771,6 +781,7 @@ window.BOEditor = (() => {
     K = P().K; tx = P().tx; tw = P().tw; ay = P().ay;
     const wait = P().realWaiting(); if (wait) return wait;
     ensureDoc();
+    if (!RO()) autoFitPage(page());
     return `<div class="ed${RO() ? " ro" : ""}" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
       <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}</div>`;
@@ -811,12 +822,16 @@ window.BOEditor = (() => {
   const toPt = e => { const r = root.querySelector(".sheet").getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; };
   function onDown(e) {
     const it = e.target.closest(".it"); const hd = e.target.closest("[data-h]");
-    if (!it) { if (sel) { sel = null; rerender(); } return; }
+    if (!it) { if (sel || pan) { sel = null; pan = null; rerender(); } return; }
     if (RO()) return; // view only: nothing moves
+    if (pan && pan !== it.dataset.id) pan = null;
+    // Moving the picture inside its frame (after a double-click on the photo, or "Move inside frame")
+    if (pan === it.dataset.id) { const phEl = e.target.closest(".ph.real"); if (phEl) { const [, pi] = itemById(pan); return startPan(e, pi, phEl); } }
     if (e.target.closest('[contenteditable="true"]')) return; // typing in a part
     const id = it.dataset.id; const [pg, i] = itemById(id);
     if (!i) return;
     useGrid(pg);
+    const prevDown = lastDown;
     // Page headers: selected and changed in the panel, never moved
     if (i.kind === "header") { if (sel !== id) { sel = id; part = null; rerender(); } return; }
     // A story's parts: a click selects one; drag the selected part to move it, its handles to resize it;
@@ -830,14 +845,73 @@ window.BOEditor = (() => {
     if (i.kind === "frame" && newPart) {
       const dbl = sel === id && partOn() === newPart && lastDown && lastDown.id === id && lastDown.part === newPart && Date.now() - lastDown.t < 450;
       lastDown = { id, part: newPart, t: Date.now() };
+      if (dbl && newPart === "photo") { lastDown = null; e.preventDefault(); return act("pan"); }
       if (dbl) { lastDown = null; e.preventDefault(); return beginEdit(i, newPart); }
       if (newPart !== "text") { sel = id; part = newPart; partFor = id; return startPartDrag(e, i, newPart, null); }
     } else lastDown = { id, part: newPart, t: Date.now() };
     if (i.kind === "frame" && (newPart !== partOn() || sel !== id)) { part = newPart; partFor = id; }
+    // A photo box: a double-click moves its picture inside it
+    if (i.kind === "box" && i.type === "photo" && !hd && sel === id && prevDown && prevDown.id === id && Date.now() - prevDown.t < 450 && e.target.closest(".ph.real")) { lastDown = null; e.preventDefault(); return act("pan"); }
+    // A double-click on a frame's bottom handle fits the frame to its text (as in InDesign)
+    if (hd && sel === id && /s/.test(hd.dataset.h) && lastHd && lastHd.id === id && Date.now() - lastHd.t < 450) { lastHd = null; e.preventDefault(); return act("fitframe"); }
+    if (hd) lastHd = { id, t: Date.now() };
     if (sel !== id) { sel = id; rerender(); if (!hd) startDrag(e, pg, i, null); return; }
+    if (hd) delete i.autofit; // resized by hand: it stops following its text
     startDrag(e, pg, i, hd ? hd.dataset.h : null);
   }
-  let lastDown = null;
+  let lastDown = null, lastHd = null;
+  /** Makes a story frame or a text box exactly as tall as its text: the smallest height with nothing overset, as
+      far as the page allows. A photo sized automatically keeps its present height. quiet: no undo step, no message. */
+  function fitToText(pg, i, quiet) {
+    const isBox = i.kind === "box";
+    if (!(i.kind === "frame" || (isBox && i.type === "text"))) return false;
+    useGrid(pg);
+    if (!isBox) { const f = fitStory(i.sid); if (!f.real) return false; const pr = (D.params[i.sid] = D.params[i.sid] || {}); if (f.pc && f.auto && pr.ph == null && !(pr.pos && pr.pos.photo && pr.pos.photo.h)) pr.ph = Math.round(f.photoH); }
+    const over = h => { const h0 = i.h; i.h = h; const o = isBox ? boxFit(i).flow.left > 0 : fitStory(i.sid).fit === "over"; i.h = h0; return o; };
+    const h0 = i.h;
+    // 12 rows is the smallest frame the page accepts (see fits)
+    let max = Math.max(h0, 12); while (max < 400 && fits(pg, { ...i, h: max + 1 }, i.id)) max++;
+    if (over(max)) { i.h = max; if (!quiet) window.BOToast(max > h0 ? "Made as tall as the page allows: some words still don't fit. Make it wider, the type smaller, or continue on another page." : "No room to make it taller here: make it wider, the type smaller, or continue on another page."); return i.h !== h0; }
+    let lo = 12, hi = max; // smallest height with nothing overset
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (over(mid)) lo = mid + 1; else hi = mid; }
+    i.h = lo;
+    if (!quiet) window.BOToast(lo === h0 ? "The frame already fits its text." : "Frame fitted to its text.");
+    return i.h !== h0;
+  }
+  /** Frames set to "Always fit" follow their text as it changes (once per state, so an unsolvable one is not retried). */
+  const autoTried = new Map();
+  function autoFitPage(pg) {
+    for (const i of pg.items) {
+      if (!i.autofit) continue;
+      const sig = `${i.h}|${i.w}|${isBoxText(i) ? i.text : JSON.stringify(D.params[i.sid] || {})}|${JSON.stringify(styles())}`;
+      if (autoTried.get(i.id) === sig) continue;
+      fitToText(pg, i, true);
+      autoTried.set(i.id, `${i.h}|${i.w}|${isBoxText(i) ? i.text : JSON.stringify(D.params[i.sid] || {})}|${JSON.stringify(styles())}`);
+    }
+  }
+  const isBoxText = i => i.kind === "box";
+  /** Moves the picture inside its frame (its visible part), as InDesign's content grabber. */
+  function startPan(e, i, el) {
+    e.preventDefault(); e.stopPropagation();
+    const img = el && el.querySelector("img"); if (!img || !img.naturalWidth) return;
+    const t = i.kind === "box" ? i : (D.params[i.sid] = D.params[i.sid] || {});
+    const fw = el.offsetWidth, fh = el.offsetHeight, z = t.pz || 1;
+    const sc = Math.max(fw / img.naturalWidth, fh / img.naturalHeight) * z;
+    const ox = img.naturalWidth * sc - fw, oy = img.naturalHeight * sc - fh;
+    const [px0, py0] = cropOf(t.crop).split(" ").map(parseFloat);
+    const x0 = e.clientX, y0 = e.clientY, before = snapshot();
+    let moved = false, raf = 0;
+    const mv = ev => {
+      const dx = (ev.clientX - x0) / zoom, dy = (ev.clientY - y0) / zoom;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+      moved = true;
+      const px = ox > 0.5 ? Math.max(0, Math.min(100, px0 - (dx / ox) * 100)) : px0, py = oy > 0.5 ? Math.max(0, Math.min(100, py0 - (dy / oy) * 100)) : py0;
+      t.crop = `${Math.round(px)}% ${Math.round(py)}%`;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
+  }
   /** Moves or resizes one part of a story inside its frame; it snaps to the column edges. */
   function startPartDrag(e, i, which, hdl) {
     e.preventDefault(); e.stopPropagation();
@@ -1124,8 +1198,12 @@ window.BOEditor = (() => {
       case "head+": if (f && f.real) { commit(); pr.head = Math.min(110, Math.round((f.size + 2) * 10) / 10); break; } { const sz = f.front ? [56, 64, 70, 78] : [24, 29.24, 36, 48]; const k = sz.findIndex(z => Math.abs(z - f.size) < 0.1); if (k < sz.length - 1) { commit(); pr.head = sz[k + 1]; } break; }
       case "w-": if (i.w > 1) tryChange(i, { w: i.w - 1 }); break;
       case "w+": tryChange(i, { w: i.w + 1 }); break;
-      case "h-": if (i.h > 24) tryChange(i, { h: i.h - 7 }); break;
-      case "h+": tryChange(i, { h: i.h + 7 }); break;
+      case "h-": delete i.autofit; if (i.h > 24) tryChange(i, { h: i.h - 7 }); break;
+      case "h+": delete i.autofit; tryChange(i, { h: i.h + 7 }); break;
+      case "fitframe": commit(); fitToText(pg, i, false); break;
+      case "autofit": commit(); if (i.autofit) delete i.autofit; else { i.autofit = true; fitToText(pg, i, false); } break;
+      case "pan": if (i && (i.kind === "frame" || i.kind === "box")) { pan = pan === i.id ? null : i.id; if (pan) part = i.kind === "frame" ? "photo" : part; if (pan) window.BOToast("Drag the picture to choose what shows in the frame. Done or Esc to finish."); } break;
+      case "pz-": case "pz+": { const t = i.kind === "box" ? i : pr; if (!t) break; commit(); const z = Math.round(Math.max(1, Math.min(4, (t.pz || 1) * (a === "pz+" ? 1.15 : 1 / 1.15))) * 100) / 100; if (z <= 1.01) delete t.pz; else t.pz = z; break; }
       case "inbox": commit();
         pg.items = pg.items.filter(x => x !== i);
         if (i.kind === "frame") { D.pages.forEach(p => (p.items = p.items.filter(x => x.sid !== i.sid))); D.inbox.stories.push(i.sid); }
@@ -1328,7 +1406,7 @@ window.BOEditor = (() => {
     if (RO() && (mod || e.key === "Delete" || e.key === "Backspace" || (sel && e.key.startsWith("Arrow")))) return;
     if (mod && e.key.toLowerCase() === "s" && R()) { e.preventDefault(); return act("save"); }
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return act(e.shiftKey ? "redo" : "undo"); }
-    if (e.key === "Escape") { if (partOn()) part = null; else sel = null; return rerender(); }
+    if (e.key === "Escape") { if (pan) pan = null; else if (partOn()) part = null; else sel = null; return rerender(); }
     if (e.key === "g" || e.key === "G") return act("guides");
     if (e.key === "w" || e.key === "W") return act("preview");
     if (e.key === "PageDown" || (e.key === "ArrowDown" && !sel)) { pageN = Math.min(D.pages.length, pageN + 1); sel = null; e.preventDefault(); return rerender(); }
@@ -1383,7 +1461,7 @@ window.BOEditor = (() => {
     if (!w) return window.BOToast("Allow pop-ups for this site to export the PDF.");
     const css = [...document.querySelectorAll('link[rel="stylesheet"]')].map(l => `<link rel="stylesheet" href="${l.href}">`).join("");
     const title = `${D.issue.paper.name} ${D.issue.paper.date || ""}`.trim();
-    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>${css}<style>@page{size:11in 15in;margin:0}html,body{margin:0;padding:0;background:#fff}.pp{position:relative;width:11in;height:15in;overflow:hidden;break-after:page;page-break-after:always}.pp:last-child{break-after:auto;page-break-after:auto}.pp .sheet{box-shadow:none!important}.pp .it{outline:none!important;box-shadow:none!important}.pp .ph>span,.pp .thread,.pp .overset,.pp .underset,.pp .h,.pp .handle{display:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${html}</body></html>`);
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>${css}<style>@page{size:11in 15in;margin:0}html,body{margin:0;padding:0;background:#fff}.pp{position:relative;width:11in;height:15in;overflow:hidden;break-after:page;page-break-after:always}.pp:last-child{break-after:auto;page-break-after:auto}.pp .sheet{box-shadow:none!important}.pp .it{outline:none!important;box-shadow:none!important}.pp .ph>span,.pp .thread,.pp .overset,.pp .underset,.pp .h,.pp .handle,.pp .ph::after{display:none!important}.pp .ph{outline:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${html}</body></html>`);
     w.document.close();
     const go = () => {
       const imgs = [...w.document.images];
