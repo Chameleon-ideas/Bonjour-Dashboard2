@@ -8,7 +8,7 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move, checkedByMe } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 /** Button order in the action bar: turning down and sending back on the left, the step forward always last, on the
@@ -594,6 +594,7 @@ export default function ArticlePage() {
             </p>
           )}
           {returning && <p className="mb-2 text-xs text-warn">{t.writeReason}</p>}
+          {a.stage === "checked" && checkedByMe(me, a) && me.role !== "owner" && <p className="mb-2 text-xs text-secondary">{t.secondApprover}</p>}
           {!confirming &&
             movesFor(me, a)
               .filter((m) => missing(m, a))
@@ -609,6 +610,7 @@ export default function ArticlePage() {
                 {a.channels.includes("web") ? <li>{t.willDistribute}</li> : <li>{t.noWeb}</li>}
                 {a.channels.includes("print") && <li>{t.willPrint}</li>}
               </ul>
+              {checkedByMe(me, a) && <p className="text-xs text-warn">{t.ownCheckNote}</p>}
               {approveNotes.length > 0 && (
                 <div className="rounded-lg bg-warn-tint px-3 py-2 text-xs text-warn">
                   <p className="font-semibold">{t.approveNotes}</p>

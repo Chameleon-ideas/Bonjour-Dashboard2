@@ -78,6 +78,8 @@ export interface Article {
   /** The writer's text as last submitted: the editors' changes are shown against it ("Show changes").
    *  Absent on articles submitted before 2026-12-23. */
   submitted?: { title: string; summary: string; body: string; at: string; by: string };
+  /** Who marked it as checked: that person does not approve it too (a second person does; an Admin may, recorded). */
+  checkedBy?: { id: string; name: string; at: string } | null;
   /** Thrown away by its writer before it was ever with the editors. Hidden, not deleted. */
   deletedAt?: string;
   /** Taken off the websites by hand; stays off until put back. */
@@ -103,7 +105,7 @@ export interface Release {
   media?: Record<string, number>;
 }
 
-export type ArticleRow = Omit<Article, "body" | "notes" | "history">;
+export type ArticleRow = Omit<Article, "body" | "notes" | "history" | "submitted">;
 
 /** The desk: every editor, and the admin. */
 const DESK: Role[] = ["editor", "owner"];
@@ -132,16 +134,23 @@ const RULES: Record<Move, { from: Stage[]; to: Stage; roles: Role[] }> = {
 export const target = (m: Move) => RULES[m].to;
 
 /** Moves this person may make now. What the article still lacks is `missing`. */
-export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId">): Move[] {
+export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId"> & Partial<Pick<Article, "checkedBy">>): Move[] {
   return MOVES.filter((m) => {
     const r = RULES[m];
     if (!r.from.includes(a.stage) || !r.roles.includes(me.role)) return false;
     if (m === "submit" || m === "withdraw") return a.authorId === me.id;
     // Nobody checks, approves or rejects their own article.
-    if (m === "check" || m === "approve" || m === "reject") return a.authorId !== me.id;
+    if (m === "check" || m === "approve" || m === "reject") {
+      if (a.authorId === me.id) return false;
+      // Four eyes: whoever checked it leaves the approval to someone else. An Admin may still approve (recorded).
+      if (m === "approve" && checkedByMe(me, a) && me.role !== "owner") return false;
+    }
     return true;
   });
 }
+
+/** True when this person marked the article as checked. */
+export const checkedByMe = (me: Me, a: Partial<Pick<Article, "checkedBy">>) => !!a.checkedBy && a.checkedBy.id === me.id;
 
 /** Length targets for print, in words. A full 11 × 15 in page holds about 1,000 to 1,500 words of text. Set per paper
     here when a paper wants different ones; the shortest maximum of the article's papers applies. */

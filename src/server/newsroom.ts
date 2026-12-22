@@ -7,7 +7,7 @@ import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
 import { alertArticle } from "./email";
 import { after } from "next/server";
-import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, checkedByMe, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -32,6 +32,7 @@ export async function listArticles(): Promise<ArticleRow[]> {
       delete row.body;
       delete row.notes;
       delete row.history;
+      delete row.submitted; // the kept copy of the text: only the article page needs it
       return row as ArticleRow;
     });
 }
@@ -120,7 +121,7 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
     }
     // Words changed after they were checked are unchecked words.
     if (changed && a.stage === "checked") {
-      return { ...p, proofread: false, factChecked: false, stage: "selected", history: log(a, me, "changedAfterCheck") };
+      return { ...p, proofread: false, factChecked: false, checkedBy: null, stage: "selected", history: log(a, me, "changedAfterCheck") };
     }
     // The writer sees in the history that the desk changed their words (once per run of edits).
     const last = a.history[a.history.length - 1];
@@ -143,8 +144,10 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
     const back = move === "return" || move === "reopen" || move === "restore";
     return {
       stage: target(move),
-      history: log(a, me, move),
-      ...(back ? { proofread: false, factChecked: false } : {}),
+      // An Admin approving what they checked themselves: allowed, and named as such in the history
+      history: log(a, me, move === "approve" && checkedByMe(me, a) ? "approveOwnCheck" : move),
+      ...(move === "check" ? { checkedBy: { id: me.id, name: me.name, at: now() } } : {}),
+      ...(back ? { proofread: false, factChecked: false, checkedBy: null } : {}),
       // Approving makes it ready: the distributor then publishes it (website, app); print takes it into its issue.
       ...(move === "approve" ? { heldBack: false, distributed: [] } : {}),
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
@@ -209,7 +212,7 @@ export async function addPhoto(id: string, rev: number, bytes: Buffer) {
     if (!canEdit(who, a)) throw new InputError("forbidden");
     if (a.media.length >= MAX_MEDIA) throw new InputError("tooMany");
     const media = [...a.media, { file, caption: "", credit: "" }];
-    return a.stage === "checked" ? { media, proofread: false, factChecked: false, stage: "selected", history: log(a, who, "changedAfterCheck") } : { media };
+    return a.stage === "checked" ? { media, proofread: false, factChecked: false, checkedBy: null, stage: "selected", history: log(a, who, "changedAfterCheck") } : { media };
   });
 }
 
