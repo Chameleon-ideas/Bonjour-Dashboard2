@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import type { Article, Person } from "@/lib/newsroom";
 import {
+  AD_POSITIONS,
   AD_SIZE_NAMES,
   BOOKERS,
   FILERS,
@@ -17,6 +18,7 @@ import {
   printPaper,
   shiftDate,
   storyArea,
+  type AdPosition,
   type Issue,
   type PrintAd,
   type PrintAdFile,
@@ -196,7 +198,7 @@ export async function getIssue(id: string) {
     .map((d) => ({ ...d.data(), id: d.id }) as PrintAd)
     .filter((a) => !a.deletedAt && a.dates.includes(issue.date))
     .sort((a, b) => adArea(b.size) - adArea(a.size))
-    .map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, file: a.file, area: adArea(a.size) }));
+    .map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file, area: adArea(a.size) }));
 
   const capacity = pageArea(issue.pages);
   const ready = articles.filter((a) => a.ready).reduce((n, a) => n + a.area, 0);
@@ -244,6 +246,11 @@ function adFields(i: Record<string, unknown>, partial: boolean): Partial<PrintAd
     p.size = String(i.size);
   }
   if (!partial || i.colour !== undefined) p.colour = i.colour === true;
+  if (!partial || i.position !== undefined) {
+    const pos = i.position === undefined || i.position === null || i.position === "" ? "any" : String(i.position);
+    if (!(AD_POSITIONS as readonly string[]).includes(pos)) throw new InputError("position");
+    p.position = pos as AdPosition;
+  }
   if (!partial || i.price !== undefined) {
     if (i.price === null || i.price === "") p.price = null;
     else {
@@ -446,7 +453,7 @@ export async function getPackage(id: string) {
     issue: { id: plan.issue.id, paper: plan.issue.paper, paperName: printPaper(plan.issue.paper)?.name ?? plan.issue.paper, date: plan.issue.date, pages: plan.issue.pages, adDeadline: plan.issue.adDeadline, printerDeadline: plan.issue.printerDeadline, notes: plan.issue.notes },
     articles,
     atDesk: plan.articles.filter((a) => !a.ready).map((a) => ({ title: a.title, author: a.author })),
-    ads: plan.ads.map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, file: a.file ? { name: a.file.name, type: a.file.type } : null, pages: places[a.id] ?? [] })),
+    ads: plan.ads.map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file ? { name: a.file.name, type: a.file.type } : null, pages: places[a.id] ?? [] })),
     planned: saved.exists,
   };
 }

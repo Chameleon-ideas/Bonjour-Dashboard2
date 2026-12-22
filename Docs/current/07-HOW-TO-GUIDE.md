@@ -133,3 +133,10 @@ The page editor works like a simple InDesign. Everything on a page can be select
 
 `writer`, `editor`, `designer`, `distributor`, `sales`, `owner` @test.example, password `journal-test`. They exist only
 on the local test database, never on the live site. Live accounts are created by the admin on the Team page.
+
+## Selling a premium place in print (front strip, page 3, back page)
+1. Print → Print ads → Book a print ad. Choose the **Position**: Anywhere, Front page (bottom strip), Page 3 or Back page.
+2. The automatic layout puts the ad on that page. In the page editor, page 1 is marked "Front" and the last page "Back".
+3. If the ad is taken off its page or moved, the page it was sold on shows "… was sold for this page", and the page
+   cannot be approved until it is back.
+4. Designers can upload or replace the ad's file from the Print ads list; only ad sales and admins book, edit or cancel.

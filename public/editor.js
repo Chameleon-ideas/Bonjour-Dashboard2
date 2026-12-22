@@ -91,6 +91,9 @@ window.BOEditor = (() => {
   }
   const story = id => D.issue.stories.find(s => s.id === id);
   const adOf = id => D.issue.ads.find(a => a.id === id);
+  /** Page 1 is the front page and the last page the back page: named so in the page list and the checks. */
+  const pageName = n => n === 1 ? "the front page" : n === D.pages.length ? "the back page" : `page ${n}`;
+  const soldPage = a => ({ front: 1, p3: 3, back: D.pages.length }[a.position] || null);
   const page = () => D.pages[pageN - 1];
   const itemById = id => { for (const p of D.pages) { const i = p.items.find(x => x.id === id); if (i) return [p, i]; } return [null, null]; };
   const framesOf = sid => D.pages.flatMap(p => p.items.filter(i => i.kind === "frame" && i.sid === sid).map(i => ({ p, i }))).sort((a, b) => a.i.seq - b.i.seq);
@@ -291,6 +294,14 @@ window.BOEditor = (() => {
       if (f.fit === "short") iss.push({ sev: "warn", id: f.fr[0].i.id, text: `“${f.st.title}” is ${-f.diff} words short` });
     });
     pg.items.filter(i => i.kind === "ad").forEach(i => { const a = adOf(i.aid); if (a.colour && !pg.colour) iss.push({ sev: "bad", id: i.id, text: `${a.name}: colour ad on a black & white page` }); });
+    // An ad sold on a premium page: flagged where it sits if that is the wrong page, and on its page while it is elsewhere
+    D.issue.ads.forEach(a => {
+      const want = soldPage(a); if (!want) return;
+      const at = D.pages.find(p => p.items.some(i => i.kind === "ad" && i.aid === a.id));
+      const it = at && at.items.find(i => i.kind === "ad" && i.aid === a.id);
+      if (at === pg && pg.n !== want) iss.push({ sev: "bad", id: it.id, text: `${a.name}: sold for ${pageName(want)}, placed here` });
+      if (pg.n === want && at !== pg) iss.push({ sev: "bad", id: null, text: `${a.name} was sold for this page: ${at ? `it is on page ${at.n}` : "place it here"}` });
+    });
     const fa = freeAreas(pg), pct = emptyPct(pg, fa);
     if (pct >= EMPTY_MAX) iss.push({ sev: "bad", id: null, text: `The page is ${pct}% empty: fill it before approving` });
     else if (fa.length) iss.push({ sev: "warn", id: null, text: `${fa.length} empty area${fa.length > 1 ? "s" : ""} on the page` });
@@ -495,7 +506,7 @@ window.BOEditor = (() => {
     if (leftTab === "pages") {
       const list = D.pages.map(pg => {
         const n = pageIssues(pg).length;
-        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}">${thumbPage(pg)}</span><span class="th-n">${pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : ""}${n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
+        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}">${thumbPage(pg)}</span><span class="th-n">${pg.n === 1 ? "Front · 1" : pg.n === D.pages.length ? `Back · ${pg.n}` : pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : ""}${n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
       });
       const spreads = [`<div class="spread single">${list[0]}</div>`];
       for (let k = 1; k < list.length - 1; k += 2) spreads.push(`<div class="spread">${list[k]}${list[k + 1] || ""}</div>`);
@@ -503,7 +514,7 @@ window.BOEditor = (() => {
       return `${tabs}<div class="ed-pages">${spreads.join("")}</div>`;
     }
     const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" draggable="true" data-drag="s:${id}"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || (D.issue.stories.length ? `<p class="empty">Every story is on a page.</p>` : `<p class="empty">No stories in this issue yet.</p>`);
-    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : 'draggable="true"'} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || `<p class="empty">All booked ads are placed.</p>`;
+    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : 'draggable="true"'} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}${soldPage(a) ? ` · <b>${pageName(soldPage(a)).replace(/^the /, "")}</b>` : ""}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || `<p class="empty">All booked ads are placed.</p>`;
     // A real issue: pull in any approved article of this paper, whatever its publication date.
     const add = !R() ? "" : `<div class="ib-add">${picking === null ? `<button class="mini" data-a="addart">+ Add an article</button>`
       : picking === "loading" ? `<p class="empty">Loading the approved articles…</p>`

@@ -66,6 +66,12 @@ export interface Issue {
   updatedAt: string;
 }
 
+/** Premium places sold in print: the front page (a strip under the stories), page 3, the back page. */
+export const AD_POSITIONS = ["any", "front", "p3", "back"] as const;
+export type AdPosition = (typeof AD_POSITIONS)[number];
+/** The page an ad was sold on, in an edition of `pages` pages; null = anywhere. */
+export const positionPage = (pos: AdPosition | undefined, pages: number) => (pos === "front" ? 1 : pos === "p3" ? 3 : pos === "back" ? pages : null);
+
 export interface PrintAdFile {
   name: string;
   type: "pdf" | "jpg" | "png" | "tif";
@@ -83,6 +89,8 @@ export interface PrintAd {
   dates: string[];
   size: string;
   colour: boolean;
+  /** Where it was sold: anywhere (default), or a premium page. Missing on ads booked before 2026-12-22 = anywhere. */
+  position?: AdPosition;
   /** CAD before tax for all its dates. null = not entered. */
   price: number | null;
   notes: string;

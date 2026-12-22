@@ -177,14 +177,20 @@ window.BOProd = (() => {
     const fitsSlot = (s, w, h) => s.w === w && Math.abs(s.h - h) <= 20;
     const orderOf = list => list.map((t, i) => list[(i + opts.version * 3) % list.length]); // each version starts elsewhere
     let remainingAds = ads.filter(a => a.file !== "missing");
+    // An ad sold on a page (front strip, page 3, back page) goes there and nowhere else. The others never take
+    // page 1 or 2, nor a page another ad was sold on, so that place stays free for it.
+    const soldOn = ad => ({ front: 1, p3: 3, back: N }[ad.position] || null);
+    const sold = new Set(ads.map(soldOn).filter(Boolean));
+    const adPages = (ad, wantColour) => soldOn(ad) ? pages.filter(pg => pg.n === soldOn(ad))
+      : pages.filter(pg => pg.n !== 1 && pg.n !== 2 && !sold.has(pg.n) && !fullPages.has(pg.n) && (wantColour ? pg.colour : true));
     if (T) {
       // A page takes the first template (in this version's order) that has a free slot for the ad; the ad sits at the
       // slot's bottom, in the rate-card shape that matches it.
       const inner = orderOf(T.filter(t => !t.front));
       remainingAds = remainingAds.sort((a, b) => SIZES[b.size][0][0] * SIZES[b.size][0][1] - SIZES[a.size][0][0] * SIZES[a.size][0][1]).filter(ad => {
         const wantColour = ad.colour && opts.plate;
-        const candidates = pages.filter(pg => pg.n !== 1 && pg.n !== 2 && !fullPages.has(pg.n) && (wantColour ? pg.colour : true))
-          .sort((a, b) => (wantColour ? 0 : (a.colour - b.colour)) || ((a.tpl ? 0 : 1) - (b.tpl ? 0 : 1)));
+        if (soldOn(ad) === 1) return true; // the front page keeps its own template: placed by the search below
+        const candidates = adPages(ad, wantColour).sort((a, b) => (wantColour ? 0 : (a.colour - b.colour)) || ((a.tpl ? 0 : 1) - (b.tpl ? 0 : 1)));
         for (const pg of candidates) {
           for (const t of pg.tpl ? [pg.tpl] : inner) {
             for (const [k, sl] of t.slots.entries()) {
@@ -207,10 +213,10 @@ window.BOProd = (() => {
     const sorted = remainingAds.sort((a, b) => SIZES[b.size][0][0] * SIZES[b.size][0][1] - SIZES[a.size][0][0] * SIZES[a.size][0][1]);
     sorted.forEach(ad => {
       const wantColour = ad.colour && opts.plate;
-      const candidates = pages.filter(pg => pg.n !== 1 && pg.n !== 2 && !fullPages.has(pg.n) && (wantColour ? pg.colour : true))
-        .sort((a, b) => (wantColour ? 0 : (a.colour - b.colour)) || (used(a) - used(b)) || (r() - 0.5));
+      const candidates = adPages(ad, wantColour).sort((a, b) => (wantColour ? 0 : (a.colour - b.colour)) || (used(a) - used(b)) || (r() - 0.5));
       for (const pg of candidates) {
-        if (used(pg) + SIZES[ad.size][0][0] * SIZES[ad.size][0][1] > COLS * LINES * 0.6) continue;
+        // A page keeps 40% for news, except the page an ad was sold on (a full-page back-page ad fills it)
+        if (!soldOn(ad) && used(pg) + SIZES[ad.size][0][0] * SIZES[ad.size][0][1] > COLS * LINES * 0.6) continue;
         let best = null;
         for (const [w, h] of SIZES[ad.size]) {
           for (let y = LINES - h; y >= HEADER_ROWS; y--) {

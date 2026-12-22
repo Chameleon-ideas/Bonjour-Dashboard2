@@ -5,11 +5,11 @@ import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { AD_SIZE_NAMES, PRINT_PAPERS, printPaper, type Issue, type PrintAd } from "@/lib/print";
+import { AD_SIZE_NAMES, PRINT_PAPERS, printPaper, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
 import { api } from "@/lib/store";
 
-type Form = { advertiser: string; paper: string; dates: string[]; size: string; colour: boolean; price: string; notes: string };
-const BLANK: Form = { advertiser: "", paper: PRINT_PAPERS[0].id, dates: [], size: "1/4 page", colour: false, price: "", notes: "" };
+type Form = { advertiser: string; paper: string; dates: string[]; size: string; colour: boolean; position: AdPosition; price: string; notes: string };
+const BLANK: Form = { advertiser: "", paper: PRINT_PAPERS[0].id, dates: [], size: "1/4 page", colour: false, position: "any", price: "", notes: "" };
 
 export default function PrintAds() {
   const { me, lang } = useNews();
@@ -50,7 +50,7 @@ export default function PrintAds() {
     setEditing(ad);
     setExtra("");
     setError("");
-    setForm(ad ? { advertiser: ad.advertiser, paper: ad.paper, dates: ad.dates, size: ad.size, colour: ad.colour, price: ad.price == null ? "" : String(ad.price), notes: ad.notes } : BLANK);
+    setForm(ad ? { advertiser: ad.advertiser, paper: ad.paper, dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", price: ad.price == null ? "" : String(ad.price), notes: ad.notes } : BLANK);
   }
 
   async function submit(e: React.FormEvent) {
@@ -158,6 +158,17 @@ export default function PrintAds() {
               </select>
             </label>
             <label className="grid gap-1">
+              {t.position}
+              <select className={inputCls} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value as AdPosition })}>
+                {AD_POSITIONS.map((p) => (
+                  <option key={p} value={p}>
+                    {t.positions[p]}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-secondary">{t.positionHint}</span>
+            </label>
+            <label className="grid gap-1">
               {t.price}
               <input className={inputCls} inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
             </label>
@@ -199,6 +210,7 @@ export default function PrintAds() {
                   <span className="block font-semibold">{a.advertiser}</span>
                   <span className="text-secondary">
                     {printPaper(a.paper)?.name} · {a.size} · {a.colour ? t.colour : t.bw}
+                    {a.position && a.position !== "any" && <> · <b>{t.positions[a.position]}</b></>}
                     {a.price != null && ` · ${a.price.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { style: "currency", currency: "CAD" })}`}
                   </span>
                   <span className="block text-secondary">{a.dates.map((d) => longDay(d, lang)).join(" · ")}</span>

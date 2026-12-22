@@ -61,7 +61,7 @@ window.BOReal = (() => {
       R.data = {
         paper: { ...tpl, pages: d.issue.pages, date: d.issue.date, adDeadline: d.issue.adDeadline, printerDeadline: d.issue.printerDeadline },
         // A missing file still holds its booked space: it is placed, and flagged.
-        ads: d.ads.map(a => ({ id: a.id, name: a.advertiser, size: a.size, colour: a.colour, file: a.file ? "ok" : "awaiting", ftype: a.file ? a.file.type : "" })),
+        ads: d.ads.map(a => ({ id: a.id, name: a.advertiser, size: a.size, colour: a.colour, position: a.position || "any", file: a.file ? "ok" : "awaiting", ftype: a.file ? a.file.type : "" })),
         stories: d.articles.map(a => ({
           id: a.id, title: a.title || "Untitled", words: Math.max(1, a.words), photos: a.photos, brief: a.words < 150,
           author: a.author, front: a === ready[0], status: a.ready ? "Ready" : "Editing", text: text[a.id] || "", deck: deck[a.id] || "", media: media[a.id] || [],

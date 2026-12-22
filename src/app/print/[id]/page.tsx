@@ -7,7 +7,7 @@ import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { PAGE_COUNTS, printPaper, type Issue, type PrintAdFile } from "@/lib/print";
+import { PAGE_COUNTS, printPaper, type Issue, type PrintAdFile, type AdPosition } from "@/lib/print";
 import { buildPackage, type PackageData } from "@/lib/printPackage";
 import { api } from "@/lib/store";
 
@@ -17,7 +17,7 @@ interface Plan {
   /** May open the pages (and the package): layout, and the distributor who checks them. */
   canOpen: boolean;
   articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; stage?: string; area: number }[];
-  ads: { id: string; advertiser: string; size: string; colour: boolean; file: PrintAdFile | null; area: number }[];
+  ads: { id: string; advertiser: string; size: string; colour: boolean; position?: AdPosition; file: PrintAdFile | null; area: number }[];
   space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
 }
 
@@ -242,7 +242,10 @@ export default function IssuePlan() {
               <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-2.5">
                 <span className="min-w-0 flex-1 basis-56 font-semibold">{a.advertiser}</span>
                 <span className="w-24">{a.size}</span>
-                <span className="w-32 text-secondary">{a.colour ? t.colour : t.bw}</span>
+                <span className="w-32 text-secondary">
+                  {a.colour ? t.colour : t.bw}
+                  {a.position && a.position !== "any" && <b className="block text-ink">{t.positions[a.position]}</b>}
+                </span>
                 {a.file ? (
                   <a href={`/api/print/ads/${a.id}/file`} className="rounded-full bg-ok-tint px-2.5 py-0.5 text-xs font-semibold text-good hover:underline">
                     {t.fileOk} · {t.download}
