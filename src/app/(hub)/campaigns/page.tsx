@@ -2,54 +2,21 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { advertiserName, statusOf, surface, totalsOf, type Campaign } from "@/lib/data";
-import { fmtDate, fmtNum, fmtPct } from "@/lib/i18n";
+import { advertiserName, statusOf, surface, type Campaign } from "@/lib/data";
+import { fmtDate, fmtNum } from "@/lib/i18n";
 import { api, useHub, type Scope } from "@/lib/store";
-import { Card, Delta, Kpi, PageTitle, StatusText, useData, Where } from "@/components/ui";
-
-const monthKey = (iso: string, back = 0) => {
-  const [y, m] = iso.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 1 - back, 1));
-  return d.toISOString().slice(0, 7);
-};
+import { Card, PageTitle, StatusText, useData, Where } from "@/components/ui";
 
 const inScope = (c: Campaign, scope: Scope) => scope === "all" || c.surfaces.includes(scope);
-const scoped = (c: Campaign, scope: Scope, month: string) => totalsOf(c, { month, surface: scope === "all" ? undefined : scope });
 
 export default function Overview() {
   const { t, lang, scope, refresh } = useHub();
-  const { today, campaigns, advertisers, weekly } = useData();
+  const { today, campaigns, advertisers } = useData();
   const [showEnded, setShowEnded] = useState(false);
   const [sim, setSim] = useState<string | null>(null);
 
-  // Last full month vs the one before; the current month is still running.
-  const MONTH = monthKey(today, 1);
-  const PREV = monthKey(today, 2);
   const mine = campaigns.filter((c) => inScope(c, scope));
-  const sum = (month: string) =>
-    mine.reduce(
-      (a, c) => {
-        const x = scoped(c, scope, month);
-        return { impressions: a.impressions + x.impressions, clicks: a.clicks + x.clicks };
-      },
-      { impressions: 0, clicks: 0 },
-    );
-  const now = sum(MONTH);
-  const prev = sum(PREV);
-  const ctr = now.impressions ? now.clicks / now.impressions : 0;
-
-  const live = mine.filter((c) => ["live", "renewSoon"].includes(statusOf(c, today)));
-  const endingThisMonth = live.filter((c) => c.end.slice(0, 7) === today.slice(0, 7)).length;
-
-  const bars = weekly.map((w) => {
-    if (scope === "all") return { week: w.week, web: w.web, app: w.app };
-    if (scope === "app") return { week: w.week, web: 0, app: w.app };
-    return { week: w.week, web: w.bySurface[scope] ?? 0, app: 0 };
-  });
-  const max = Math.max(1, ...bars.map((w) => w.web + w.app));
-
   const rows = mine.filter((c) => showEnded || statusOf(c, today) !== "ended").sort((a, b) => a.end.localeCompare(b.end));
-  const monthName = (k: string) => t.monthsLong[Number(k.slice(5)) - 1];
 
   async function simulate() {
     const r = await api<{ impressions: number }>("POST", "/api/simulate");
@@ -63,59 +30,14 @@ export default function Overview() {
     <>
       <PageTitle kicker={t.nav.campaigns} title={t.overview.title} filter />
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Kpi
-          label={`${t.overview.impressions} · ${monthName(MONTH)}`}
-          value={fmtNum(now.impressions, lang)}
-          note={<Delta now={now.impressions} prev={prev.impressions} label={`${t.overview.vsPrev} ${monthName(PREV)}`} />}
-        />
-        <Kpi
-          label={`${t.overview.clicks} · ${monthName(MONTH)}`}
-          value={fmtNum(now.clicks, lang)}
-          note={<Delta now={now.clicks} prev={prev.clicks} label={`${t.overview.vsPrev} ${monthName(PREV)}`} />}
-        />
-        <Kpi label={t.overview.ctr} value={fmtPct(ctr, lang)} note={t.overview.networkAvg} />
-        <Kpi label={t.overview.live} value={fmtNum(live.length, lang)} note={`${endingThisMonth} ${t.overview.endThisMonth}`} />
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <p className="-mt-2 mb-4 text-sm text-secondary">
+        {t.overview.figuresNote}{" "}
+        <a href="/#inventory" className="font-medium text-ink underline">
+          {t.overview.figuresLink} →
+        </a>
+      </p>
+      <div className="grid grid-cols-1 gap-4">
         <Card>
-          <h2 className="font-semibold">{t.overview.byWeek}</h2>
-          <div className="mt-4 flex h-48 items-end gap-2 border-b border-divider" role="img" aria-label={t.overview.byWeek}>
-            {bars.map((w) => (
-              <div key={w.week} className="group relative flex h-full flex-1 flex-col justify-end">
-                <div className="bg-leaf" style={{ height: `${(w.app / max) * 100}%` }} />
-                <div className="bg-brand" style={{ height: `${(w.web / max) * 100}%` }} />
-                <div className="pointer-events-none absolute -top-14 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-paper group-hover:block">
-                  {fmtDate(w.week, t)}
-                  <br />
-                  {t.overview.websites} {fmtNum(w.web, lang)} · {t.overview.app} {fmtNum(w.app, lang)}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex justify-between text-xs text-faint">
-            <span>{fmtDate(bars[0].week, t)}</span>
-            <span>{fmtDate(bars[bars.length - 1].week, t)}</span>
-          </div>
-          <div className="mt-3 flex gap-5 text-sm text-secondary">
-            <span className="flex items-center gap-2">
-              <span className="h-3 w-3 rounded-sm bg-brand" /> {t.overview.websites}
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="h-3 w-3 rounded-sm bg-leaf" /> {t.overview.app}
-            </span>
-          </div>
-          <div className="mt-5 border-t border-rule pt-4">
-            <button onClick={simulate} className="text-sm font-medium text-brand-2 hover:underline">
-              {t.overview.simulate}
-            </button>
-            {sim && <p className="mt-1 text-xs text-secondary">{sim}</p>}
-            <SiteCounts />
-          </div>
-        </Card>
-
-        <Card className="xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">{t.nav.campaigns}</h2>
             <label className="flex items-center gap-2 text-sm text-secondary">
@@ -167,6 +89,15 @@ export default function Overview() {
               {surface(scope).name}
             </p>
           )}
+        </Card>
+        <Card>
+          <div>
+            <button onClick={simulate} className="text-sm font-medium text-brand-2 hover:underline">
+              {t.overview.simulate}
+            </button>
+            {sim && <p className="mt-1 text-xs text-secondary">{sim}</p>}
+            <SiteCounts />
+          </div>
         </Card>
       </div>
     </>

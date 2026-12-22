@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { advertiserName } from "@/lib/data";
 import { errText, type Lang } from "@/lib/i18n";
 import { api, useHub } from "@/lib/store";
-import { btnGhost, btnPrimary, Card, inputCls, PageTitle, useData } from "@/components/ui";
+import { btnGhost, btnPrimary, Card, inputCls, PageTitle, SubTabs, useData } from "@/components/ui";
 import { ReportCard } from "@/components/ReportCard";
 
 function ReportsInner() {
@@ -86,6 +86,7 @@ function ReportsInner() {
             )}
           </div>
         </PageTitle>
+        <SubTabs current="/reports" items={[{ href: "/reports", label: t.nav.reports }, { href: "/outbox", label: t.nav.sent }]} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">

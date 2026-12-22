@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, useHub } from "@/lib/store";
-import { btnGhost, Card, PageTitle } from "@/components/ui";
+import { btnGhost, Card, PageTitle, SubTabs } from "@/components/ui";
 
 interface Email {
   key: string;
@@ -55,6 +55,7 @@ export default function OutboxPage() {
   return (
     <>
       <PageTitle kicker={O.kicker} title={O.title} />
+      <SubTabs current="/outbox" items={[{ href: "/reports", label: t.nav.reports }, { href: "/outbox", label: t.nav.sent }]} />
       {data && (
         <Card className="mb-4 space-y-2">
           <p className={`text-sm font-semibold ${data.mode.live ? "text-warn" : ""}`}>{data.mode.live ? O.live : O.local}</p>

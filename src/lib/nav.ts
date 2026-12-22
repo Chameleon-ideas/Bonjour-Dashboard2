@@ -21,12 +21,12 @@ export interface NavSection {
 const L = {
   fr: {
     home: "Accueil", articles: "Articles", schedule: "Calendrier", print: "Impression", issues: "Éditions", printAds: "Annonces imprimées",
-    ads: "Publicité", campaigns: "Campagnes", place: "Placer une annonce", advertisers: "Annonceurs", inventory: "Inventaire et annonces",
+    ads: "Publicité", campaigns: "Campagnes", place: "Placer une annonce", advertisers: "Annonceurs", inventory: "Inventaire",
     placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", newsroom: "Rédaction", publish: "Diffusion", toPublish: "À publier",
   },
   en: {
     home: "Home", articles: "Articles", schedule: "Schedule", print: "Print", issues: "Issues", printAds: "Print ads",
-    ads: "Advertising", campaigns: "Campaigns", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory & ads",
+    ads: "Advertising", campaigns: "Campaigns", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory",
     placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", newsroom: "Newsroom", publish: "Publishing", toPublish: "To publish",
   },
 };
@@ -58,10 +58,9 @@ export function navFor(me: Pick<Person, "id" | "role">, lang: NavLang): NavSecti
         { href: "/campaigns", label: t.campaigns },
         { href: "/place", label: t.place },
         { href: "/advertisers", label: t.advertisers },
-        { href: "/inventory", label: t.inventory },
-        { href: "/placements", label: t.placements },
-        { href: "/reports", label: t.reports },
-        { href: "/outbox", label: t.outbox },
+        // Slot settings and the emails sent are tabs of Inventory and Reports (2026-12-22): fewer entries, same pages
+        { href: "/inventory", label: t.inventory, also: ["/placements"] },
+        { href: "/reports", label: t.reports, also: ["/outbox"] },
       ],
     });
   }
@@ -77,7 +76,8 @@ export function currentHref(sections: NavSection[], path: string): string | null
   let best: string | null = null;
   for (const s of sections)
     for (const i of s.items) {
-      const hit = i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/");
+      const under = (h: string) => path === h || path.startsWith(h + "/");
+      const hit = i.href === "/" ? path === "/" : under(i.href) || (i.also ?? []).some(under);
       if (hit && (!best || i.href.length > best.length)) best = i.href;
     }
   return best;

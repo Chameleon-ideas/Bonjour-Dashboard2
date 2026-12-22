@@ -29,8 +29,8 @@
     { id: "acquisition", label: "Acquisition", eyebrow: "Where readers come from" },
     { id: "search", label: "Search", eyebrow: "Google Search Console · six sites" },
     { id: "engagement", label: "Engagement", eyebrow: "How readers use the app" },
-    { id: "articles", label: "Articles", eyebrow: "What the newsroom published" },
-    { id: "inventory", label: "Inventory & ads", eyebrow: "What you can sell" },
+    { id: "inventory", label: "Ads", eyebrow: "Sales and results" },
+    { id: "articles", label: "Newsroom", eyebrow: "What the newsroom published" },
     { id: "insights", label: "Insights", eyebrow: "Talking points for advertiser meetings" },
     { sep: "Share with advertisers" },
     { id: "reports", label: "Advertiser reports", eyebrow: "What your advertiser receives" },
@@ -42,7 +42,8 @@
   // Only pages with real data. Add a sample page back here once its numbers come from a real source.
   // The print pages are no longer here: an issue's pages open from Print (/print/<id>/pages). Their prototype code stays.
   const PROTO = ["production", "builder", "learned"];
-  const SHOWN = ["overview", "articles", "inventory", "reports"];
+  // One place for the numbers: Overview, Ads (sales and results), Newsroom. Advertiser reports are sent from Reports.
+  const SHOWN = ["overview", "inventory", "articles"];
   const PAGES = ALL_PAGES.filter(p => SHOWN.includes(p.id));
   const TITLES = {
     overview: "Readers, listens and ad results",
@@ -50,7 +51,7 @@
     search: "Search across the network",
     engagement: "Listening and retention",
     articles: "Approved and published articles",
-    inventory: "Ad slots, sold and available",
+    inventory: "Ad sales and results",
     insights: "What the data says this month",
     reports: "Campaign reports, sent by you",
     production: "The paper, laid out for you",

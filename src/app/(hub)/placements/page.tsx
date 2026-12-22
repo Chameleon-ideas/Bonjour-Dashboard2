@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { slotName, statusOf, SURFACES, type Slot } from "@/lib/data";
 import { errText } from "@/lib/i18n";
 import { api, useHub } from "@/lib/store";
-import { btnPrimary, Card, DeleteButton, inputCls, PageTitle, useData } from "@/components/ui";
+import { btnPrimary, Card, DeleteButton, inputCls, PageTitle, useData, SubTabs } from "@/components/ui";
 
 function SlotRow({ s, liveCount }: { s: Slot; liveCount: (surface: string) => number }) {
   const { t, lang, refresh } = useHub();
@@ -114,6 +114,7 @@ export default function Placements() {
   return (
     <>
       <PageTitle kicker={t.nav.placements} title={t.placements.title} />
+      <SubTabs current="/placements" items={[{ href: "/inventory", label: t.nav.calendar }, { href: "/placements", label: t.nav.slots }]} />
       <p className="-mt-3 mb-5 text-sm text-secondary">{t.placements.intro}</p>
 
       <Card>

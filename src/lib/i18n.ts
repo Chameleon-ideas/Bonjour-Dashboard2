@@ -3,7 +3,7 @@ export type Lang = "fr" | "en";
 const fr = {
   hub: "Auditoire et publicité",
   prototype: "Prototype · publie seulement vers les sites WordPress configurés (HUB_WP_SITES)",
-  nav: { campaigns: "Campagnes", place: "Placer une annonce", reports: "Rapports", placements: "Emplacements", inventory: "Inventaire et annonces", advertisers: "Annonceurs", outbox: "Courriels", menu: "Pages", dashboard: "Tableau de bord", groupSell: "Vendre et placer", groupShare: "Partager avec les annonceurs" },
+  nav: { campaigns: "Campagnes", place: "Placer une annonce", reports: "Rapports", placements: "Emplacements", inventory: "Inventaire et annonces", advertisers: "Annonceurs", outbox: "Courriels", calendar: "Calendrier des réservations", slots: "Emplacements et formats", sent: "Courriels envoyés", menu: "Pages", dashboard: "Tableau de bord", groupSell: "Vendre et placer", groupShare: "Partager avec les annonceurs" },
   teamOnly: "Réservé à l'équipe. Les annonceurs reçoivent des rapports, jamais un accès.",
   scope: { all: "Tous les journaux + app", allPapers: "Tous les journaux", label: "Afficher" },
   status: { booked: "Réservée", live: "En cours", renewSoon: "À renouveler", ended: "Terminée" },
@@ -24,6 +24,7 @@ const fr = {
   } as Record<string, string>,
   overview: {
     title: "Toutes les campagnes, tous les journaux, un seul écran",
+    figuresNote: "Les vues, clics et ventes de toutes les campagnes sont dans la page Chiffres, onglet Publicité.", figuresLink: "Ouvrir les chiffres",
     impressions: "Impressions", clicks: "Clics", ctr: "Taux de clics", live: "Campagnes en cours",
     vsPrev: "vs", networkAvg: "Moyenne du réseau", endThisMonth: "se terminent ce mois-ci",
     byWeek: "Impressions par semaine", websites: "Sites web", app: "App",
@@ -131,7 +132,7 @@ export type Dict = typeof fr;
 const en: Dict = {
   hub: "Audience & Advertising",
   prototype: "Prototype · publishes only to the WordPress sites configured in HUB_WP_SITES",
-  nav: { campaigns: "Campaigns", place: "Place an ad", reports: "Reports", placements: "Placements", inventory: "Inventory & ads", advertisers: "Advertisers", outbox: "Emails", menu: "Pages", dashboard: "Dashboard", groupSell: "Sell and place", groupShare: "Share with advertisers" },
+  nav: { campaigns: "Campaigns", place: "Place an ad", reports: "Reports", placements: "Placements", inventory: "Inventory & ads", advertisers: "Advertisers", outbox: "Emails", calendar: "Booking calendar", slots: "Slots and sizes", sent: "Emails sent", menu: "Pages", dashboard: "Dashboard", groupSell: "Sell and place", groupShare: "Share with advertisers" },
   teamOnly: "Team view only. Advertisers receive reports, never a login.",
   scope: { all: "All papers + app", allPapers: "All papers", label: "Show" },
   status: { booked: "Booked", live: "Live", renewSoon: "Renew soon", ended: "Ended" },
@@ -152,6 +153,7 @@ const en: Dict = {
   },
   overview: {
     title: "Every campaign, every paper, one screen",
+    figuresNote: "Views, clicks and sales across all campaigns are on the Figures page, Ads tab.", figuresLink: "Open the figures",
     impressions: "Impressions", clicks: "Clicks", ctr: "Click-through rate", live: "Live campaigns",
     vsPrev: "vs", networkAvg: "Network average", endThisMonth: "end this month",
     byWeek: "Impressions by week", websites: "Websites", app: "App",

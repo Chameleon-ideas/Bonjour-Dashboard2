@@ -153,6 +153,14 @@ export interface AdFigures {
   /** Website ad views, up to today. App views are not counted until the app sends them.
    *  `previous` is null when counting does not reach back over the whole earlier period. */
   impressions: { start: string; total: number; previous: number | null; since: string | null };
+  /** Clicks in the same period, websites and app, and the earlier period (null as for impressions). */
+  clicks: { total: number; previous: number | null };
+  /** Ad views in the period, websites and app: what the click-through rate divides by. */
+  views: number;
+  /** Ad views per week (Monday), last 12 weeks, websites and app apart. */
+  weeks: { week: string; web: number; app: number }[];
+  /** Campaigns running today, and how many of them end this month. */
+  live: { now: number; endingThisMonth: number };
 }
 
 /** The two ad figures on the dashboard's Overview. `paper` narrows the views only: a price covers the whole campaign. */
@@ -165,11 +173,27 @@ export async function adFigures(range: number, paper?: SurfaceId): Promise<AdFig
   let total = 0;
   let earlier = 0;
   let since: string | null = null;
+  let clicks = 0;
+  let clicksBefore = 0;
+  let views = 0;
+  const firstWeek = addDays(mondayOf(today), -77);
+  const weeks = Array.from({ length: 12 }, (_, k) => ({ week: addDays(firstWeek, 7 * k), web: 0, app: 0 }));
   for (const r of allStats) {
-    if (r.surface === "app" || !shown.has(r.campaignId) || (paper && r.surface !== paper)) continue;
-    for (const [dd, { i: n = 0 }] of Object.entries(r.days)) {
+    // A paper chosen: that paper's website only (the app is shared by every paper)
+    if (!shown.has(r.campaignId) || (paper && r.surface !== paper)) continue;
+    for (const [dd, { i: n = 0, c = 0 }] of Object.entries(r.days)) {
       const day = `${r.month}-${dd}`;
       if (day > today) continue;
+      if (day >= firstWeek) {
+        const w = weeks[Math.floor((Date.parse(day) - Date.parse(firstWeek)) / (7 * 864e5))];
+        if (w) w[r.surface === "app" ? "app" : "web"] += n;
+      }
+      if (day >= start) {
+        clicks += c;
+        views += n;
+      }
+      else if (day >= before) clicksBefore += c;
+      if (r.surface === "app") continue;
       if (!since || day < since) since = day;
       if (day >= start) total += n;
       else if (day >= before) earlier += n;
@@ -185,6 +209,13 @@ export async function adFigures(range: number, paper?: SurfaceId): Promise<AdFig
       unpriced: campaigns.filter((c) => c.price === null && c.start <= to && c.end >= from).length,
     },
     impressions: { start, total, previous: since && since <= before ? earlier : null, since },
+    clicks: { total: clicks, previous: since && since <= before ? clicksBefore : null },
+    views,
+    weeks,
+    live: {
+      now: campaigns.filter((c) => c.start <= today && c.end >= today).length,
+      endingThisMonth: campaigns.filter((c) => c.start <= today && c.end >= today && c.end.slice(0, 7) === today.slice(0, 7)).length,
+    },
   };
 }
 

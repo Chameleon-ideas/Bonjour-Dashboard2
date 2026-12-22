@@ -1,6 +1,7 @@
 "use client";
 
 import { surface, SURFACES, type Status, type SurfaceId } from "@/lib/data";
+import Link from "next/link";
 import { useState } from "react";
 import { useHub, type Scope } from "@/lib/store";
 
@@ -17,6 +18,19 @@ export function PageTitle({ kicker, title, children, filter }: { kicker: string;
       </div>
       {filter && <PaperFilter />}
     </>
+  );
+}
+
+/** Two or three pages that share one menu entry (Inventory and its slot settings, Reports and the emails sent). */
+export function SubTabs({ items, current }: { items: { href: string; label: string }[]; current: string }) {
+  return (
+    <nav className="mb-5 flex gap-1 border-b border-rule text-sm" aria-label="Sections">
+      {items.map((i) => (
+        <Link key={i.href} href={i.href} aria-current={i.href === current ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 font-medium ${i.href === current ? "border-ink text-ink" : "border-transparent text-secondary hover:text-ink"}`}>
+          {i.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

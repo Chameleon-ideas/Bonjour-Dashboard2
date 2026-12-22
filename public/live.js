@@ -108,7 +108,20 @@ window.BOLive = (() => {
       if (mine !== adsTurn) return;
       adsFailed = true;
     }
-    if (ui.state.page === "overview") ui.render();
+    if (ui.state.page === "overview" || ui.state.page === "inventory") ui.render();
+  }
+  /** Ads tab: clicks, click-through rate and views per week (the network figures once on the Campaigns page). */
+  function adResults() {
+    if (!adsReady()) return `<div class="card span-12"><p class="muted">${adsFailed ? `Ad results could not be loaded. <button class="mini" data-live="retry-ads">Try again</button>` : "Loading ad results…"}</p></div>`;
+    const { kpi, fmt, lineChart, state } = ui, V = ads.impressions, C = ads.clicks;
+    const test = ads.sample ? ` <span class="tag soon">Test data</span>` : "";
+    const ctr = ads.views ? C.total / ads.views : 0, most = Math.max(2, ...ads.weeks.map(w => w.web + w.app));
+    return `
+      ${kpi(`Ad clicks · last ${state.range} days` + test, fmt(C.total), flat(versus(C.previous, V.since || "9999", V.start)), "span-3")}
+      ${kpi("Click-through rate" + test, `${(ctr * 100).toFixed(2)}%`, flat("Clicks ÷ ad views, websites and app"), "span-3")}
+      <div class="card span-6"><h2>Ad views per week</h2><p class="sub">Websites and app · last 12 weeks · weeks starting on the date shown</p>
+        ${lineChart([{ name: "Websites", color: "#00683d", values: ads.weeks.map(w => w.web), fill: true }, { name: "App", color: "#4f9e3f", values: ads.weeks.map(w => w.app) }],
+          ads.weeks.map(w => day(w.week).replace(/,.*/, "")), { top: most + (most % 2), h: 180 })}</div>`;
   }
   function adKpis() {
     const { kpi, fmt, money, state } = ui, onApp = state.platform === "ios" || state.platform === "android";
@@ -162,7 +175,8 @@ window.BOLive = (() => {
         <div class="btns"><a class="mini" href="/campaigns">All campaigns</a><a class="mini primary" href="/place">Place an ad</a></div></div>
         ${I.booked.length ? `<table><thead><tr><th>Advertiser</th><th>Paper</th><th>Product</th><th>Ends</th><th>Status</th></tr></thead><tbody>
         ${I.booked.map(c => `<tr><td><a href="/campaigns/${encodeURIComponent(c.id)}">${esc(c.advertiser)}</a></td><td>${esc(c.where)}</td><td>${esc(c.slots.join(" + "))}</td><td>${day(c.end)}</td><td>${tag(c)}</td></tr>`).join("")}
-        </tbody></table>` : `<p class="muted">No campaign is running or booked for these filters.</p>`}</div>`;
+        </tbody></table>` : `<p class="muted">No campaign is running or booked for these filters.</p>`}</div>
+      ${adResults()}`;
   }
 
   /** The campaign and month on screen. By default the last complete month; the current one is still running. */
@@ -325,7 +339,7 @@ window.BOLive = (() => {
     addEventListener("pageshow", e => { if (e.persisted && PAGES.includes(ui.state.page)) load(); });
   }
   /** Called when a page is opened or a filter changes. */
-  const open = page => { if (PAGES.includes(page)) load(); if (page === "articles") loadArticles(); if (page === "overview") { loadAds(); if (!dlReady()) loadDownloads(); } };
+  const open = page => { if (PAGES.includes(page)) load(); if (page === "articles") loadArticles(); if (page === "inventory") loadAds(); if (page === "overview") { loadAds(); if (!dlReady()) loadDownloads(); } };
   return { init, open, frame, onClick, inventory, reports, articles, downloadKpis, downloadChart, adKpis };
 })();
 
