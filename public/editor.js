@@ -673,7 +673,7 @@ window.BOEditor = (() => {
         <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i></div>
         <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.words} words set</span></p>
         <div class="fixes"><button class="mini" data-a="fitframe" title="Make the frame exactly as tall as its text (or double-click its bottom handle)">Fit frame to text</button><button class="mini tog" data-a="autofit" aria-pressed="${!!i.autofit}" title="The frame grows and shrinks with its text">Always fit</button></div>
-        ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont" title="Flow the words that don't fit onto the next pages with room">Continue on next pages</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
+        ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont" title="Flow the words that don't fit onto the next pages with room">Continue on next pages</button><button class="mini" data-a="trim" title="Keep the whole paragraphs that fit; end with “Lire la suite sur notre site web.” (print only)">Trim to fit</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
       </div>`,
       frame: () => `<div class="in-sec"><p class="in-t">Frame</p>
         <div class="row2"><span>Width</span><span class="step"><button data-a="w-">−</button><b>${i.w} page col${i.w > 1 ? "s" : ""}</b><button data-a="w+">+</button></span></div>
@@ -1135,6 +1135,33 @@ window.BOEditor = (() => {
     window.BOType && window.BOType.reset();
   }
   function firstFree(pg, minRows = 30) { return freeAreas(pg).filter(a => a.h >= minRows).sort((a, b) => b.h - a.h)[0]; }
+  /** "Trim to fit": the print text keeps the whole paragraphs that fit and ends with a line sending readers to the
+      website (stored as the story's Text for print; the article online is unchanged). One undo step. */
+  const TRIM_END = "Lire la suite sur notre site web.";
+  function trimToFit(sid) {
+    const f0 = fitStory(sid);
+    if (!f0 || !f0.real || f0.fit !== "over") return window.BOToast("Nothing to trim: the whole story fits.");
+    const pr = (D.params[sid] = D.params[sid] || {}), had = pr.bodyText;
+    const src = (had != null ? had : story(sid).text || "").replace(/\r/g, "").replace(new RegExp("\\n\\n" + TRIM_END + "$"), "");
+    const paras = src.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+    const put = v => { if (v == null) delete pr.bodyText; else pr.bodyText = v; };
+    const over = txt => { pr.bodyText = txt; return fitStory(sid).fit === "over"; };
+    const build = ps => ps.join("\n\n") + "\n\n" + TRIM_END;
+    let lo = 0, hi = paras.length - 1; // the most whole paragraphs that fit
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (over(build(paras.slice(0, mid)))) hi = mid - 1; else lo = mid; }
+    let txt = lo >= 1 ? build(paras.slice(0, lo)) : null, kept = lo;
+    if (!txt && paras.length) { // even the first paragraph is too long: cut it at a word
+      const w = paras[0].split(/\s+/), cut = m => w.slice(0, m).join(" ") + "…\n\n" + TRIM_END;
+      let a = 0, b = w.length - 1;
+      while (a < b) { const m = (a + b + 1) >> 1; if (over(cut(m))) b = m - 1; else a = m; }
+      if (a >= 5) txt = cut(a);
+    }
+    put(had);
+    if (!txt) return window.BOToast("No room for even a few lines: make the frame bigger first.");
+    commit(); pr.bodyText = txt;
+    const words = txt.split(/\s+/).filter(Boolean).length;
+    window.BOToast(kept ? `Trimmed for print: ${kept} of ${paras.length} paragraphs kept (${words} words), ending “${TRIM_END}” The article online is unchanged. Undo with ⌘Z.` : `Trimmed for print inside the first paragraph (${words} words). Undo with ⌘Z.`);
+  }
   /** A new frame for story sid in the largest empty area of page to, as wide as the empty space beside it allows. */
   function contFrame(to, sid, minRows = 30) {
     const area = firstFree(to, minRows); if (!area) return null;
@@ -1260,6 +1287,7 @@ window.BOEditor = (() => {
       case "bcols-": case "bcols+": { const n = innerOf(i).n + (a === "bcols+" ? 1 : -1); if (n < 1 || n > Math.min(8, i.w * 2)) return; commit(); i.cols = n === i.w ? undefined : n; if (i.cols === undefined) delete i.cols; break; }
       case "bts-": commit(); i.ts = Math.max(8, (i.ts || 18) - 2); break;
       case "bts+": commit(); i.ts = Math.min(96, (i.ts || 18) + 2); break;
+      case "trim": trimToFit(i.sid); break;
       case "unthread": commit(); pg.items = pg.items.filter(x => x !== i); sel = null; break;
       case "cont": case "fill": {
         if (a === "fill") { const b = D.inbox.stories.map(story).find(s => s.brief) || D.issue.stories.find(s => s.brief && !framesOf(s.id).length);

@@ -143,6 +143,8 @@ export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId">): Move[]
 /** Length targets for print, in words. A full 11 × 15 in page holds about 1,000 to 1,500 words of text. Set per paper
     here when a paper wants different ones; the shortest maximum of the article's papers applies. */
 export const PRINT_WORDS = { min: 150, max: 1200 };
+/** Above this, an article cannot be approved for print until it is shortened (or printed elsewhere: web only). */
+export const PRINT_HARD_MAX = 3000;
 export const PRINT_WORDS_BY_PAPER: Partial<Record<PaperId, { min: number; max: number }>> = {};
 export const wordTarget = (papers: PaperId[]) => {
   const t = papers.map((p) => PRINT_WORDS_BY_PAPER[p] ?? PRINT_WORDS);
@@ -168,6 +170,7 @@ export function missing(m: Move, a: Article): string | null {
   if (m === "select" && !a.planned) return "planned";
   if (m === "check" && !(a.proofread && a.factChecked)) return "checks";
   if (m === "approve" && !a.channels.length) return "channels";
+  if (m === "approve" && a.channels.includes("print") && a.words > PRINT_HARD_MAX) return "tooLong";
   return null;
 }
 

@@ -43,7 +43,8 @@ Everyone starts on **Home**, which shows what is waiting for them.
   page; Esc closes it.
 - Under the text: word count and the print target (150 to 1,200 words; set per paper in `src/lib/newsroom.ts`,
   `PRINT_WORDS_BY_PAPER`). Too long, too short or no photo shows a warning. It never blocks; the editor sees the same
-  warnings before approving.
+  warnings before approving. Over 3,000 words (`PRINT_HARD_MAX`) an article cannot be approved for print: shorten it,
+  or untick Printed newspaper to approve it for the website only. Articles approved before 22 Dec are not affected.
 - An open article follows changes made elsewhere (every 20 seconds and when you come back to the window): "Updated: this
   article is now Approved".
 - Home shows your drafts, what is with the desk, approved and rejected articles of the last 14 days, what was sent
@@ -85,6 +86,9 @@ The page editor works like a simple InDesign. Everything on a page can be select
   empty space of the next pages, frame after frame (then earlier pages, never page 1), until nothing is overset; the
   last frame is made as short as its text. To choose one page yourself: **Text flow → Continue on**. ⌘Z undoes it.
   No "Suite en page …" line is printed yet: add a text box if one is needed.
+- **Trim to fit** (next to Continue on next pages): keeps the whole paragraphs that fit and ends the printed text with
+  "Lire la suite sur notre site web." It changes only the story's Text for print; the article online is unchanged.
+  ⌘Z or "Back to the article's text" undoes it.
 - **Body text panel** (the orange columns): Copy fit, **Columns inside** (how many text columns the frame holds),
   **Text flow**, then the body type and the frame. One column cannot be sized alone: the columns share the frame.
 
