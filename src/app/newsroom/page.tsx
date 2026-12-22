@@ -18,6 +18,7 @@ export default function Articles() {
   const [stage, setStage] = useState<Stage | "all">("all");
   const [paper, setPaper] = useState("");
   const [week, setWeek] = useState(false);
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     void api<{ articles: ArticleRow[] }>("GET", "/api/newsroom/articles").then((r) => (r.error ? setError(r.error) : setRows(r.articles)));
@@ -34,7 +35,11 @@ export default function Articles() {
 
   const from = mondayOf(todayIso());
   const until = addDays(from, 6);
-  const pool = rows.filter((a) => (!paper || a.papers.includes(paper as never)) && (!week || (a.planned >= from && a.planned <= until)));
+  // "This week": planned this week, or still in progress with no date yet (writers never set one)
+  const thisWeek = (a: ArticleRow) => (a.planned ? a.planned >= from && a.planned <= until : a.stage !== "approved" && a.stage !== "rejected");
+  const words = q.trim().toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+  const hay = (a: ArticleRow) => [a.title, a.summary, a.authorName, a.category].join(" ").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const pool = rows.filter((a) => (!paper || a.papers.includes(paper as never)) && (!week || thisWeek(a)) && (!words.length || words.every((w) => hay(a).includes(w))));
   const shown = pool.filter((a) => stage === "all" || a.stage === stage);
   const toFix = rows.filter((a) => a.authorId === me.id && a.stage === "returned");
   // The desk's next moves, oldest first: what has waited longest comes first.
@@ -101,7 +106,19 @@ export default function Articles() {
           </div>
         </section>
       )}
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} className={`mb-3 ${inputCls}`} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <select aria-label={t.status_} value={stage} onChange={(e) => setStage(e.target.value as Stage | "all")} className={`${inputCls} w-auto! sm:hidden`}>
+          <option value="all">
+            {t.all} {pool.length}
+          </option>
+          {STAGES.map((s) => (
+            <option key={s} value={s}>
+              {t.stages[s]} {pool.filter((a) => a.stage === s).length}
+            </option>
+          ))}
+        </select>
+        <span className="hidden flex-wrap items-center gap-2 sm:flex">
         <Chip on={stage === "all"} onClick={() => setStage("all")}>
           {t.all} {pool.length}
         </Chip>
@@ -110,6 +127,7 @@ export default function Articles() {
             {t.stages[s]} {pool.filter((a) => a.stage === s).length}
           </Chip>
         ))}
+        </span>
         <span className="ml-auto flex items-center gap-3 text-sm">
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={week} onChange={(e) => setWeek(e.target.checked)} /> {t.week}

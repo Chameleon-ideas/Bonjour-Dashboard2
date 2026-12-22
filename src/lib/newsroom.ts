@@ -140,6 +140,23 @@ export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId">): Move[]
   });
 }
 
+/** Length targets for print, in words. A full 11 × 15 in page holds about 1,000 to 1,500 words of text. Set per paper
+    here when a paper wants different ones; the shortest maximum of the article's papers applies. */
+export const PRINT_WORDS = { min: 150, max: 1200 };
+export const PRINT_WORDS_BY_PAPER: Partial<Record<PaperId, { min: number; max: number }>> = {};
+export const wordTarget = (papers: PaperId[]) => {
+  const t = papers.map((p) => PRINT_WORDS_BY_PAPER[p] ?? PRINT_WORDS);
+  return t.length ? { min: Math.max(...t.map((x) => x.min)), max: Math.min(...t.map((x) => x.max)) } : PRINT_WORDS;
+};
+/** Warnings, never blocking: too long or too short for print, no photo. */
+export function lengthNotes(a: Pick<Article, "words" | "papers" | "media">): ("long" | "short" | "noPhoto")[] {
+  const t = wordTarget(a.papers), out: ("long" | "short" | "noPhoto")[] = [];
+  if (a.words > t.max) out.push("long");
+  else if (a.words > 0 && a.words < t.min) out.push("short");
+  if (!a.media.length) out.push("noPhoto");
+  return out;
+}
+
 /** The first thing missing before this move, as an error code, or null. */
 export function missing(m: Move, a: Article): string | null {
   if (m === "submit") {

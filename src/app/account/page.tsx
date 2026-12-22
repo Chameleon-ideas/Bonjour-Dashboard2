@@ -1,71 +1,63 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useNews } from "@/components/Newsroom";
 import { btnPrimary, Card, inputCls } from "@/components/ui";
-import type { Lang } from "@/lib/i18n";
-import { homeFor, type Person } from "@/lib/newsroom";
-import { NEWS_TEXT } from "@/lib/newsroomText";
 import { api } from "@/lib/store";
 
-/** Changing one's own password. Open to every signed-in person. */
+/** Changing one's own password. Open to every signed-in person, inside the usual menu. */
 export default function Account() {
-  const [lang, setLang] = useState<Lang>("en");
-  const [me, setMe] = useState<Person | null>(null);
-  const [f, setF] = useState({ current: "", password: "" });
+  const { me, t } = useNews();
+  const [f, setF] = useState({ current: "", password: "", again: "" });
+  const [show, setShow] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const t = NEWS_TEXT[lang];
-
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (window.localStorage.getItem("hub.lang") === "fr") setLang("fr");
-    } catch {
-      /* private mode: ignore */
-    }
-    void api<{ me: Person | null }>("GET", "/api/staff/me").then((r) => setMe(r.me ?? null));
-  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (f.password !== f.again) return setMsg({ ok: false, text: t.errors.mismatch });
     setBusy(true);
-    const r = await api("POST", "/api/staff/password", f);
+    const r = await api("POST", "/api/staff/password", { current: f.current, password: f.password });
     setBusy(false);
     setMsg(r.error ? { ok: false, text: t.errors[r.error] ?? t.errors.server } : { ok: true, text: t.changed });
-    if (!r.error) setF({ current: "", password: "" });
+    if (!r.error) setF({ current: "", password: "", again: "" });
   }
 
+  const type = show ? "text" : "password";
   return (
-    <div className="hub min-h-screen px-4 py-10">
-      <div className="mx-auto max-w-sm">
-        {me && (
-          <Link href={homeFor(me)} className="text-sm text-secondary hover:underline">
-            ← {me.name} · {t.roles[me.role]}
-          </Link>
-        )}
-        <Card className="mt-2">
-          <h1 className="font-display text-2xl">{t.myPassword}</h1>
-          <form onSubmit={submit} className="mt-4 space-y-3 text-sm">
-            <label className="block">
-              {t.currentPassword}
-              <input type="password" required autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} className={`mt-1 ${inputCls}`} />
-            </label>
-            <label className="block">
-              {t.newPassword}
-              <input type="password" required minLength={10} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} className={`mt-1 ${inputCls}`} />
-            </label>
-            {msg && (
-              <p role="status" className={msg.ok ? "text-good" : "text-warn"}>
-                {msg.text}
-              </p>
-            )}
-            <button disabled={busy} className={btnPrimary}>
-              {t.change}
-            </button>
-          </form>
-        </Card>
-      </div>
+    <div className="max-w-sm">
+      <h1 className="font-display text-3xl">{t.myPassword}</h1>
+      <p className="mt-1 text-sm text-secondary">
+        {me.name} · {t.roles[me.role]}
+      </p>
+      <Card className="mt-4">
+        <form onSubmit={submit} className="space-y-3 text-sm">
+          <label className="block">
+            {t.currentPassword}
+            <input type={type} required autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} className={`mt-1 ${inputCls}`} />
+          </label>
+          <label className="block">
+            {t.newPassword}
+            <input type={type} required minLength={10} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} className={`mt-1 ${inputCls}`} />
+          </label>
+          <label className="block">
+            {t.confirmPassword}
+            <input type={type} required minLength={10} autoComplete="new-password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} className={`mt-1 ${inputCls}`} />
+            {f.again && f.again !== f.password && <span className="mt-1 block text-xs text-warn">{t.errors.mismatch}</span>}
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> {t.showPasswords}
+          </label>
+          {msg && (
+            <p role="status" className={msg.ok ? "text-good" : "text-warn"}>
+              {msg.text}
+            </p>
+          )}
+          <button disabled={busy} className={btnPrimary}>
+            {t.change}
+          </button>
+        </form>
+      </Card>
     </div>
   );
 }

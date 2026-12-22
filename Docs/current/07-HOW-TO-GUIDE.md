@@ -34,6 +34,22 @@ Everyone starts on **Home**, which shows what is waiting for them.
 5. **Distributor**: when the pages are done, Publishing → Print issues → **Send to the printer**. The pages are then
    locked (nobody can save changes) until the distributor presses **Reopen**.
 
+**Writing an article (writers)**
+- Changes save on their own a few seconds after you stop typing ("Saved at …" in the bar at the bottom). Leaving by a
+  link in the Hub saves first; closing or reloading the tab with unsaved changes asks first.
+- Save, Submit and the other buttons stay in the bar at the bottom of the screen. Submit stays grey until the title,
+  text, a newspaper and a category are there; the bar says what is missing.
+- Title (200 characters) and summary (600) show a counter. **Full screen** above the text box gives a large writing
+  page; Esc closes it.
+- Under the text: word count and the print target (150 to 1,200 words; set per paper in `src/lib/newsroom.ts`,
+  `PRINT_WORDS_BY_PAPER`). Too long, too short or no photo shows a warning. It never blocks; the editor sees the same
+  warnings before approving.
+- An open article follows changes made elsewhere (every 20 seconds and when you come back to the window): "Updated: this
+  article is now Approved".
+- Home shows your drafts, what is with the desk, approved and rejected articles of the last 14 days, what was sent
+  back with the reason, and the publication dates coming up.
+- Articles list: search box (title, summary, writer, category); "This week" also shows articles with no date yet.
+
 ## Page layout (Print → Issues → an issue → Lay out pages)
 
 The page editor works like a simple InDesign. Everything on a page can be selected, moved and resized.

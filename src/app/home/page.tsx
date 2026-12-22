@@ -18,6 +18,8 @@ const T = {
     write: "Écrire un article", plan: "Planifier une édition", place: "Placer une annonce",
     toFix: "À corriger", toFixHint: "Renvoyés par la rédaction, avec la raison en haut de l'article.",
     drafts: "Vos brouillons", submitted: "Envoyés, en attente de la rédaction",
+    mine: "Vos articles", withDesk: "Chez la rédaction", approved: "Approuvés (14 derniers jours)", rejected: "Refusés (14 derniers jours)",
+    coming: "À venir", comingHint: "Dates de parution choisies par la rédaction, dans les deux prochaines semaines.",
     desk: "À traiter par vous", moves: { select: "À sélectionner", check: "À vérifier", approve: "À approuver" } as Record<string, string>,
     issues: "Prochaines éditions", printer: "imprimeur", layout: "Mettre en page", plan2: "Voir le plan",
     noIssue: "Aucune édition planifiée dans les trois prochaines semaines.",
@@ -31,6 +33,8 @@ const T = {
     write: "Write an article", plan: "Plan an issue", place: "Place an ad",
     toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
     drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
+    mine: "Your articles", withDesk: "With the desk", approved: "Approved (last 14 days)", rejected: "Rejected (last 14 days)",
+    coming: "Coming up", comingHint: "Publication dates set by the desk, in the next two weeks.",
     desk: "Waiting for you", moves: { select: "To select", check: "To check", approve: "To approve" } as Record<string, string>,
     issues: "Next issues", printer: "printer", layout: "Lay out pages", plan2: "See the plan",
     noIssue: "No issue planned in the next three weeks.",
@@ -79,7 +83,7 @@ function Box({ title, hint, children, more, moreLabel }: { title: string; hint?:
 }
 
 export default function Home() {
-  const { me, lang } = useNews();
+  const { me, lang, t: nt } = useNews();
   const t = T[lang];
   const [articles, setArticles] = useState<ArticleRow[] | null>(null);
   const [issues, setIssues] = useState<Issue[] | null>(null);
@@ -107,16 +111,26 @@ export default function Home() {
     if (r.id) window.location.assign(`/newsroom/${r.id}`);
   }
 
+  const day = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   const mine = (articles ?? []).filter((a) => a.authorId === me.id);
   const toFix = mine.filter((a) => a.stage === "returned");
   const drafts = mine.filter((a) => a.stage === "draft");
-  const sent = mine.filter((a) => a.stage === "submitted");
+  const sent = mine.filter((a) => a.stage === "submitted" || a.stage === "selected" || a.stage === "checked");
+  const recent = (a: ArticleRow) => a.updatedAt.slice(0, 10) >= addDays(today, -14);
+  const approved = mine.filter((a) => a.stage === "approved" && recent(a));
+  const rejected = mine.filter((a) => a.stage === "rejected" && recent(a));
+  const coming = mine.filter((a) => a.planned && a.planned >= today && a.planned <= addDays(today, 14) && a.stage !== "rejected").sort((x, y) => x.planned.localeCompare(y.planned));
+  const groups = [
+    { key: "drafts", title: t.drafts, list: drafts.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—" })) },
+    { key: "desk", title: t.withDesk, list: sent.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: nt.stages[a.stage] + (a.planned ? ` · ${day(a.planned)}` : "") })) },
+    { key: "ok", title: t.approved, list: approved.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: a.planned ? day(a.planned) : undefined })) },
+    { key: "no", title: t.rejected, list: rejected.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: a.rejection ? `${a.rejection.by}: ${a.rejection.text.slice(0, 120)}` : undefined })) },
+  ].filter((g) => g.list.length);
   const desk = FORWARD.map((m) => ({ m, list: (articles ?? []).filter((a) => movesFor(me, a).includes(m)) })).filter((g) => g.list.length);
   const next = (issues ?? []).filter((i) => i.date >= today && i.date <= addDays(today, 21)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
   const noFile = (ads ?? []).filter((a) => !a.file && !a.deletedAt && a.dates.some((d) => d >= today));
   const ending = (camps?.campaigns ?? []).filter((c) => statusOf(c, today) === "renewSoon");
   const advName = (id: string) => camps?.advertisers.find((a) => a.id === id)?.name ?? "";
-  const day = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   const isWriter = me.role === "writer";
 
   const empty = <p className="mt-2 text-sm text-secondary">{t.nothing}</p>;
@@ -163,7 +177,7 @@ export default function Home() {
         )}
         {news && toFix.length > 0 && (
           <Box title={`${t.toFix} · ${toFix.length}`} hint={t.toFixHint}>
-            <List items={toFix.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—" }))} />
+            <List items={toFix.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: a.lastReturn ? `${a.lastReturn.by}: ${a.lastReturn.text.slice(0, 160)}` : undefined }))} />
           </Box>
         )}
         {news && !isWriter && (
@@ -182,15 +196,25 @@ export default function Home() {
             )}
           </Box>
         )}
-        {news && (isWriter || drafts.length + sent.length > 0) && (
-          <Box title={t.drafts} more="/newsroom" moreLabel={t.all}>
-            {!articles ? loading : drafts.length + sent.length ? (
-              <List
-                items={[...drafts.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—" })), ...sent.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: t.submitted }))]}
-              />
+        {news && (isWriter || groups.length > 0) && (
+          <Box title={t.mine} more="/newsroom" moreLabel={t.all}>
+            {!articles ? loading : groups.length ? (
+              groups.map((g) => (
+                <div key={g.key} className="mt-3">
+                  <p className="text-xs uppercase tracking-[0.06em] text-secondary">
+                    {g.title} · {g.list.length}
+                  </p>
+                  <List items={g.list.slice(0, 6)} />
+                </div>
+              ))
             ) : (
               empty
             )}
+          </Box>
+        )}
+        {news && coming.length > 0 && (
+          <Box title={`${t.coming} · ${coming.length}`} hint={t.comingHint}>
+            <List items={coming.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: `${day(a.planned)} · ${a.title || "—"}`, sub: nt.stages[a.stage] }))} />
           </Box>
         )}
         {print && PLANNERS.includes(me.role) && noIssue.length > 0 && (

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, CATEGORIES, CHANNELS, countWords, FORWARD, missing, movesFor, type Article, type Channel, type Move } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
@@ -31,18 +31,110 @@ export default function ArticlePage() {
   const [returning, setReturning] = useState<false | "return" | "reject">(false);
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState("");
+  // A change seen while the page was open (the desk moved it on): shown once at the top
+  const [notice, setNotice] = useState("");
+  const [full, setFull] = useState(false);
   const router = useRouter();
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  // Latest article and edit count, for saves and checks that run outside a render
+  const aRef = useRef<Article | null>(null);
+  const edits = useRef(0);
+  const inFlight = useRef<Promise<unknown> | null>(null);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    aRef.current = a;
+    dirtyRef.current = dirty;
+  }, [a, dirty]);
 
   useEffect(() => {
     void api<Article>("GET", `/api/newsroom/articles/${id}`).then((r) => (r.error ? setError(r.error) : setA(r)));
   }, [id]);
 
+  /** Saves what is on screen. Edits typed while the save is on its way are kept (and stay unsaved). */
+  const save = useCallback(async (): Promise<Article | null> => {
+    while (inFlight.current) await inFlight.current;
+    const cur = aRef.current;
+    if (!cur) return null;
+    const at = edits.current;
+    setSaving(true);
+    const p = api<Article>("PATCH", `/api/newsroom/articles/${id}`, cur);
+    inFlight.current = p;
+    const r = await p;
+    inFlight.current = null;
+    setSaving(false);
+    if (r.error) {
+      setError(r.error);
+      return null;
+    }
+    setError("");
+    setSavedAt(new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
+    if (edits.current === at) {
+      setA(r);
+      setDirty(false);
+    } else {
+      setA((now) => (now ? { ...r, title: now.title, summary: now.summary, body: now.body, media: now.media, category: now.category, papers: now.papers, planned: now.planned, channels: now.channels, proofread: now.proofread, factChecked: now.factChecked } : r));
+    }
+    return r;
+  }, [id]);
+
+  // Autosave: a few seconds after the last change (not after a failed save: its message stays until the next change)
+  useEffect(() => {
+    if (!dirty || !a || !canEdit(me, a)) return;
+    const timer = window.setTimeout(() => void save(), 2500);
+    return () => window.clearTimeout(timer);
+  }, [a, dirty, me, save]);
+
+  // Leaving with unsaved changes: the browser asks on reload or close; links inside the Hub save first
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link || link.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void save().then((r) => {
+        if (r || window.confirm(t.leaveUnsaved)) {
+          setDirty(false);
+          router.push(link.getAttribute("href") || "/newsroom");
+        }
+      });
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty, save, router, t]);
+
+  // Stays current: checks every 20 s and when the window comes back, so a status changed by the desk shows here
+  useEffect(() => {
+    const check = async () => {
+      const cur = aRef.current;
+      if (!cur || inFlight.current || document.hidden) return;
+      const r = await api<Article>("GET", `/api/newsroom/articles/${id}`);
+      const now = aRef.current;
+      if (r.error || !now || inFlight.current || r.rev === now.rev) return;
+      if (dirtyRef.current) return setNotice(t.changedElsewhere);
+      setA(r);
+      if (r.stage !== now.stage) setNotice(t.nowStage(t.stages[r.stage]));
+    };
+    const timer = window.setInterval(() => void check(), 20_000);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [id, t]);
+  useEffect(() => {
+    if (!full) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [full]);
 
   if (!a) return <p className={`py-10 text-center ${error ? "text-warn" : "text-secondary"}`}>{error ? err(error) : t.loading}</p>;
 
@@ -50,7 +142,8 @@ export default function ArticlePage() {
   const plan = canPlan(me, a);
   const own = a.authorId === me.id;
   const set = (p: Partial<Article>) => {
-    setA({ ...a, ...p });
+    edits.current++;
+    setA((now) => (now ? { ...now, ...p } : now));
     setDirty(true);
   };
   const when = (iso: string) =>
@@ -68,9 +161,9 @@ export default function ArticlePage() {
     if (r.error) return null;
     setA(r);
     setDirty(false);
+    setNotice("");
     return r;
   }
-  const save = () => run(() => api<Article>("PATCH", `/api/newsroom/articles/${id}`, a));
 
   async function upload(file: File) {
     const base = dirty ? await save() : a;
@@ -87,7 +180,11 @@ export default function ArticlePage() {
   }
 
   async function move(m: Move) {
-    if ((m === "return" || m === "reject") && returning !== m) return setReturning(m);
+    if ((m === "return" || m === "reject") && returning !== m) {
+      setReturning(m);
+      noteRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return noteRef.current?.focus();
+    }
     if (m === "approve" && !a?.channels.length) return setError("channels");
     if (m === "approve" && !confirming) return setConfirming(true);
     setConfirming(false);
@@ -114,6 +211,7 @@ export default function ArticlePage() {
     );
   const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "long" });
   const releases = Object.entries(a.releases ?? {});
+  const approveNotes = lengthNotes(a).filter((k) => k === "noPhoto" || a.channels.includes("print"));
 
   async function discard() {
     setBusy(true);
@@ -147,6 +245,16 @@ export default function ArticlePage() {
         <StageTag stage={a.stage} />
         <span className="text-sm text-secondary">{a.authorName}</span>
       </div>
+      {notice && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink bg-panel px-4 py-3 text-sm font-semibold">
+          <span>{notice}</span>
+          {notice === t.changedElsewhere && (
+            <button onClick={() => window.location.reload()} className={btnGhost}>
+              {t.reload}
+            </button>
+          )}
+        </div>
+      )}
       {a.stage === "rejected" && a.rejection && (
         <div role="status" className="mb-4 rounded-xl border border-[#7a1f1f] bg-[#efe9e9] px-4 py-3 text-sm">
           <p className="font-semibold text-[#7a1f1f]">{t.rejectedBy(a.rejection.by, when(a.rejection.at))}</p>
@@ -179,7 +287,7 @@ export default function ArticlePage() {
       {a.stage === "approved" && a.channels.includes("web") && !(a.distributed ?? a.channels).some((c) => c !== "print") && !a.heldBack && (
         <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">{t.waitsDistributor}</p>
       )}
-      {a.stage === "approved" && a.channels.includes("print") && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{t.notLive}</p>}
+      {a.stage === "approved" && a.channels.includes("print") && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{canUse(me, "print") ? t.notLive : t.waitLayout}</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="space-y-4 text-sm">
@@ -187,21 +295,40 @@ export default function ArticlePage() {
           <label className="block font-medium">
             {t.fTitle}
             <input disabled={!open} maxLength={200} value={a.title} onChange={(e) => set({ title: e.target.value })} className={`mt-1 font-normal ${inputCls} text-base!`} />
+            {open && <span className={`mt-0.5 block text-right text-xs font-normal tabular ${a.title.length >= 190 ? "text-warn" : "text-secondary"}`}>{t.chars(a.title.length, 200)}</span>}
           </label>
           <label className="block font-medium">
             {t.fSummary}
             <textarea disabled={!open} rows={2} maxLength={600} value={a.summary} onChange={(e) => set({ summary: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
+            {open && <span className={`mt-0.5 block text-right text-xs font-normal tabular ${a.summary.length >= 570 ? "text-warn" : "text-secondary"}`}>{t.chars(a.summary.length, 600)}</span>}
           </label>
-          <label className="block font-medium">
-            {t.fBody}
-            <textarea disabled={!open} rows={18} value={a.body} onChange={(e) => set({ body: e.target.value })} className={`mt-1 font-normal leading-relaxed ${inputCls} text-[15px]!`} />
-          </label>
-          <p className="-mt-2 flex justify-between gap-4 text-xs text-secondary">
-            <span>{open && t.bodyHint}</span>
-            <span className="tabular whitespace-nowrap">
-              {countWords(a.body)} {t.words}
-            </span>
-          </p>
+          <div className={full ? "fixed inset-0 z-50 flex flex-col gap-3 overflow-auto bg-paper px-4 py-4 sm:px-[max(1.5rem,calc((100vw-52rem)/2))]" : ""}>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="body" className="font-medium">
+                {full ? a.title || t.untitled : t.fBody}
+              </label>
+              <span className="flex items-center gap-3 text-xs text-secondary">
+                {full && <span>{saving ? t.autosaving : dirty ? t.unsaved : savedAt ? t.savedAt(savedAt) : t.saved}</span>}
+                <button type="button" onClick={() => setFull(!full)} className="rounded-full border border-rule px-3 py-1 font-semibold text-ink hover:bg-panel">
+                  {full ? t.exitFull : t.fullScreen}
+                </button>
+              </span>
+            </div>
+            <textarea id="body" disabled={!open} rows={18} value={a.body} onChange={(e) => set({ body: e.target.value })} className={`font-normal leading-relaxed ${inputCls} text-[15px]! ${full ? "min-h-0 flex-1 text-[17px]!" : "min-h-[24rem] [field-sizing:content]"}`} />
+            <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-secondary">
+              <span>{open && t.bodyHint}</span>
+              <span className="tabular whitespace-nowrap">
+                {countWords(a.body)} {t.words} · {t.target(wordTarget(a.papers).min, wordTarget(a.papers).max)}
+              </span>
+            </p>
+          </div>
+          {lengthNotes({ ...a, words: countWords(a.body) }).length > 0 && (
+            <ul className="space-y-1 rounded-lg bg-warn-tint px-3 py-2 text-xs text-warn">
+              {lengthNotes({ ...a, words: countWords(a.body) }).map((k) => (
+                <li key={k}>{t.lenNote[k](countWords(a.body), k === "short" ? wordTarget(a.papers).min : wordTarget(a.papers).max)}</li>
+              ))}
+            </ul>
+          )}
 
           <div>
             <p className="font-medium">{t.fPhotos}</p>
@@ -253,72 +380,6 @@ export default function ArticlePage() {
         </Card>
 
         <div className="space-y-4 text-sm">
-          {(open || error || confirming || movesFor(me, a).length > 0 || canDiscard(me, a)) && (
-            <Card className="space-y-3">
-              {error && (
-                <p role="alert" className="text-warn">
-                  {err(error)}
-                </p>
-              )}
-              {open && (
-                <div className="flex items-center gap-3">
-                  <button disabled={busy || !dirty} onClick={() => void save()} className={btnGhost}>
-                    {t.save}
-                  </button>
-                  <span className="text-xs text-secondary">{dirty ? t.unsaved : t.saved}</span>
-                </div>
-              )}
-              {!confirming &&
-                movesFor(me, a)
-                  .filter((m) => FORWARD.includes(m) && missing(m, a))
-                  .map((m) => (
-                    <p key={m} className="text-xs text-secondary">
-                      {t.before(t.moves[m])} {err(missing(m, a)!)}
-                    </p>
-                  ))}
-              {confirming ? (
-                <div className="space-y-2 rounded-lg border border-ink p-3">
-                  <p className="font-semibold">{t.confirmTitle}</p>
-                  <ul className="list-disc space-y-1 pl-4">
-                    {a.channels.includes("web") ? <li>{t.willDistribute}</li> : <li>{t.noWeb}</li>}
-                    {a.channels.includes("print") && <li>{t.willPrint}</li>}
-                  </ul>
-                  <div className="flex gap-2 pt-1">
-                    <button disabled={busy} onClick={() => void move("approve")} className={btnPrimary}>
-                      {t.confirmGo}
-                    </button>
-                    <button onClick={() => setConfirming(false)} className={btnGhost}>
-                      {t.cancel}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                movesFor(me, a).map((m) => (
-                  <button key={m} disabled={busy} onClick={() => void move(m)} title={m === "reject" ? t.rejectHint : undefined} className={`block w-full ${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary}`}>
-                    {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
-                  </button>
-                ))
-              )}
-              {canDiscard(me, a) &&
-                (discarding ? (
-                  <div className="space-y-2 rounded-lg border border-warn p-3">
-                    <p>{t.discardSure}</p>
-                    <div className="flex gap-2">
-                      <button disabled={busy} onClick={() => void discard()} className={`${btnGhost} border-warn! text-warn`}>
-                        {t.discard}
-                      </button>
-                      <button onClick={() => setDiscarding(false)} className={btnGhost}>
-                        {t.cancel}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button onClick={() => setDiscarding(true)} className="text-xs text-warn underline">
-                    {t.discard}
-                  </button>
-                ))}
-            </Card>
-          )}
 
           {(releases.length > 0 || a.heldBack) && (
             <Card className="space-y-2">
@@ -420,6 +481,7 @@ export default function ArticlePage() {
               </div>
             ))}
             <textarea
+              ref={noteRef}
               rows={3}
               aria-label={returning === "reject" ? t.rejectWhy : returning ? t.returnWhy : t.notePlaceholder}
               placeholder={returning === "reject" ? t.rejectWhy : returning ? t.returnWhy : t.notePlaceholder}
@@ -445,6 +507,86 @@ export default function ArticlePage() {
           </Card>
         </div>
       </div>
+      {(open || error || confirming || movesFor(me, a).length > 0 || canDiscard(me, a)) && (
+        <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-rule bg-paper/95 px-4 py-3 text-sm backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-9 lg:px-9">
+          {error && (
+            <p role="alert" className="mb-2 text-warn">
+              {err(error)}
+            </p>
+          )}
+          {returning && <p className="mb-2 text-xs text-warn">{t.writeReason}</p>}
+          {!confirming &&
+            movesFor(me, a)
+              .filter((m) => missing(m, a))
+              .map((m) => (
+                <p key={m} className="mb-2 text-xs text-secondary">
+                  {t.before(t.moves[m])} {err(missing(m, a)!)}
+                </p>
+              ))}
+          {confirming ? (
+            <div className="space-y-2">
+              <p className="font-semibold">{t.confirmTitle}</p>
+              <ul className="list-disc space-y-1 pl-4">
+                {a.channels.includes("web") ? <li>{t.willDistribute}</li> : <li>{t.noWeb}</li>}
+                {a.channels.includes("print") && <li>{t.willPrint}</li>}
+              </ul>
+              {approveNotes.length > 0 && (
+                <div className="rounded-lg bg-warn-tint px-3 py-2 text-xs text-warn">
+                  <p className="font-semibold">{t.approveNotes}</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {approveNotes.map((k) => (
+                      <li key={k}>{t.lenNote[k](a.words, k === "short" ? wordTarget(a.papers).min : wordTarget(a.papers).max)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                <button disabled={busy} onClick={() => void move("approve")} className={btnPrimary}>
+                  {t.confirmGo}
+                </button>
+                <button onClick={() => setConfirming(false)} className={btnGhost}>
+                  {t.cancel}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {open && (
+                <>
+                  <button disabled={busy || saving || !dirty} onClick={() => void save()} className={btnGhost}>
+                    {t.save}
+                  </button>
+                  <span className="mr-auto text-xs text-secondary" title={t.autoNote}>
+                    {saving ? t.autosaving : dirty ? t.unsaved : savedAt ? t.savedAt(savedAt) : t.saved}
+                  </span>
+                </>
+              )}
+              {!open && <span className="mr-auto" />}
+              {canDiscard(me, a) &&
+                (discarding ? (
+                  <span className="flex items-center gap-2 rounded-lg border border-warn px-2 py-1">
+                    <span className="text-xs">{t.discardSure}</span>
+                    <button disabled={busy} onClick={() => void discard()} className={`${btnGhost} border-warn! text-warn`}>
+                      {t.discard}
+                    </button>
+                    <button onClick={() => setDiscarding(false)} className={btnGhost}>
+                      {t.cancel}
+                    </button>
+                  </span>
+                ) : (
+                  <button onClick={() => setDiscarding(true)} className="px-2 text-xs text-warn underline">
+                    {t.discard}
+                  </button>
+                ))}
+              {movesFor(me, a).map((m) => (
+                <button key={m} disabled={busy || !!missing(m, a)} onClick={() => void move(m)} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
+                  {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }
