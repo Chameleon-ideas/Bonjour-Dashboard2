@@ -149,3 +149,9 @@ on the local test database, never on the live site. Live accounts are created by
    - Headings in the text become subheadings in print.
    - Pictures are not imported: add them under Photos with their caption and credit.
    - An old .doc file is refused: in Word, File → Save As → Word Document (.docx).
+
+## Seeing what the editors changed (tracked changes)
+1. Open the article. Once an editor has changed it, **Show changes (N)** appears above the text.
+2. Click it: removed words are struck through in red, added words highlighted in green, in the title, standfirst
+   and text. The line on top says since when (the writer's last submission).
+3. **Hide changes** goes back to the text box. Writers see the same view when the article comes back or is approved.

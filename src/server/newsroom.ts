@@ -150,6 +150,8 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
       ...(move === "return" ? { lastReturn: { by: me.name, at: now(), text: note } } : {}),
       ...(move === "reject" ? { rejection: { by: me.name, at: now(), text: note } } : {}),
+      // What the writer handed in, kept so everyone can see what the editors changed afterwards
+      ...(move === "submit" ? { submitted: { title: a.title, summary: a.summary, body: a.body, at: now(), by: me.name } } : {}),
     };
   });
   // Approval no longer publishes: the distributor does. Reopening leaves what is online as it is.

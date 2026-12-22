@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDocx, type WordText } from "@/lib/docx";
+import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
@@ -44,6 +45,7 @@ export default function ArticlePage() {
   // A Word file read in the browser, shown before it replaces anything
   const [word, setWord] = useState<WordText | null>(null);
   const [wordErr, setWordErr] = useState("");
+  const [showChanges, setShowChanges] = useState(false);
   const router = useRouter();
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // Latest article and edit count, for saves and checks that run outside a render
@@ -147,6 +149,13 @@ export default function ArticlePage() {
   if (!a) return <p className={`py-10 text-center ${error ? "text-warn" : "text-secondary"}`}>{error ? err(error) : t.loading}</p>;
 
   const open = canEdit(me, a);
+  // Tracked changes: what the editors changed since the writer submitted it (none kept before 2026-12-23)
+  const changes = (() => {
+    if (!a.submitted) return null;
+    const title = diffWords(a.submitted.title, a.title), summary = diffWords(a.submitted.summary, a.summary), body = diffWords(a.submitted.body, a.body);
+    const count = changeCount(title) + changeCount(summary) + changeCount(body);
+    return count ? { title, summary, body, count } : null;
+  })();
   const plan = canPlan(me, a);
   const own = a.authorId === me.id;
   const set = (p: Partial<Article>) => {
@@ -317,6 +326,11 @@ export default function ArticlePage() {
               </label>
               <span className="flex items-center gap-3 text-xs text-secondary">
                 {full && <span>{saving ? t.autosaving : dirty ? t.unsaved : savedAt ? t.savedAt(savedAt) : t.saved}</span>}
+                {changes && !full && (
+                  <button type="button" onClick={() => setShowChanges(!showChanges)} className={`rounded-full border px-3 py-1 font-semibold ${showChanges ? "border-ink bg-ink text-paper" : "border-rule text-ink hover:bg-panel"}`}>
+                    {showChanges ? t.hideChanges : t.showChanges(changes.count)}
+                  </button>
+                )}
                 {open && !full && (
                   <label className="cursor-pointer rounded-full border border-rule px-3 py-1 font-semibold text-ink hover:bg-panel">
                     {t.word}
@@ -371,7 +385,15 @@ export default function ArticlePage() {
                 </div>
               </div>
             )}
-            <textarea id="body" disabled={!open} rows={18} value={a.body} onChange={(e) => set({ body: e.target.value })} className={`font-normal leading-relaxed ${inputCls} text-[15px]! ${full ? "min-h-0 flex-1 text-[17px]!" : "min-h-[24rem] [field-sizing:content]"}`} />
+            {showChanges && changes && a.submitted && (
+              <div className="space-y-3 rounded-lg border border-rule bg-panel px-4 py-3">
+                <p className="text-xs text-secondary">{t.changesSince(a.submitted.by, when(a.submitted.at))}</p>
+                {changes.title.some((p) => p.op !== "=") && <Changes parts={changes.title} className="font-display text-xl" />}
+                {changes.summary.some((p) => p.op !== "=") && <Changes parts={changes.summary} className="italic" />}
+                <Changes parts={changes.body} className="text-[15px] leading-relaxed" />
+              </div>
+            )}
+            <textarea id="body" disabled={!open} hidden={showChanges && !!changes} rows={18} value={a.body} onChange={(e) => set({ body: e.target.value })} className={`font-normal leading-relaxed ${inputCls} text-[15px]! ${full ? "min-h-0 flex-1 text-[17px]!" : "min-h-[24rem] [field-sizing:content]"}`} />
             <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-secondary">
               <span>{open && t.bodyHint}</span>
               <span className="tabular whitespace-nowrap">
@@ -670,4 +692,25 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
   } catch {
     return /^image\/(jpeg|png|webp)$/.test(file.type) ? file : null;
   }
+}
+
+/** One text with the editors' changes marked: removed words struck through, added words highlighted. */
+function Changes({ parts, className }: { parts: Part[]; className?: string }) {
+  return (
+    <p className={`whitespace-pre-wrap ${className ?? ""}`}>
+      {parts.map((p, k) =>
+        p.op === "=" ? (
+          <span key={k}>{p.text}</span>
+        ) : p.op === "-" ? (
+          <del key={k} className="rounded-sm bg-warn-tint text-warn decoration-warn">
+            {p.text}
+          </del>
+        ) : (
+          <ins key={k} className="rounded-sm bg-ok-tint text-good no-underline">
+            {p.text}
+          </ins>
+        ),
+      )}
+    </p>
+  );
 }

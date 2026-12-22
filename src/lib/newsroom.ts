@@ -75,6 +75,9 @@ export interface Article {
   lastReturn?: Note;
   /** Why the desk rejected it (stage "rejected"). */
   rejection?: Note;
+  /** The writer's text as last submitted: the editors' changes are shown against it ("Show changes").
+   *  Absent on articles submitted before 2026-12-23. */
+  submitted?: { title: string; summary: string; body: string; at: string; by: string };
   /** Thrown away by its writer before it was ever with the editors. Hidden, not deleted. */
   deletedAt?: string;
   /** Taken off the websites by hand; stays off until put back. */
