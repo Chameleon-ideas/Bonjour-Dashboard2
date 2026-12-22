@@ -290,10 +290,11 @@ export default function PlaceAd() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 border-t border-rule pt-5">
-            <button onClick={save} disabled={busy} className={btnPrimary}>
+            <button onClick={save} disabled={busy || checks.some((c) => !c.ok)} title={checks.some((c) => !c.ok) ? t.errors.noFit : undefined} className={btnPrimary}>
               {busy ? t.common.saving : t.place.save}
             </button>
             {error && <span className="text-sm text-warn">{errText(t, error)}</span>}
+            {!error && checks.some((c) => !c.ok) && <span className="text-sm text-warn">{t.errors.noFit}</span>}
             {saved && (
               <span className="text-sm text-good">
                 {t.place.saved}{" "}

@@ -14,6 +14,7 @@ const fr = {
   },
   errors: {
     price: "Prix invalide.", name: "Le nom est obligatoire.", email: "Adresse courriel invalide.", dates: "Les dates ne sont pas valides.",
+    noFit: "La création est plus grande que l'emplacement : elle serait coupée. Choisissez un emplacement qui la contient ou demandez une autre création.",
     surfaces: "Choisissez au moins un journal.", slots: "Choisissez un emplacement pour chaque type (site web, app).",
     appTag: "L'app accepte seulement des images (SOW §9).", category: "Catégorie inconnue.", articles: "50 articles au maximum.", sponsorNeedsTarget: "« Présenté par » demande au moins une catégorie ou un article.", targetWebOnly: "Les catégories et articles visent les sites web : choisissez au moins un journal.", noEmail: "Cet annonceur n'a pas de courriel de contact.", networkCode: "Le code réseau ne contient que des chiffres.", file: "Téléversez une image.", fileType: "Format d'image non pris en charge (PNG, JPG, GIF, WebP).",
     fileSize: "Image trop lourde (2 Mo maximum).", tag: "Collez une balise publicitaire.", size: "Format invalide (10 à 2000 px).",
@@ -143,6 +144,7 @@ const en: Dict = {
   },
   errors: {
     price: "Invalid price.", name: "Name is required.", email: "Invalid email address.", dates: "The dates aren't valid.",
+    noFit: "The creative is larger than the slot and would be cut off. Choose a slot it fits, or ask for another creative.",
     surfaces: "Choose at least one paper.", slots: "Choose a slot for each type (website, app).",
     appTag: "The app accepts images only (SOW §9).", category: "Unknown category.", articles: "50 articles at most.", sponsorNeedsTarget: "\"Presented by\" needs at least one category or article.", targetWebOnly: "Categories and articles are for the websites: choose at least one paper.", noEmail: "This advertiser has no contact email.", networkCode: "The network code is digits only.", file: "Upload an image.", fileType: "Unsupported image type (PNG, JPG, GIF, WebP).",
     fileSize: "Image too large (2 MB maximum).", tag: "Paste an ad tag.", size: "Invalid size (10 to 2000 px).",

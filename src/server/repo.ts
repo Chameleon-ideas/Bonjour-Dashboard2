@@ -356,7 +356,7 @@ export interface CampaignInput {
 const MIME_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 export const MAX_UPLOAD = 2 * 1024 * 1024;
 
-async function checkSurfacesAndSlots(surfaces: string[], slotIds: string[], creativeType: string) {
+async function checkSurfacesAndSlots(surfaces: string[], slotIds: string[], creativeType: string, size?: { w: number; h: number }) {
   if (!surfaces.length) throw new InputError("surfaces");
   if (surfaces.some((s) => !SURFACE_IDS.includes(s as SurfaceId))) throw new InputError("surfaces");
   // SOW §9: no ad networks in the app. A third-party ad tag is one, so the app takes images only.
@@ -366,6 +366,8 @@ async function checkSurfacesAndSlots(surfaces: string[], slotIds: string[], crea
   const hasWeb = surfaces.some((s) => s !== "app");
   if (hasWeb && !slotIds.some((s) => known.get(s)!.kind === "web")) throw new InputError("slots");
   if (surfaces.includes("app") && !slotIds.some((s) => known.get(s)!.kind === "app")) throw new InputError("slots");
+  // A creative larger than its slot is cut off on the sites and in the app: refused, as the Place an ad page shows
+  if (size && slotIds.some((s) => size.w > known.get(s)!.width || size.h > known.get(s)!.height)) throw new InputError("noFit");
 }
 
 function checkUrl(u: string | undefined) {
@@ -392,9 +394,9 @@ export async function createCampaign(i: CampaignInput) {
   if (!(await find("advertisers", i.advertiserId))) throw new InputError("advertiser");
   if (!ISO.test(i.start) || !ISO.test(i.end) || i.end < i.start) throw new InputError("dates");
   if (i.creativeType !== "image" && i.creativeType !== "tag") throw new InputError("creative");
-  await checkSurfacesAndSlots(i.surfaces, i.slots, i.creativeType);
   const w = dim(i.width);
   const h = dim(i.height);
+  await checkSurfacesAndSlots(i.surfaces, i.slots, i.creativeType, { w, h });
   const linkUrl = checkUrl(i.linkUrl);
   const price = checkPrice(i.price);
 
@@ -468,7 +470,8 @@ export async function updateCampaign(id: string, p: CampaignPatch) {
   if (!ISO.test(start) || !ISO.test(end) || end < start) throw new InputError("dates");
   const surfaces = Array.isArray(p.surfaces) ? p.surfaces.map(String) : (cur.surfaces as string[]);
   const slotIds = Array.isArray(p.slots) ? p.slots.map(String) : (cur.slots as string[]);
-  await checkSurfacesAndSlots(surfaces, slotIds, cur.creative.type);
+  // The size is checked only when the slots change: an older booking can still have its dates or name edited
+  await checkSurfacesAndSlots(surfaces, slotIds, cur.creative.type, Array.isArray(p.slots) ? { w: cur.creative.width, h: cur.creative.height } : undefined);
   const name = p.name !== undefined ? String(p.name).trim().slice(0, 120) || cur.name : cur.name;
   const linkUrl = p.linkUrl !== undefined ? checkUrl(String(p.linkUrl)) : cur.linkUrl;
   const price = p.price !== undefined ? checkPrice(p.price) : (cur.price ?? null);
