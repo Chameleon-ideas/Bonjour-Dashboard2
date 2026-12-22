@@ -140,3 +140,12 @@ on the local test database, never on the live site. Live accounts are created by
 3. If the ad is taken off its page or moved, the page it was sold on shows "… was sold for this page", and the page
    cannot be approved until it is back.
 4. Designers can upload or replace the ad's file from the Print ads list; only ad sales and admins book, edit or cancel.
+
+## Importing an article from Word
+1. Open the article (Articles → the article, or + New article).
+2. Click **Import a Word file** above the text box and choose the .docx file.
+3. Check the preview: title, standfirst, number of paragraphs and words. Click **Use this text** (or **Cancel**).
+   - The title comes from Word's "Title" style (or the first short line), the standfirst from "Subtitle".
+   - Headings in the text become subheadings in print.
+   - Pictures are not imported: add them under Photos with their caption and credit.
+   - An old .doc file is refused: in Word, File → Save As → Word Document (.docx).

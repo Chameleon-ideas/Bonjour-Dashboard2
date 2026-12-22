@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readDocx, type WordText } from "@/lib/docx";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
@@ -40,6 +41,9 @@ export default function ArticlePage() {
   // A change seen while the page was open (the desk moved it on): shown once at the top
   const [notice, setNotice] = useState("");
   const [full, setFull] = useState(false);
+  // A Word file read in the browser, shown before it replaces anything
+  const [word, setWord] = useState<WordText | null>(null);
+  const [wordErr, setWordErr] = useState("");
   const router = useRouter();
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // Latest article and edit count, for saves and checks that run outside a render
@@ -313,11 +317,60 @@ export default function ArticlePage() {
               </label>
               <span className="flex items-center gap-3 text-xs text-secondary">
                 {full && <span>{saving ? t.autosaving : dirty ? t.unsaved : savedAt ? t.savedAt(savedAt) : t.saved}</span>}
+                {open && !full && (
+                  <label className="cursor-pointer rounded-full border border-rule px-3 py-1 font-semibold text-ink hover:bg-panel">
+                    {t.word}
+                    <input
+                      type="file"
+                      accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!f) return;
+                        setWordErr("");
+                        readDocx(f).then(setWord, (err: Error) => {
+                          setWord(null);
+                          setWordErr(t.wordErr[err.message] ?? t.wordErr.notDocx);
+                        });
+                      }}
+                    />
+                  </label>
+                )}
                 <button type="button" onClick={() => setFull(!full)} className="rounded-full border border-rule px-3 py-1 font-semibold text-ink hover:bg-panel">
                   {full ? t.exitFull : t.fullScreen}
                 </button>
               </span>
             </div>
+            {wordErr && <p className="rounded-lg bg-warn-tint px-3 py-2 text-sm text-warn">{wordErr}</p>}
+            {word && (
+              <div className="space-y-1.5 rounded-lg border border-rule bg-panel px-4 py-3 text-sm">
+                <p className="font-medium">{t.wordFound(word.paragraphs, countWords(word.body))}</p>
+                <p>
+                  <span className="text-secondary">{t.wordTitle}</span> {word.title || <em className="text-secondary">{t.wordNone}</em>}
+                </p>
+                <p>
+                  <span className="text-secondary">{t.wordSummary}</span> {word.summary || <em className="text-secondary">{t.wordNone}</em>}
+                </p>
+                {word.pictures > 0 && <p className="text-warn">{t.wordPics(word.pictures)}</p>}
+                {(a.title || a.summary || a.body) && <p className="text-secondary">{t.wordReplace}</p>}
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    className={btnPrimary}
+                    onClick={() => {
+                      set({ title: word.title || a.title, summary: word.summary || a.summary, body: word.body });
+                      setWord(null);
+                    }}
+                  >
+                    {t.wordUse}
+                  </button>
+                  <button type="button" className={btnGhost} onClick={() => setWord(null)}>
+                    {t.wordCancel}
+                  </button>
+                </div>
+              </div>
+            )}
             <textarea id="body" disabled={!open} rows={18} value={a.body} onChange={(e) => set({ body: e.target.value })} className={`font-normal leading-relaxed ${inputCls} text-[15px]! ${full ? "min-h-0 flex-1 text-[17px]!" : "min-h-[24rem] [field-sizing:content]"}`} />
             <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-secondary">
               <span>{open && t.bodyHint}</span>

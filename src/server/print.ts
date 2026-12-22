@@ -252,7 +252,7 @@ function adFields(i: Record<string, unknown>, partial: boolean): Partial<PrintAd
     p.position = pos as AdPosition;
   }
   if (!partial || i.price !== undefined) {
-    if (i.price === null || i.price === "") p.price = null;
+    if (i.price === undefined || i.price === null || i.price === "") p.price = null; // optional, as in the form
     else {
       const n = Number(i.price);
       if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new InputError("price");
