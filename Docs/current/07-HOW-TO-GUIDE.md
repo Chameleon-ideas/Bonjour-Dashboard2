@@ -63,7 +63,14 @@ The page editor works like a simple InDesign. Everything on a page can be select
 - **Always fit**: the frame keeps growing and shrinking with its text (when the text, the headline size or the photo
   changes). Resizing the frame by hand turns it off.
 - If the page has no more room below, it says so: make the frame wider, the type smaller, or continue the story on
-  another page (**Continue on…**).
+  another page.
+- **Long story, more words than one page holds** (a page takes about 1,000 to 1,500 words): click the story's body
+  text, then **Continue on next pages** (under Copy fit, or under Text flow). The words that do not fit flow into the
+  empty space of the next pages, frame after frame (then earlier pages, never page 1), until nothing is overset; the
+  last frame is made as short as its text. To choose one page yourself: **Text flow → Continue on**. ⌘Z undoes it.
+  No "Suite en page …" line is printed yet: add a text box if one is needed.
+- **Body text panel** (the orange columns): Copy fit, **Columns inside** (how many text columns the frame holds),
+  **Text flow**, then the body type and the frame. One column cannot be sized alone: the columns share the frame.
 
 **Photos**
 - Drag the photo to move it; its handles size it.

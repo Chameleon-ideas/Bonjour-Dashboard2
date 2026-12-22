@@ -543,7 +543,7 @@ window.BOEditor = (() => {
         <div class="in-sec"><p class="in-t">Copy fit</p>
           <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i>${pct > 100 ? `<i class="over" style="left:100%;width:0"></i>` : ""}</div>
           <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words over` : `${-f.diff} words short`}<span>${f.st.words} / ~${f.cap} words</span></p>
-          ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Shrink photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Enlarge photo</button><button class="mini" data-a="head+">Bigger headline</button><button class="mini" data-a="fill">Fill gap with a brief</button></div>` : ""}
+          ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Shrink photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont" title="Flow the words that don't fit onto the next pages with room">Continue on next pages</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Enlarge photo</button><button class="mini" data-a="head+">Bigger headline</button><button class="mini" data-a="fill">Fill gap with a brief</button></div>` : ""}
         </div>
         <div class="in-sec"><p class="in-t">Frame</p>
           <div class="row2"><span>Columns</span><span class="step"><button data-a="w-">−</button><b>${i.w}</b><button data-a="w+">+</button></span></div>
@@ -673,7 +673,7 @@ window.BOEditor = (() => {
         <div class="meter ${f.fit}"><i style="width:${Math.min(100, pct)}%"></i></div>
         <p class="fitline ${f.fit}">${f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words don't fit (overset)` : `About ${-f.diff} words of space left`}<span>${f.cap} of ${f.words} words set</span></p>
         <div class="fixes"><button class="mini" data-a="fitframe" title="Make the frame exactly as tall as its text (or double-click its bottom handle)">Fit frame to text</button><button class="mini tog" data-a="autofit" aria-pressed="${!!i.autofit}" title="The frame grows and shrinks with its text">Always fit</button></div>
-        ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont">Continue on…</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
+        ${f.fit === "over" ? `<div class="fixes"><button class="mini" data-a="h+">Taller frame</button><button class="mini" data-a="ph-" ${!f.pc ? "disabled" : ""}>Smaller photo</button><button class="mini" data-a="head-">Smaller headline</button><button class="mini" data-a="cont" title="Flow the words that don't fit onto the next pages with room">Continue on next pages</button></div>` : f.fit === "short" ? `<div class="fixes"><button class="mini" data-a="h-">Shorter frame</button><button class="mini" data-a="ph+" ${!f.pc ? "disabled" : ""}>Bigger photo</button><button class="mini" data-a="head+">Bigger headline</button></div>` : ""}
       </div>`,
       frame: () => `<div class="in-sec"><p class="in-t">Frame</p>
         <div class="row2"><span>Width</span><span class="step"><button data-a="w-">−</button><b>${i.w} page col${i.w > 1 ? "s" : ""}</b><button data-a="w+">+</button></span></div>
@@ -703,6 +703,7 @@ window.BOEditor = (() => {
         <label class="sw"><input type="checkbox" data-a="capshow" ${f.capOn ? "checked" : ""}> Show caption</label>
         ${f.capOn ? `<input class="in-in" data-a="captext" maxlength="400" value="${esc(pr.capText || "")}" placeholder="${esc(f.capText)}" aria-label="Caption for print">` : ""}</div>`,
       flow: () => `<div class="in-sec"><p class="in-t">Text flow</p>
+        ${f.fit === "over" ? `<button class="mini" data-a="cont">Continue on next pages</button><p class="in-s">Flows the ${f.diff} words that don't fit into the empty space of the next pages. Or choose one page:</p>` : ""}
         <div class="row2"><span>Continue on</span><select data-a="contpage"><option value="">Choose a page…</option>${pages}</select></div>
         ${f.fr.length > 1 && k > 0 ? '<button class="mini" data-a="unthread">Remove this frame</button>' : ""}
         <p class="in-s">To change the words, change the article.</p></div>`,
@@ -727,7 +728,7 @@ window.BOEditor = (() => {
         by: () => `<div class="in-sec"><p class="in-t">Byline</p><label class="sw"><input type="checkbox" data-a="byline" ${f.byOn ? "checked" : ""}> Show byline</label></div>` + S.type("byline", "Byline", true),
         photo: () => S.photo() + (f.pc ? S.cap() : ""),
         cap: () => S.cap() + S.type("caption", "Caption"),
-        text: () => S.fit() + S.type("body", "Body text") + colsSec(i, `This frame is ${i.w} page column${i.w > 1 ? "s" : ""} wide; set how many text columns it holds.`) + S.frame() + S.flow(),
+        text: () => S.fit() + colsSec(i, `This frame is ${i.w} page column${i.w > 1 ? "s" : ""} wide; set how many text columns it holds.`) + S.flow() + S.type("body", "Body text") + S.frame(),
       }[P_];
       const moved = pr.pos && pr.pos[P_];
       const how = P_ === "text" ? "Double-click the text to change the words for print." : P_ === "photo" ? "Drag the photo to move it; pull its handles to resize it. The text flows around it." : "Drag it to move it. Side handles change its width; the round corner handles make the type bigger or smaller. Double-click it to change the words.";
@@ -1134,6 +1135,38 @@ window.BOEditor = (() => {
     window.BOType && window.BOType.reset();
   }
   function firstFree(pg, minRows = 30) { return freeAreas(pg).filter(a => a.h >= minRows).sort((a, b) => b.h - a.h)[0]; }
+  /** A new frame for story sid in the largest empty area of page to, as wide as the empty space beside it allows. */
+  function contFrame(to, sid, minRows = 30) {
+    const area = firstFree(to, minRows); if (!area) return null;
+    const fa = freeAreas(to);
+    let w = 1; while (fa.some(a2 => a2.t === area.t + w && a2.y <= area.y && a2.y + a2.h >= area.y + area.h)) w++;
+    const it = { id: "f" + uid++, kind: "frame", sid, seq: D.seq++, t: area.t, w, y: area.y, h: area.h };
+    to.items.push(it);
+    return it;
+  }
+  /** "Continue on…": flows the overset text into the empty areas of the following pages (then the earlier ones, never
+      page 1), frame after frame, until nothing is overset; the last frame is made as short as its text. */
+  function continueAuto(sid) {
+    const f0 = fitStory(sid);
+    if (!f0 || f0.fit !== "over") return window.BOToast("Nothing is overset: the whole story is on the page.");
+    const last = f0.fr[f0.fr.length - 1].p.n, own = new Set(f0.fr.map(x => x.p));
+    const order = [...D.pages.filter(p => p.n > last), ...D.pages.filter(p => p.n < last && p.n > 1 && !own.has(p))];
+    if (!order.some(p => firstFree(p))) return window.BOToast("No empty area on the other pages: move or shrink something, or shorten the article.");
+    commit();
+    const used = [];
+    let lastIt = null, lastPg = null;
+    for (const to of order) {
+      let guard = 0;
+      while (guard++ < 20 && fitStory(sid).fit === "over") {
+        const it = contFrame(to, sid); if (!it) break;
+        lastIt = it; lastPg = to; if (!used.includes(to.n)) used.push(to.n);
+      }
+      if (fitStory(sid).fit !== "over") break;
+    }
+    if (lastIt) fitToText(lastPg, lastIt, true);
+    const f1 = fitStory(sid), pages = used.length > 1 ? `pages ${used.join(", ")}` : `page ${used[0]}`;
+    window.BOToast(f1.fit === "over" ? `Continued on ${pages}; ${f1.diff} words still don't fit: no empty space left on the other pages.` : `Continued on ${pages}. Everything fits now.`);
+  }
   function act(a, val) {
     if (RO() && !VIEW_ACTS.has(String(a).split("=")[0])) return roSay();
     const X = P(), S = X.S;
@@ -1232,7 +1265,7 @@ window.BOEditor = (() => {
         if (a === "fill") { const b = D.inbox.stories.map(story).find(s => s.brief) || D.issue.stories.find(s => s.brief && !framesOf(s.id).length);
           const area = firstFree(pg, 12); if (!b || !area) { window.BOToast("No brief or no empty area on this page."); return; }
           commit(); pg.items.push({ id: "f" + uid++, kind: "frame", sid: b.id, seq: D.seq++, t: area.t, w: 1, y: area.y, h: Math.min(area.h, 40) }); D.inbox.stories = D.inbox.stories.filter(x => x !== b.id); window.BOToast(`Placed the brief “${b.title}”.`); break; }
-        leftTab = "pages"; window.BOToast("Pick a page under Text flow → Continue on."); return;
+        continueAuto(i.sid); break;
       }
       default:
         if (a.startsWith("ver=")) { S.version = +a.slice(4); sel = null; break; }
@@ -1386,7 +1419,7 @@ window.BOEditor = (() => {
       commit();
       let w = 1; while (w < 3 && freeAreas(to).some(a2 => a2.t === area.t + w && a2.y <= area.y && a2.y + a2.h >= area.y + area.h)) w++;
       to.items.push({ id: "f" + uid++, kind: "frame", sid: i.sid, seq: D.seq++, t: area.t, w, y: area.y, h: area.h });
-      window.BOToast(`Continued on page ${to.n}. A “Suite en page ${to.n}” line is added automatically.`);
+      window.BOToast(`Continued on page ${to.n}.`);
       return rerender();
     }
     if (a === "adpage" && e.target.value) {
