@@ -536,3 +536,9 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .frame .ph.pan:active{cursor:grabbing}
 .frame .ph.pan::after{content:"Drag the picture · Esc when done";position:absolute;left:6px;bottom:6px;font:600 10px Archivo,sans-serif;color:#fff;background:#2f7bf6;padding:2px 6px;border-radius:3px;pointer-events:none}
 .mini.on{background:#2f7bf6;color:#fff;border-color:#2f7bf6}
+/* Page editor top bar on laptop screens (1280–1440 px): it never pushes the page wider; it scrolls sideways if it must */
+.ed-top{min-width:0;max-width:100vw;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.ed-top>*{flex-shrink:0;white-space:nowrap}
+.ed-top .seg{display:flex;flex-wrap:nowrap}
+@media (max-width:1440px){.ed-top .tb-lab,.ed-top .tb-paper span{display:none}.ed-top{gap:4px}}
+@media (max-width:1366px){.ed-top .tb-prov{font-size:0;padding:0;width:12px;height:12px;border-radius:50%}.ed-top [data-a="baseline"],.ed-top .tb-sep{display:none}}

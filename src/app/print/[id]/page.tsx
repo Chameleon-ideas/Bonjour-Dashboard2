@@ -156,7 +156,7 @@ export default function IssuePlan() {
               {t.free} {Math.max(0, 100 - fill)} %
             </li>
           </ul>
-          <p className="mt-3 text-sm">{fill > 100 ? t.over : fill < 85 ? t.short : ""}</p>
+          <p className="mt-3 text-sm">{fill > 100 ? t.over : fill < 85 ? t.short(Math.floor(((100 - fill) / 100) * issue.pages), issue.pages) : ""}</p>
           <p className="mt-1 text-sm text-secondary">
             {[space.colourAds ? t.colourAds(space.colourAds) : "", space.missingFiles ? t.missingFiles(space.missingFiles) : ""].filter(Boolean).join(" · ")}
           </p>

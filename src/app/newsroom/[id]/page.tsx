@@ -67,6 +67,9 @@ export default function ArticlePage() {
     while (inFlight.current) await inFlight.current;
     const cur = aRef.current;
     if (!cur) return null;
+    // A save that waited behind another (autosave, then a button) may find nothing left to save: no second request
+    // with the old version number, which the server would refuse as "someone else changed this".
+    if (!dirtyRef.current) return cur;
     const at = edits.current;
     setSaving(true);
     const p = api<Article>("PATCH", `/api/newsroom/articles/${id}`, cur);
@@ -80,11 +83,17 @@ export default function ArticlePage() {
     }
     setError("");
     setSavedAt(new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
+    // Kept in the refs at once (not after the next render), so a save queued behind this one sends the new version number
     if (edits.current === at) {
+      aRef.current = r;
+      dirtyRef.current = false;
       setA(r);
       setDirty(false);
     } else {
-      setA((now) => (now ? { ...r, title: now.title, summary: now.summary, body: now.body, media: now.media, category: now.category, papers: now.papers, planned: now.planned, channels: now.channels, proofread: now.proofread, factChecked: now.factChecked } : r));
+      const now = aRef.current;
+      const kept = now ? { ...r, title: now.title, summary: now.summary, body: now.body, media: now.media, category: now.category, papers: now.papers, planned: now.planned, channels: now.channels, proofread: now.proofread, factChecked: now.factChecked } : r;
+      aRef.current = kept;
+      setA(kept);
     }
     return r;
   }, [id]);
@@ -160,6 +169,7 @@ export default function ArticlePage() {
   const own = a.authorId === me.id;
   const set = (p: Partial<Article>) => {
     edits.current++;
+    dirtyRef.current = true;
     setA((now) => (now ? { ...now, ...p } : now));
     setDirty(true);
   };
