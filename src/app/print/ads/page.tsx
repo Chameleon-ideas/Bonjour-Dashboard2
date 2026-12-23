@@ -8,8 +8,10 @@ import { canUse } from "@/lib/newsroom";
 import { AD_SIZE_NAMES, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
 import { api } from "@/lib/store";
 
-type Form = { advertiser: string; paper: string; dates: string[]; size: string; colour: boolean; position: AdPosition; price: string; notes: string };
-const BLANK: Form = { advertiser: "", paper: PRINT_PAPERS[0].id, dates: [], size: "1/4 page", colour: false, position: "any", price: "", notes: "" };
+type Form = { advertiser: string; papers: string[]; dates: string[]; size: string; colour: boolean; position: AdPosition; prices: Record<string, string>; notes: string };
+const BLANK: Form = { advertiser: "", papers: [], dates: [], size: "1/4 page", colour: false, position: "any", prices: {}, notes: "" };
+const FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.tif,.tiff";
+const MAX_FILE = 4 * 1024 * 1024; // as MAX_AD_FILE on the server
 
 export default function PrintAds() {
   const { me, lang } = useNews();
@@ -24,6 +26,7 @@ export default function PrintAds() {
   const [editing, setEditing] = useState<PrintAd | null>(null);
   const [other, setOther] = useState<number | null>(null); // the date line showing a calendar ("Another day…")
   const [error, setError] = useState("");
+  const [picture, setPicture] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -51,7 +54,7 @@ export default function PrintAds() {
     const m = /^([a-z]+)~(\d{4}-\d{2}-\d{2})$/.exec(new URLSearchParams(window.location.search).get("book") ?? "");
     if (m && rights.canBook && !prefilled.current && printPaper(m[1])) {
       prefilled.current = true; // once: closing the form does not reopen it
-      setForm({ ...BLANK, paper: m[1] as Form["paper"], dates: [m[2]] });
+      setForm({ ...BLANK, papers: [m[1]], dates: [m[2]] });
     }
   }, [rights.canBook]);
 
@@ -59,34 +62,53 @@ export default function PrintAds() {
   const now = today();
   const thursdays = Array.from({ length: 26 }, (_, k) => shiftDate(thursdayFrom(now), 7 * k));
   const issueOf = (p: string, d: string) => issues.find((i) => i.paper === p && i.date === d);
-  const sentOut = (p: string, d: string) => !!issueOf(p, d)?.released;
-  const deadlineOf = (p: string, d: string) => issueOf(p, d)?.adDeadline ?? defaultDeadlines(d).adDeadline;
+  // For an ad in several papers: true as soon as one of them is concerned
+  const sentOut = (ps: string[], d: string) => ps.some((p) => issueOf(p, d)?.released);
+  const isLate = (ps: string[], d: string) => (ps.length ? ps : [""]).some((p) => (issueOf(p, d)?.adDeadline ?? defaultDeadlines(d).adDeadline) < now);
   /** The first Thursday still open for ads. */
-  const firstOpen = (p: string) => thursdays.find((d) => !sentOut(p, d) && deadlineOf(p, d) >= now) ?? thursdays[1];
+  const firstOpen = (ps: string[]) => thursdays.find((d) => !sentOut(ps, d) && !isLate(ps, d)) ?? thursdays[1];
   /** The week after the last one chosen. */
-  const nextFree = (p: string, dates: string[]) => {
+  const nextFree = (ps: string[], dates: string[]) => {
     const last = [...dates].sort().at(-1) ?? "";
     let d = thursdayFrom(shiftDate(last > now ? last : now, 1));
-    while (sentOut(p, d)) d = shiftDate(d, 7);
+    while (sentOut(ps, d)) d = shiftDate(d, 7);
     return d;
   };
+  /** The papers chosen: the dates stay, except those already at the printer for one of them. */
+  function setPapers(papers: string[], prices = form?.prices ?? {}) {
+    if (!form) return;
+    const dates = form.dates.filter((d) => !sentOut(papers, d));
+    if (dates.length !== form.dates.length) setOther(null);
+    // A price typed before any paper was ticked goes to the first one
+    if (prices[""] && papers.length) prices = { [papers[0]]: prices[""] };
+    setForm({ ...form, papers, prices, dates: dates.length ? dates : [firstOpen(papers)] });
+  }
   const setDate = (n: number, d: string) => form && setForm({ ...form, dates: form.dates.map((x, k) => (k === n ? d : x)) });
 
   function open(ad: PrintAd | null) {
     setEditing(ad);
     setOther(null);
+    setPicture(null);
     setError("");
-    setForm(ad ? { advertiser: ad.advertiser, paper: ad.paper, dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", price: ad.price == null ? "" : String(ad.price), notes: ad.notes } : { ...BLANK, dates: [firstOpen(BLANK.paper)] });
+    setForm(ad ? { advertiser: ad.advertiser, papers: [ad.paper], dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", prices: { [ad.paper]: ad.price == null ? "" : String(ad.price) }, notes: ad.notes } : { ...BLANK, dates: [firstOpen([])] });
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const f = form!;
+    if (!f.papers.length) return setError("paper");
+    if (picture && picture.size > MAX_FILE) return setError("adFileSize"); // said before anything is booked
     setBusy(true);
-    const payload = { ...f, price: f.price === "" ? null : Number(f.price) };
-    const r = editing ? await api("PATCH", `/api/print/ads/${editing.id}`, { ...payload, rev: editing.rev }) : await api("POST", "/api/print/ads", payload);
+    const { papers, prices, ...rest } = f;
+    const of = (p: string) => ({ paper: p, price: (prices[p] ?? "").trim() });
+    const r: { error?: string; ids?: string[] } = editing
+      ? await api("PATCH", `/api/print/ads/${editing.id}`, { ...rest, ...of(papers[0]), rev: editing.rev })
+      : await api<{ ids: string[] }>("POST", "/api/print/ads", { ...rest, papers: papers.map(of) });
+    // One picture for every booking; if it fails, the bookings stay and "Upload file" is next to each
+    let failed = false;
+    if (!r.error && picture && r.ids) for (const id of r.ids) failed = !!(await sendFile(id, 1, picture)).error || failed;
     setBusy(false);
-    setError(r.error ?? "");
+    setError(r.error ?? (failed ? "adFileLater" : ""));
     if (!r.error) {
       setForm(null);
       await load();
@@ -100,14 +122,17 @@ export default function PrintAds() {
     await load();
   }
 
-  async function upload(ad: PrintAd, file: File) {
+  const sendFile = (id: string, rev: number, file: File): Promise<{ error?: string }> => {
     const body = new FormData();
     body.set("file", file);
-    body.set("rev", String(ad.rev));
-    setBusy(true);
-    const r = await fetch(`/api/print/ads/${ad.id}/file`, { method: "POST", body })
+    body.set("rev", String(rev));
+    return fetch(`/api/print/ads/${id}/file`, { method: "POST", body })
       .then(async (x) => (x.ok ? {} : ((await x.json().catch(() => ({ error: x.status === 413 ? "adFileSize" : "server" }))) as { error?: string })))
       .catch(() => ({ error: "network" }));
+  };
+  async function upload(ad: PrintAd, file: File) {
+    setBusy(true);
+    const r = await sendFile(ad.id, ad.rev, file);
     setBusy(false);
     setError(r.error ?? "");
     await load();
@@ -144,16 +169,30 @@ export default function PrintAds() {
                 ))}
               </datalist>
             </label>
-            <label className="grid gap-1">
-              {t.paper}
-              <select className={inputCls} value={form.paper} onChange={(e) => (setOther(null), setForm({ ...form, paper: e.target.value, dates: [firstOpen(e.target.value)] }))}>
-                {PRINT_PAPERS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {editing ? (
+              <label className="grid gap-1">
+                {t.paper}
+                <select className={inputCls} value={form.papers[0]} onChange={(e) => setPapers([e.target.value], { [e.target.value]: form.prices[form.papers[0]] ?? "" })}>
+                  {PRINT_PAPERS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <fieldset className="grid content-start gap-1">
+                <legend className="mb-1">{t.papersPick}</legend>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                  {PRINT_PAPERS.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2">
+                      <input type="checkbox" value={p.id} checked={form.papers.includes(p.id)} onChange={(e) => setPapers(PRINT_PAPERS.map((x) => x.id as string).filter((x) => (x === p.id ? e.target.checked : form.papers.includes(x))))} />
+                      {p.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <fieldset className="grid gap-2 sm:col-span-2">
               <legend className="mb-1">{t.dates}</legend>
               {form.dates.map((d, n) => (
@@ -166,9 +205,9 @@ export default function PrintAds() {
                         {t.pickDate}
                       </option>
                       {[...new Set([...thursdays, d])].filter(Boolean).sort().map((x) => (
-                        <option key={x} value={x} disabled={x !== d && (sentOut(form.paper, x) || form.dates.includes(x))}>
+                        <option key={x} value={x} disabled={x !== d && (sentOut(form.papers, x) || form.dates.includes(x))}>
                           {longDay(x, lang)}
-                          {sentOut(form.paper, x) ? ` · ${t.dateSent}` : x >= now && deadlineOf(form.paper, x) < now ? ` · ${t.dateLate}` : ""}
+                          {sentOut(form.papers, x) ? ` · ${t.dateSent}` : x >= now && isLate(form.papers, x) ? ` · ${t.dateLate}` : ""}
                         </option>
                       ))}
                       <option value="other">{t.otherDay}</option>
@@ -182,10 +221,10 @@ export default function PrintAds() {
                 </div>
               ))}
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={form.dates.length >= 60 || form.dates.includes("")} onClick={() => (setOther(null), setForm({ ...form, dates: [...form.dates, nextFree(form.paper, form.dates)] }))}>
+                <button type="button" className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={form.dates.length >= 60 || form.dates.includes("")} onClick={() => (setOther(null), setForm({ ...form, dates: [...form.dates, nextFree(form.papers, form.dates)] }))}>
                   {t.addWeek}
                 </button>
-                <span className="text-xs text-secondary">{t.runs(new Set(form.dates.filter(Boolean)).size)}</span>
+                <span className="text-xs text-secondary">{t.runs(new Set(form.dates.filter(Boolean)).size)}{form.papers.length > 1 && ` ${t.inEach(form.papers.length)}`}</span>
               </div>
             </fieldset>
             <label className="grid gap-1">
@@ -207,10 +246,22 @@ export default function PrintAds() {
               </select>
               <span className="text-xs text-secondary">{t.positionHint}</span>
             </label>
-            <label className="grid gap-1">
-              {t.price}
-              <input className={inputCls} inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
-            </label>
+            {form.papers.length > 1 ? (
+              <fieldset className="grid gap-2">
+                <legend className="mb-1">{t.priceEach}</legend>
+                {form.papers.map((p) => (
+                  <label key={p} className="flex items-center gap-3">
+                    <span className="w-32 shrink-0">{printPaper(p)?.name}</span>
+                    <input className={inputCls} inputMode="decimal" value={form.prices[p] ?? ""} onChange={(e) => setForm({ ...form, prices: { ...form.prices, [p]: e.target.value } })} />
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <label className="grid gap-1">
+                {t.price}
+                <input className={inputCls} inputMode="decimal" value={form.prices[form.papers[0] ?? ""] ?? ""} onChange={(e) => setForm({ ...form, prices: { [form.papers[0] ?? ""]: e.target.value } })} />
+              </label>
+            )}
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.colour} onChange={(e) => setForm({ ...form, colour: e.target.checked })} />
               {t.colour}
@@ -219,6 +270,13 @@ export default function PrintAds() {
               {t.notes}
               <textarea className={inputCls} rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </label>
+            {!editing && (
+              <label className="grid gap-1 sm:col-span-2">
+                {t.adPicture}
+                <input type="file" className="text-sm file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-solid file:border-ink file:bg-transparent file:px-3 file:py-1.5 file:text-xs file:font-semibold" accept={FILE_TYPES} onChange={(e) => setPicture(e.target.files?.[0] ?? null)} />
+                <span className="text-xs text-secondary">{t.adPictureHint}</span>
+              </label>
+            )}
             <div className="flex gap-3 sm:col-span-2">
               <button className={btnPrimary} disabled={busy}>
                 {t.save}
@@ -264,7 +322,7 @@ export default function PrintAds() {
                 {rights.canFile && (
                   <label className={`${btnGhost} cursor-pointer !px-3 !py-1.5 text-xs`} title={t.fileHint}>
                     {a.file ? t.replaceFile : t.uploadFile}
-                    <input type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff" disabled={busy} onChange={(e) => e.target.files?.[0] && void upload(a, e.target.files[0])} />
+                    <input type="file" className="sr-only" accept={FILE_TYPES} disabled={busy} onChange={(e) => e.target.files?.[0] && void upload(a, e.target.files[0])} />
                   </label>
                 )}
                 {rights.canBook && (

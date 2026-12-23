@@ -159,6 +159,8 @@ on the local test database, never on the live site. Live accounts are created by
 ## Selling a premium place in print (front strip, page 3, back page)
 1. Print → Print ads → Book a print ad. Choose the **Position**: Anywhere, Front page (bottom strip), Page 3 or Back page.
    **Print date** is one Thursday; **+ Add another week** runs the same ad again. The price is the total for all dates.
+   Tick several **Papers** to run it in each: the Hub makes one booking per paper, each with its own price, and the **Ad
+   picture** goes on all of them.
 2. The automatic layout puts the ad on that page. In the page editor, page 1 is marked "Front" and the last page "Back".
 3. If the ad is taken off its page or moved, the page it was sold on shows "… was sold for this page", and the page
    cannot be approved until it is back.

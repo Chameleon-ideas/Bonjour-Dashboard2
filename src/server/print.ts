@@ -10,6 +10,7 @@ import {
   LAYOUT,
   PAGE_VIEWERS,
   PLANNERS,
+  PRINT_PAPERS,
   adArea,
   defaultDeadlines,
   inIssueWeek,
@@ -294,9 +295,22 @@ export async function createPrintAd(i: Record<string, unknown>) {
   const me = await requireArea("print");
   may(me, BOOKERS);
   const at = now();
-  const id = `pa-${crypto.randomBytes(6).toString("hex")}`;
-  await (await col("printAds")).doc(id).create({ rev: 1, ...adFields(i, false), file: null, createdBy: me.name, createdAt: at, updatedAt: at });
-  return { id };
+  // The same ad in several papers: one booking each, with its own price, all saved together or none
+  const many = i.papers !== undefined;
+  if (many && (!Array.isArray(i.papers) || !i.papers.length || i.papers.length > PRINT_PAPERS.length)) throw new InputError("paper");
+  const list = (many ? (i.papers as unknown[]) : [i]).map((x) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    return adFields(many ? { ...i, paper: o.paper, price: o.price } : o, false);
+  });
+  if (new Set(list.map((x) => x.paper)).size !== list.length) throw new InputError("paper");
+  const fs = await db(), batch = fs.batch();
+  const ids = list.map((fields) => {
+    const id = `pa-${crypto.randomBytes(6).toString("hex")}`;
+    batch.create(fs.collection("printAds").doc(id), { rev: 1, ...fields, file: null, createdBy: me.name, createdAt: at, updatedAt: at });
+    return id;
+  });
+  await batch.commit();
+  return { id: ids[0], ids };
 }
 
 async function editAd(id: string, rev: unknown, change: (a: PrintAd, me: Person) => Partial<PrintAd>) {
