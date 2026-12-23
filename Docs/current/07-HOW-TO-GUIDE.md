@@ -7,11 +7,11 @@ Plain notes for the team (and for showing the client). Written 22 Dec 2026; upda
 | Role | Does |
 |---|---|
 | **Writer** | Writes articles, adds photos with caption and credit, submits them to the desk. |
-| **Editor** | Selects, edits, proofreads, checks facts; sends back to the writer, **rejects**, or **approves**. Plans print issues and can lay out pages. |
+| **Editor** | Selects, edits, proofreads, checks facts; sends back to the writer, **rejects**, or **approves**. Plans print editions and can lay out pages. |
 | **Designer** | Lays out the print pages only: stories, photos, boxes, ads on the page, paper styles, templates, grid, PDF. No newsroom, no ad sales, no publishing. |
-| **Distributor** | Publishes approved articles to the **website** and the **app**, takes them off; sends finished print issues **to the printer**. Sees the pages view-only and can export the PDF. |
+| **Distributor** | Publishes approved articles to the **website** and the **app**, takes them off; sends finished print editions **to the printer**. Sees the pages view-only and can export the PDF. |
 | **Ad sales** | Campaigns, advertisers, print ad bookings. |
-| **Admin** | Everything, and manages the team (Team page: add people, choose their role). |
+| **Admin** | Everything, and manages the team (Team page: add people, choose their role). Can also write articles: they go through the desk like anyone's, and an editor approves them. |
 
 Everyone starts on **Home**, which shows what is waiting for them.
 
@@ -25,7 +25,11 @@ Everyone starts on **Home**, which shows what is waiting for them.
    - **Reject the article**: write why; the writer sees the reason. It will never be published. An editor can
      bring it back with **Back to the desk** if it was a mistake.
    - **Approve**: the article is ready. Approving does **not** publish it.
-   Nobody checks, approves or rejects their own article.
+   Nobody checks, approves or rejects their own article, the Admin included.
+   **Second approver:** whoever clicked **Mark as checked** does not approve it too: another editor does. They see
+   "You checked it: another editor approves it". An Admin may still approve what they checked (days with one editor);
+   the history then reads "Approved by the person who checked it (Admin)". Changing the words or photos after the
+   check sends the article back to Selected, to be checked again.
 3. **Distributor**: Publishing → **To publish**. Each approved article shows what the desk asked for; tick
    **Website** and/or **App** (the app needs the website) and press **Publish**. Under **Published**: change the
    choice and **Update**, or **Take off the web and the app**.
