@@ -1120,8 +1120,10 @@ window.BOEditor = (() => {
   ["pointerup", "pointercancel"].forEach(n => document.addEventListener(n, () => { held = false; }, true));
   /** Opens the box for typing where it stands. A click elsewhere or Esc keeps the words (⌘Z undoes them). */
   function typeInBox(id, at) {
+    if (RO()) return;
+    if (preview) { preview = false; rerender(); } // Preview only looks: typing goes back to the working view
     const [pg, i] = itemById(id), el = i && document.querySelector(`.ed-stage [data-id="${id}"]`);
-    if (!el || RO() || preview) return;
+    if (!el) return;
     const b = inGrid(pg, () => boxFit(i)), ta = document.createElement("textarea");
     ta.className = "bx-edit"; ta.maxLength = 20000; ta.lang = "fr"; ta.spellcheck = true; ta.value = i.text || "";
     ta.placeholder = "Type or paste the text. A blank line starts a new paragraph."; ta.setAttribute("aria-label", "Text of this box");
@@ -1170,6 +1172,8 @@ window.BOEditor = (() => {
     if (!drag) return;
     useGrid(drag.pg);
     const [x, y] = toPt(e), dxp = x - drag.x0, dyp = y - drag.y0;
+    // A hand rarely clicks without moving a little: under 6 screen pixels it is a click, not a drag
+    if (!drag.h && !drag.moved && Math.hypot(dxp, dyp) * zoom < 6) return;
     const o = drag.orig, i = drag.i, isF = onText(i), fx = i.kind === "fixed" || i.kind === "mast";
     // Frames and boxes snap to text columns; weekly features to ad columns; ads move by 2 ad cols (one text column)
     const colPt = isF ? K.TCOL_W + K.TGUT : fx ? (K.LIVE_W + K.TGUT) / K.COLS : (K.LIVE_W + K.TGUT) / K.COLS * 2;
@@ -1413,6 +1417,7 @@ window.BOEditor = (() => {
       case "save": if (R() && !R().saving) { const p = R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }); rerender(); p.then(rerender); } return;
       case "tplapply": {
         const t = tplOf(tplPick); if (!t) return;
+        preview = false; // so its empty boxes show
         commit(); const n = applyTemplate(page(), t); sel = null;
         window.BOToast(`Template applied: ${n.stories} stor${n.stories === 1 ? "y" : "ies"} and ${n.ads} ad${n.ads === 1 ? "" : "s"} placed. ${openSlots(page()).length ? "Click an empty box to fill it." : "The rest is in the Inbox."}`);
         break;
@@ -1493,6 +1498,7 @@ window.BOEditor = (() => {
         if (a.startsWith("addbox=")) {
           const type = a.slice(7), sp = spaceNow() || anySpace(page(), type === "text" ? 20 : 14);
           if (!sp) { window.BOToast("No empty space on this page: move or shrink something first."); return; }
+          preview = false;
           const f3 = sp.frames[sp.at || 0]; // the very column clicked, when a template box has several
           commit();
           // A template's box is filled whole; elsewhere the box starts at a usual height
