@@ -100,7 +100,30 @@ window.BOEditor = (() => {
   /** A full-page ad (10 columns × 200 lines) takes the whole page, running header included, on a page with nothing else. */
   const isFullAd = a => { const s = (P().SIZES[a.size] || [])[0]; return !!s && s[0] >= K.COLS && s[1] >= K.LINES; };
   const emptyForFull = pg => pg.n !== 1 && pg.items.every(i => i.kind === "header");
-  const FULL_NEEDS = "A full-page ad needs an empty page: move what is on that page first.";
+  let clearing = null; // the "Clear this page and place the ad" window: { aid, n, from }
+  /** Puts a full-page ad on a page. Only weekly-feature spaces in the way: offers to clear them. Stories, ads and
+      boxes are never removed for it. `from`: the page it is on now, when it moves. */
+  function putFull(aid, to, from = null, cleared = false) {
+    if (to.n === 1) return window.BOToast("A full-page ad can't go on the front page. Choose another page.");
+    if (!emptyForFull(to) && !cleared) {
+      if (!to.items.every(i => i.kind === "header" || i.kind === "fixed")) return window.BOToast(`Page ${to.n} has an article, an ad or a box on it. A full-page ad needs a page to itself: choose another page, or take those off first.`);
+      clearing = { aid, n: to.n, from: from && from.n };
+      return rerender();
+    }
+    commit();
+    let it = { id: "a" + uid++, kind: "ad", aid };
+    if (from) { it = from.items.find(i => i.kind === "ad" && i.aid === aid) || it; from.items = from.items.filter(i => i !== it); headerBack(from); }
+    Object.assign(it, { x: 0, y: 0, w: K.COLS, h: K.LINES }); to.items = [it];
+    D.inbox.ads = D.inbox.ads.filter(x => x !== aid); sel = it.id; target = null; pageN = to.n;
+    window.BOToast(cleared ? `Page ${to.n} cleared and ${adOf(aid).name} placed. Undo with ⌘Z.` : `${adOf(aid).name} placed on the whole page.`);
+    rerender();
+  }
+  function clearWindow() {
+    const names = D.pages[clearing.n - 1].items.filter(i => i.kind === "fixed").map(i => i.label || "Weekly feature");
+    return `<div class="ex-back"><div class="ex" role="dialog" aria-modal="true" aria-label="Place a full-page ad"><h3>Place ${esc(adOf(clearing.aid).name)} on page ${clearing.n}?</h3>
+      <p>It is a full-page ad, so it needs the whole page. ${names.length === 1 ? "This space" : "These spaces"} for weekly features will be removed from page ${clearing.n}: <b>${esc(names.join(", "))}</b>.</p>
+      <div class="ex-act"><button class="mini" data-a="clearno">Cancel</button><button class="mini primary" data-a="clearok">Clear this page and place the ad</button></div></div></div>`;
+  }
   /** A page left empty by a full-page ad gets its running header back. */
   const headerBack = pg => { if (pg.n !== 1 && !pg.items.some(x => x.kind === "header") && !pg.items.some(x => x.kind === "ad" && x.h >= K.LINES)) pg.items.unshift({ id: "x" + uid++, kind: "header", x: 0, y: 0, w: K.COLS, h: K.HEADER_ROWS, label: "Page header" }); };
   /** Page 1 is the front page and the last page the back page: named so in the page list and the checks. */
@@ -352,11 +375,7 @@ window.BOEditor = (() => {
   /** Puts a waiting ad on the page at its booked size: in the space clicked if it fits there, else where there is room. */
   function placeAd(id) {
     const pg = page(), ad = adOf(id), shapes = P().SIZES[ad.size] || [], sp = spaceNow();
-    if (isFullAd(ad)) {
-      if (!emptyForFull(pg)) return window.BOToast(FULL_NEEDS);
-      commit(); pg.items = [{ id: "a" + uid++, kind: "ad", aid: id, x: 0, y: 0, w: K.COLS, h: K.LINES }];
-      D.inbox.ads = D.inbox.ads.filter(x => x !== id); sel = pg.items[0].id; target = null; return window.BOToast(`${ad.name} placed on the whole page.`);
-    }
+    if (isFullAd(ad)) return putFull(id, pg);
     const put = cand => { commit(); const it = { id: "a" + uid++, aid: id, ...cand }; pg.items.push(it); D.inbox.ads = D.inbox.ads.filter(x => x !== id); sel = it.id; target = null; };
     if (sp) for (const f of sp.frames) {
       const b = inGrid(pg, () => box({ kind: "box", ...f }));
@@ -914,7 +933,7 @@ window.BOEditor = (() => {
     if (!RO()) autoFitPage(page());
     return `<div class="ed${RO() ? " ro" : ""}" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
-      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}${exporting ? exportWindow() : ""}</div>`;
+      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}${exporting ? exportWindow() : ""}${clearing ? clearWindow() : ""}</div>`;
   }
   /** A story just placed (automatic layout, template, Add to this page) gets a frame as tall as its text, when the text
       is shorter than the space it was given; the next frames of a story are left as they are. */
@@ -1246,11 +1265,7 @@ window.BOEditor = (() => {
     } else {
       const a = adOf(id), shapes = P().SIZES[a.size];
       // A full-page ad takes the whole page, running header included: only on a page with nothing else on it
-      if (isFullAd(a)) {
-        if (!emptyForFull(pg)) return window.BOToast(FULL_NEEDS);
-        commit(); pg.items = [{ id: "a" + uid++, kind: "ad", aid: id, x: 0, y: 0, w: K.COLS, h: K.LINES }];
-        D.inbox.ads = D.inbox.ads.filter(s => s !== id); sel = pg.items[0].id; rerender(); return;
-      }
+      if (isFullAd(a)) return putFull(id, pg);
       for (const [w, h] of shapes) {
         const x0 = Math.min(K.COLS - w, col * 2), cand = { kind: "ad", x: x0 - (x0 % 2), w, y: Math.min(K.LINES - h, row), h };
         if (fits(pg, cand)) { commit(); const it = { id: "a" + uid++, aid: id, ...cand }; pg.items.push(it); D.inbox.ads = D.inbox.ads.filter(s => s !== id); sel = it.id; rerender(); return; }
@@ -1438,6 +1453,8 @@ window.BOEditor = (() => {
       case "pdf": { const c = exportCheck(); if (!c.empty.length && !c.over.length && !c.boxes.length && !c.waiting) return exportPDF(); exporting = true; break; }
       case "pdfall": exportPDF(); exporting = false; break;
       case "pdffilled": exportPDF(exportCheck().filled); exporting = false; break;
+      case "clearno": clearing = null; break;
+      case "clearok": { const c = clearing; clearing = null; if (c) putFull(c.aid, D.pages[c.n - 1], c.from ? D.pages[c.from - 1] : null, true); break; }
       case "pdfclose": exporting = false; break;
       case "pdfcont": continueAuto(val); break;
       case "save": if (R() && !R().saving) { const p = R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }); rerender(); p.then(rerender); } return;
@@ -1656,10 +1673,7 @@ window.BOEditor = (() => {
     }
     if (a === "adpage" && e.target.value) {
       const to = D.pages[+e.target.value - 1], shapes = P().SIZES[adOf(i.aid).size];
-      if (isFullAd(adOf(i.aid))) {
-        if (!emptyForFull(to)) return window.BOToast(FULL_NEEDS);
-        commit(); pg.items = pg.items.filter(z => z !== i); headerBack(pg); Object.assign(i, { x: 0, y: 0, w: K.COLS, h: K.LINES }); to.items = [i]; pageN = to.n; return rerender();
-      }
+      if (isFullAd(adOf(i.aid))) return putFull(i.aid, to, pg);
       for (const [w, h] of shapes) for (let y = K.LINES - h; y >= K.HEADER_ROWS; y--) for (let x = K.COLS - w; x >= 0; x -= 2) {
         const cand = { kind: "ad", x, w, y, h };
         if (fits(to, cand)) { commit(); pg.items = pg.items.filter(z => z !== i); headerBack(pg); Object.assign(i, cand); to.items.push(i); pageN = to.n; return rerender(); }
@@ -1671,6 +1685,7 @@ window.BOEditor = (() => {
     // An Inbox card reached with Tab: Enter or Space places it, as a click does
     if ((e.key === "Enter" || e.key === " ") && document.activeElement.matches(".ib[role=button]")) { e.preventDefault(); return act(document.activeElement.dataset.a, document.activeElement.dataset.id); }
     if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+    if (clearing) { if (e.key === "Escape") { clearing = null; rerender(); } return; }
     if (exporting) { if (e.key === "Escape") { exporting = false; rerender(); } return; } // the export window is open
     useGrid(page());
     if (document.querySelector(".tour.on")) return;

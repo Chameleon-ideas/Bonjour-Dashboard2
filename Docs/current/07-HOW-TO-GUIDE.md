@@ -137,6 +137,8 @@ The page editor works like a simple InDesign. Everything on a page can be select
 - **Text box**: click it and type on the page. A click elsewhere or Esc keeps the words; ⌘Z undoes. Hold and drag moves
   the box. To delete it: Esc, then Delete.
 - **Inbox**: click an article or ad to place it on the page shown.
+  - A full-page ad needs a page to itself (never page 1). If the page only has weekly features, **Clear this page and
+    place the ad** removes them. Articles, other ads and boxes are never removed.
 - **Add to this page**: another article, an ad, a **text box**, a **photo box** or an empty box. Several articles and
   ads can share a page.
 - Text boxes have columns, a title, a border or shading; photo boxes take a photo from the articles or an upload.
