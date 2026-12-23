@@ -50,6 +50,16 @@ const may = (me: Person, roles: readonly string[]) => {
 /** When the article was last approved ("" if the history does not say). */
 const approvedAt = (a: Article) => [...(a.history ?? [])].reverse().find((h) => h.move.startsWith("approve"))?.at ?? "";
 
+/** Whether the edition holds this article. Added by hand: whatever its date, once approved or at the desk.
+    Otherwise by paper and date: at the desk it may still be marked for print; approved, only if print was chosen. */
+const inEdition = (issue: Issue, a: Article) =>
+  !a.deletedAt &&
+  ((issue.added ?? []).includes(a.id)
+    ? ["approved", "selected", "checked"].includes(a.stage)
+    : a.papers.includes(issue.paper) &&
+      inIssueWeek(a.planned, issue.date) &&
+      (a.stage === "approved" ? a.channels.includes("print") && !missedEdition(issue, approvedAt(a)) : ["selected", "checked"].includes(a.stage)));
+
 export async function listIssues() {
   await requireArea("print");
   const issues = (await (await col("printIssues")).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as Issue);
@@ -57,9 +67,24 @@ export async function listIssues() {
   // printer. Each comes with the open edition that can take it (`into`) and the one to create (`issueDate`), so the
   // Editions page offers both in one click instead of leaving the article nowhere.
   const today = new Date().toISOString().slice(0, 10);
-  const waiting = (await (await col("articles")).where("stage", "==", "approved").get()).docs
-    .map((d) => ({ ...d.data(), id: d.id }) as Article)
-    .filter((a) => !a.deletedAt && a.channels.includes("print"))
+  const [arts, booked] = await Promise.all([
+    (await col("articles")).where("stage", "in", ["approved", "selected", "checked"]).get(),
+    (await col("printAds")).get(),
+  ]);
+  const articles = arts.docs.map((d) => ({ ...d.data(), id: d.id }) as Article);
+  const ads = booked.docs.map((d) => d.data() as PrintAd).filter((a) => !a.deletedAt);
+  // What each edition holds, shown in the list: nobody has to open every edition to find out.
+  const contents = Object.fromEntries(
+    issues.map((i) => [
+      i.id,
+      {
+        articles: articles.filter((a) => inEdition(i, a)).map((a) => ({ title: a.title || "", ready: a.stage === "approved" })).sort((x, y) => Number(y.ready) - Number(x.ready)),
+        ads: ads.filter((a) => a.paper === i.paper && a.dates.includes(i.date)).map((a) => a.advertiser),
+      },
+    ]),
+  );
+  const waiting = articles
+    .filter((a) => a.stage === "approved" && !a.deletedAt && a.channels.includes("print"))
     .flatMap((a) =>
       a.papers.filter((p) => printPaper(p)).flatMap((p) => {
         const mine = issues.filter((i) => i.paper === p);
@@ -77,7 +102,7 @@ export async function listIssues() {
     )
     .sort((x, y) => x.issueDate.localeCompare(y.issueDate) || x.paper.localeCompare(y.paper))
     .slice(0, 100);
-  return { issues: issues.sort((a, b) => b.date.localeCompare(a.date) || a.paper.localeCompare(b.paper)), waiting };
+  return { issues: issues.sort((a, b) => b.date.localeCompare(a.date) || a.paper.localeCompare(b.paper)), waiting, contents };
 }
 
 export async function createIssue(i: Record<string, unknown>) {
@@ -180,14 +205,7 @@ export async function getIssue(id: string) {
   const others = (issue.added ?? []).filter((x) => !ofPaper.some((a) => a.id === x));
   const extra = others.length ? (await Promise.all(others.map(async (x) => (await col("articles")).doc(x).get()))).filter((d) => d.exists).map((d) => ({ ...d.data(), id: d.id }) as Article) : [];
   const articles = [...ofPaper, ...extra]
-    .filter((a) => !a.deletedAt)
-    // Added by hand: in, whatever its date, once approved or at the desk.
-    // Otherwise by date: at the desk it may still be marked for print; approved, only if print was chosen.
-    .filter((a) =>
-      (issue.added ?? []).includes(a.id)
-        ? ["approved", "selected", "checked"].includes(a.stage)
-        : inIssueWeek(a.planned, issue.date) && (a.stage === "approved" ? a.channels.includes("print") && !missedEdition(issue, approvedAt(a)) : ["selected", "checked"].includes(a.stage)),
-    )
+    .filter((a) => inEdition(issue, a))
     .sort((a, b) => (a.stage === b.stage ? a.planned.localeCompare(b.planned) : a.stage === "approved" ? -1 : 1))
     .map((a) => ({
       id: a.id,

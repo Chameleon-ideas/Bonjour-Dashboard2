@@ -10,22 +10,28 @@ import { api } from "@/lib/store";
 
 type Waiting = { id: string; title: string; author: string; planned: string; paper: string; issueDate: string; exists: boolean; into: { id: string; date: string } | null };
 
+type Contents = Record<string, { articles: { title: string; ready: boolean }[]; ads: string[] }>;
+/** Titles shown per edition in the list; the rest are counted. */
+const TITLES = 4;
+
 export default function Issues() {
   const { me, lang } = useNews();
   const t = pt(lang);
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [waiting, setWaiting] = useState<Waiting[]>([]);
+  const [contents, setContents] = useState<Contents>({});
   const [error, setError] = useState("");
   const [f, setF] = useState({ paper: PRINT_PAPERS[0].id as string, date: thursdayFrom(today()), pages: PRINT_PAPERS[0].pages });
   const [busy, setBusy] = useState(false);
   const canPlan = PLANNERS.includes(me.role);
 
   const load = useCallback(async () => {
-    const r = await api<{ issues: Issue[]; waiting: Waiting[] }>("GET", "/api/print/issues");
+    const r = await api<{ issues: Issue[]; waiting: Waiting[]; contents: Contents }>("GET", "/api/print/issues");
     if (r.error) setError(r.error);
     else {
       setIssues(r.issues);
       setWaiting(r.waiting ?? []);
+      setContents(r.contents ?? {});
     }
   }, []);
   useEffect(() => {
@@ -94,7 +100,10 @@ export default function Issues() {
   return (
     <>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-3xl">{t.issues}</h1>
+        <div>
+          <h1 className="font-display text-3xl">{t.issues}</h1>
+          <p className="mt-1 text-sm text-secondary">{t.listHint}</p>
+        </div>
       </div>
       {error && (
         <p role="alert" className="mb-3 text-sm text-warn">
@@ -191,6 +200,8 @@ export default function Issues() {
                         <span className="text-secondary">
                           {i.pages} {t.pages.toLowerCase()} · {t.adDeadline} {longDay(i.adDeadline, lang)}
                         </span>
+                        {i.released && <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-xs font-semibold text-good">{t.sent}</span>}
+                        <Holds c={contents[i.id]} t={t} />
                       </Link>
                     </li>
                   ))}
@@ -200,5 +211,29 @@ export default function Issues() {
           ),
       )}
     </>
+  );
+}
+
+/** What an edition holds: how many articles and ads, then their names. */
+function Holds({ c, t }: { c?: Contents[string]; t: ReturnType<typeof pt> }) {
+  if (!c) return null;
+  if (!c.articles.length && !c.ads.length) return <span className="w-full text-secondary">{t.emptyEdition}</span>;
+  return (
+    <span className="w-full">
+      <b>{t.counts(c.articles.length, c.ads.length)}</b>
+      {c.articles.slice(0, TITLES).map((a, k) => (
+        <span key={k} className="block">
+          {a.title || t.untitled}
+          {!a.ready && <span className="text-[#6a4d00]"> ({t.notReady})</span>}
+        </span>
+      ))}
+      {c.articles.length > TITLES && <span className="block text-secondary">{t.moreItems(c.articles.length - TITLES)}</span>}
+      {c.ads.length > 0 && (
+        <span className="block text-secondary">
+          {t.ads}: {c.ads.slice(0, TITLES).join(", ")}
+          {c.ads.length > TITLES && ` ${t.moreItems(c.ads.length - TITLES)}`}
+        </span>
+      )}
+    </span>
   );
 }

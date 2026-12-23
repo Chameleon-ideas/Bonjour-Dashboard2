@@ -36,6 +36,8 @@ Everyone starts on **Home**, which shows what is waiting for them.
    choice and **Update**, or **Take off the web and the app**.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for the week of
    its publication date (Print → Editions). The designer or editor places it on the pages.
+   - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
+     its text and photos (designer and distributor too).
    - Next to the publication date, **Today** and **Next paper** fill the date in one click, and a note says which
      edition it leads to: ready, not created yet, or already at the printer.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or

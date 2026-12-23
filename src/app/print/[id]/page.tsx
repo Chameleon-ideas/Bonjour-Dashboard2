@@ -21,6 +21,9 @@ interface Plan {
   space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
 }
 
+/** An article's words and photos, as the page editor gets them. */
+type Words = { id: string; summary: string; body: string; media: { file: string; caption: string; credit: string }[] };
+
 const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 export default function IssuePlan() {
@@ -57,6 +60,19 @@ export default function IssuePlan() {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     setPack(null);
     setPackMsg(r.missing.length ? { text: t.packMissing(r.missing.length), warn: true } : { text: t.packDone(d.articles.length, d.ads.length), warn: false });
+  }
+
+  // Reading an article here, for those without the newsroom (designer, distributor): its words come on the first click.
+  const [texts, setTexts] = useState<Words[] | null>(null);
+  const [reading, setReading] = useState("");
+  async function read(article: string) {
+    if (reading === article) return setReading("");
+    if (!texts) {
+      const r = await api<{ texts: Words[] }>("GET", `/api/print/issues/${encodeURIComponent(id)}/layout`);
+      if (r.error) return setError(r.error);
+      setTexts(r.texts);
+    }
+    setReading(article);
   }
 
   const [tick, setTick] = useState(0);
@@ -218,6 +234,12 @@ export default function IssuePlan() {
                   {a.words} {t.words} · {a.photos} {t.photos}
                 </span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${a.ready ? "bg-ok-tint text-good" : "bg-[#fff4d6] text-[#6a4d00]"}`}>{a.ready ? t.ready : (a.stage && nt.stages[a.stage as keyof typeof nt.stages]) || t.atDesk}</span>
+                {plan.canOpen && (
+                  <button type="button" onClick={() => void read(a.id)} aria-expanded={reading === a.id} className={btnGhost}>
+                    {reading === a.id ? t.hide : t.read}
+                  </button>
+                )}
+                {reading === a.id && <Reader w={texts?.find((x) => x.id === a.id)} empty={t.noText} />}
               </li>
             ))}
           </ul>
@@ -261,5 +283,28 @@ export default function IssuePlan() {
         )}
       </Card>
     </>
+  );
+}
+
+/** The article to read: standfirst, text, then its photos with caption and credit. */
+function Reader({ w, empty }: { w?: Words; empty: string }) {
+  return (
+    <div className="w-full rounded-lg bg-panel px-4 py-3">
+      {w?.summary && <p className="mb-2 font-semibold">{w.summary}</p>}
+      <p className="max-w-prose whitespace-pre-wrap leading-relaxed">{w?.body || empty}</p>
+      {!!w?.media.length && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {w.media.map((m) => (
+            <figure key={m.file}>
+              <a href={`/api/newsroom/media/${m.file}`} target="_blank" rel="noopener" className="block cursor-zoom-in">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/newsroom/media/${m.file}`} alt={m.caption} className="h-56 w-full rounded object-contain" />
+              </a>
+              {(m.caption || m.credit) && <figcaption className="mt-1 text-xs text-secondary">{[m.caption, m.credit].filter(Boolean).join(" · ")}</figcaption>}
+            </figure>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
