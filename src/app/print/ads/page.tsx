@@ -5,7 +5,7 @@ import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { AD_SIZE_NAMES, PRINT_PAPERS, printPaper, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
+import { AD_SIZE_NAMES, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
 import { api } from "@/lib/store";
 
 type Form = { advertiser: string; paper: string; dates: string[]; size: string; colour: boolean; position: AdPosition; price: string; notes: string };
@@ -22,7 +22,7 @@ export default function PrintAds() {
   const [form, setForm] = useState<Form | null>(null);
   const prefilled = useRef(false);
   const [editing, setEditing] = useState<PrintAd | null>(null);
-  const [extra, setExtra] = useState("");
+  const [other, setOther] = useState<number | null>(null); // the date line showing a calendar ("Another day…")
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -55,11 +55,28 @@ export default function PrintAds() {
     }
   }, [rights.canBook]);
 
+  // One line per edition the ad runs in: the coming Thursdays, whether or not the edition exists yet
+  const now = today();
+  const thursdays = Array.from({ length: 26 }, (_, k) => shiftDate(thursdayFrom(now), 7 * k));
+  const issueOf = (p: string, d: string) => issues.find((i) => i.paper === p && i.date === d);
+  const sentOut = (p: string, d: string) => !!issueOf(p, d)?.released;
+  const deadlineOf = (p: string, d: string) => issueOf(p, d)?.adDeadline ?? defaultDeadlines(d).adDeadline;
+  /** The first Thursday still open for ads. */
+  const firstOpen = (p: string) => thursdays.find((d) => !sentOut(p, d) && deadlineOf(p, d) >= now) ?? thursdays[1];
+  /** The week after the last one chosen. */
+  const nextFree = (p: string, dates: string[]) => {
+    const last = [...dates].sort().at(-1) ?? "";
+    let d = thursdayFrom(shiftDate(last > now ? last : now, 1));
+    while (sentOut(p, d)) d = shiftDate(d, 7);
+    return d;
+  };
+  const setDate = (n: number, d: string) => form && setForm({ ...form, dates: form.dates.map((x, k) => (k === n ? d : x)) });
+
   function open(ad: PrintAd | null) {
     setEditing(ad);
-    setExtra("");
+    setOther(null);
     setError("");
-    setForm(ad ? { advertiser: ad.advertiser, paper: ad.paper, dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", price: ad.price == null ? "" : String(ad.price), notes: ad.notes } : BLANK);
+    setForm(ad ? { advertiser: ad.advertiser, paper: ad.paper, dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", price: ad.price == null ? "" : String(ad.price), notes: ad.notes } : { ...BLANK, dates: [firstOpen(BLANK.paper)] });
   }
 
   async function submit(e: React.FormEvent) {
@@ -97,9 +114,6 @@ export default function PrintAds() {
   }
 
   const shown = (ads ?? []).filter((a) => paper === "all" || a.paper === paper);
-  const now = today();
-  const pickable = form ? issues.filter((i) => i.paper === form.paper && i.date >= now).sort((a, b) => a.date.localeCompare(b.date)) : [];
-  const toggle = (d: string) => form && setForm({ ...form, dates: form.dates.includes(d) ? form.dates.filter((x) => x !== d) : [...form.dates, d].sort() });
 
   return (
     <>
@@ -132,7 +146,7 @@ export default function PrintAds() {
             </label>
             <label className="grid gap-1">
               {t.paper}
-              <select className={inputCls} value={form.paper} onChange={(e) => setForm({ ...form, paper: e.target.value, dates: [] })}>
+              <select className={inputCls} value={form.paper} onChange={(e) => (setOther(null), setForm({ ...form, paper: e.target.value, dates: [firstOpen(e.target.value)] }))}>
                 {PRINT_PAPERS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -142,20 +156,36 @@ export default function PrintAds() {
             </label>
             <fieldset className="grid gap-2 sm:col-span-2">
               <legend className="mb-1">{t.dates}</legend>
-              <p className="text-xs text-secondary">{t.datesHint}</p>
-              <div className="flex flex-wrap gap-2">
-                {[...new Set([...pickable.map((i) => i.date), ...form.dates])].sort().map((d) => (
-                  <label key={d} className={`cursor-pointer rounded-full border px-3 py-1 ${form.dates.includes(d) ? "border-ink bg-ink text-paper" : "border-chip"}`}>
-                    <input type="checkbox" className="sr-only" checked={form.dates.includes(d)} onChange={() => toggle(d)} />
-                    {longDay(d, lang)}
-                  </label>
-                ))}
-                <span className="flex items-center gap-1">
-                  <input type="date" className={`${inputCls} w-40`} value={extra} onChange={(e) => setExtra(e.target.value)} aria-label={t.addDate} />
-                  <button type="button" className={btnGhost} disabled={!extra} onClick={() => (form.dates.includes(extra) || toggle(extra), setExtra(""))}>
-                    {t.addDate}
-                  </button>
-                </span>
+              {form.dates.map((d, n) => (
+                <div key={n} className="flex flex-wrap items-center gap-3">
+                  {other === n ? (
+                    <input type="date" required min={now} className={`${inputCls} sm:w-80`} value={d} onChange={(e) => setDate(n, e.target.value)} aria-label={t.otherDay} />
+                  ) : (
+                    <select required className={`${inputCls} sm:w-80`} value={d} onChange={(e) => (e.target.value === "other" ? (setOther(n), setDate(n, "")) : setDate(n, e.target.value))} aria-label={`${t.dates} ${n + 1}`}>
+                      <option value="" disabled>
+                        {t.pickDate}
+                      </option>
+                      {[...new Set([...thursdays, d])].filter(Boolean).sort().map((x) => (
+                        <option key={x} value={x} disabled={x !== d && (sentOut(form.paper, x) || form.dates.includes(x))}>
+                          {longDay(x, lang)}
+                          {sentOut(form.paper, x) ? ` · ${t.dateSent}` : x >= now && deadlineOf(form.paper, x) < now ? ` · ${t.dateLate}` : ""}
+                        </option>
+                      ))}
+                      <option value="other">{t.otherDay}</option>
+                    </select>
+                  )}
+                  {form.dates.length > 1 && (
+                    <button type="button" className="text-xs underline" onClick={() => (setOther(null), setForm({ ...form, dates: form.dates.filter((_, k) => k !== n) }))} aria-label={`${t.removeDate} ${d && longDay(d, lang)}`}>
+                      {t.removeDate}
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={form.dates.length >= 60 || form.dates.includes("")} onClick={() => (setOther(null), setForm({ ...form, dates: [...form.dates, nextFree(form.paper, form.dates)] }))}>
+                  {t.addWeek}
+                </button>
+                <span className="text-xs text-secondary">{t.runs(new Set(form.dates.filter(Boolean)).size)}</span>
               </div>
             </fieldset>
             <label className="grid gap-1">
