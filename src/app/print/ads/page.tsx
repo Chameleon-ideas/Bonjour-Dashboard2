@@ -5,7 +5,7 @@ import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { AD_SIZE_NAMES, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
+import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
 import { api } from "@/lib/store";
 
 type Form = { advertiser: string; papers: string[]; dates: string[]; size: string; colour: boolean; position: AdPosition; prices: Record<string, string>; notes: string };
@@ -158,7 +158,7 @@ export default function PrintAds() {
 
       {form && (
         <Card className="mb-5">
-          <form onSubmit={submit} className="grid gap-3 text-sm sm:grid-cols-2">
+          <form onSubmit={submit} onChange={() => setError("")} className="grid gap-3 text-sm sm:grid-cols-2">
             <h2 className="font-semibold sm:col-span-2">{editing ? t.edit : t.book}</h2>
             <label className="grid gap-1">
               {t.advertiser}
@@ -227,14 +227,20 @@ export default function PrintAds() {
                 <span className="text-xs text-secondary">{t.runs(new Set(form.dates.filter(Boolean)).size)}{form.papers.length > 1 && ` ${t.inEach(form.papers.length)}`}</span>
               </div>
             </fieldset>
-            <label className="grid gap-1">
-              {t.size}
-              <select className={inputCls} value={form.size} onChange={(e) => setForm({ ...form, size: e.target.value })}>
-                {AD_SIZE_NAMES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
+            <div className="flex items-start gap-4">
+              <label className="grid min-w-0 flex-1 gap-1">
+                {t.size}
+                <select className={inputCls} value={form.size} onChange={(e) => setForm({ ...form, size: e.target.value })}>
+                  {AD_SIZE_NAMES.map((s) => (
+                    <option key={s} value={s}>
+                      {t.sizeNames[s] ?? s}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs text-secondary">{t.sizeHint(Math.round(adArea(form.size) / 20))}</span>
+              </label>
+              <SizePicture size={form.size} />
+            </div>
             <label className="grid gap-1">
               {t.position}
               <select className={inputCls} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value as AdPosition })}>
@@ -341,5 +347,19 @@ export default function PrintAds() {
         </Card>
       )}
     </>
+  );
+}
+
+/** A small newspaper page with the ad's share of it filled in: 10 ad columns by 200 agate lines, 11 × 15 in. */
+function SizePicture({ size }: { size: string }) {
+  const [w, h] = AD_SIZES[size]?.[0] ?? [0, 0];
+  return (
+    <svg viewBox="0 0 110 150" className="h-24 w-auto shrink-0" aria-hidden="true" data-size={size}>
+      <rect x="0.5" y="0.5" width="109" height="149" rx="2" fill="#fff" stroke="#9a978f" />
+      {Array.from({ length: 17 }, (_, k) => (
+        <line key={k} x1="6" x2="104" y1={10 + k * 8} y2={10 + k * 8} stroke="#dedbd2" strokeWidth="2" />
+      ))}
+      <rect x="5" y={145 - h * 0.7} width={w * 10} height={h * 0.7} fill="#1f3a2e" />
+    </svg>
   );
 }
