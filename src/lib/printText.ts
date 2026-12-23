@@ -3,7 +3,8 @@ import type { Lang } from "./i18n";
 const fr = {
   issues: "Éditions imprimées", newIssue: "Nouvelle édition", paper: "Journal", date: "Date de parution", pages: "Pages", create: "Créer",
   noIssues: "Aucune édition planifiée. Créez la prochaine édition d'un journal pour commencer.", noIssuesView: "Aucune édition planifiée pour l'instant : la rédaction les crée.",
-  waitingTitle: "Approuvés pour l'impression, sans édition", waitingHint: "Ces articles n'ont pas encore d'édition où paraître. Un clic crée l'édition de leur journal et de leur date, et ils y sont.",
+  waitingTitle: "Approuvés pour l'impression, sans édition", waitingHint: "Ces articles ne sont dans aucune édition : celle de leur date n'existe pas encore, ou elle est déjà chez l'imprimeur. Un clic les place.",
+  waitingInto: (day: string) => `Mettre dans l'édition du ${day}`,
   waitingCreate: (paper: string, day: string) => `Créer l'édition : ${paper}, ${day}`,
   waitingAll: (n: number) => `Créer les ${n} éditions`, upcoming: "À venir", past: "Passées",
   adDeadline: "Date limite des annonces", printerDeadline: "Envoi à l'imprimeur", notes: "Notes pour l'équipe", save: "Enregistrer", saved: "Enregistré",
@@ -39,7 +40,8 @@ const fr = {
 const en: typeof fr = {
   issues: "Print editions", newIssue: "New edition", paper: "Paper", date: "Publication date", pages: "Pages", create: "Create",
   noIssues: "No edition planned. Create a paper's next edition to start.", noIssuesView: "No edition planned yet: the editors create them.",
-  waitingTitle: "Approved for print, not in an edition yet", waitingHint: "These articles have no edition to appear in yet. One click creates the edition for their paper and date, and they are in it.",
+  waitingTitle: "Approved for print, not in an edition yet", waitingHint: "These articles are in no edition: the one for their date does not exist yet, or it already went to the printer. One click puts them in one.",
+  waitingInto: (day: string) => `Put in the edition of ${day}`,
   waitingCreate: (paper: string, day: string) => `Create the edition: ${paper}, ${day}`,
   waitingAll: (n: number) => `Create all ${n} editions`, upcoming: "Upcoming", past: "Past",
   adDeadline: "Ad deadline", printerDeadline: "To the printer", notes: "Notes for the team", save: "Save", saved: "Saved",

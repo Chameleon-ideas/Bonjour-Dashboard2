@@ -87,6 +87,11 @@ window.BOEditor = (() => {
       if (fr) { pageN = fr.p.n; sel = fr.i.id; setTimeout(() => window.BOToast(`Added “${st.title}”: placed on page ${fr.p.n}. Drag it to move it.`), 300); }
       else if (st) { leftTab = "inbox"; setTimeout(() => window.BOToast(`Added “${st.title}”: it is in the Inbox. Drag it onto a page.`), 300); }
       else if (!D.issue.stories.length) leftTab = "inbox";
+      // Pages saved earlier: articles approved since then are not on a page yet. Say so, and show them.
+      else if (r.saved && !RO() && D.inbox.stories.length) {
+        leftTab = "inbox"; const n = D.inbox.stories.length;
+        setTimeout(() => window.BOToast(`${n} article${n > 1 ? "s are" : " is"} not on a page yet: click one in the Inbox to place it.`), 300);
+      }
     }
   }
   const story = id => D.issue.stories.find(s => s.id === id);
@@ -105,6 +110,8 @@ window.BOEditor = (() => {
   const framesOf = sid => D.pages.flatMap(p => p.items.filter(i => i.kind === "frame" && i.sid === sid).map(i => ({ p, i }))).sort((a, b) => a.i.seq - b.i.seq);
   const snapshot = () => JSON.stringify({ pages: D.pages, params: D.params, inbox: D.inbox });
   function commit() { if (R()) R().dirty = true; undo.push(snapshot()); if (undo.length > 80) undo.shift(); redo = []; }
+  /** An undo step for a change already made (a drag, words typed on the page), from the snapshot taken before it. */
+  function pushUndo(before) { if (R()) R().dirty = true; undo.push(before); if (undo.length > 80) undo.shift(); redo = []; }
   function restore(json) { const o = JSON.parse(json); D.pages = o.pages; D.params = o.params; D.inbox = o.inbox; }
 
   // Geometry in ad columns (x, w) and agate rows (y, h). Frames use text columns: x = 2t, w = 2w.
@@ -291,6 +298,71 @@ window.BOEditor = (() => {
       return out;
     });
   }
+  // ---------- Empty spaces: click one, then choose what goes in it ----------
+  let target = null, spaces = []; // the space clicked, and the ones drawn on the page
+  /** The template's boxes still empty on this page: each a list of frames (one story may run through several). */
+  const openSlots = pg => (pg.slots || []).map(fr => fr.filter(f => fits(pg, { kind: "frame", ...f }))).filter(fr => fr.length);
+  /** What can be filled on this page: the template's empty boxes, then the other empty areas (columns side by side joined). */
+  function spacesOf(pg) {
+    const slots = openSlots(pg), out = slots.map(frames => ({ n: pg.n, slot: true, frames }));
+    const rest = freeAreas({ ...pg, items: [...pg.items, ...slots.flat().map(f => ({ kind: "box", ...f }))] }).sort((a, b) => a.y - b.y || a.h - b.h || a.t - b.t);
+    let last = null;
+    rest.forEach(a => {
+      if (last && last.y === a.y && last.h === a.h && last.t + last.w === a.t) last.w++;
+      else { last = { t: a.t, w: 1, y: a.y, h: a.h }; out.push({ n: pg.n, slot: false, frames: [last] }); }
+    });
+    return out;
+  }
+  const sameSpace = (a, b) => !!a && !!b && a.n === b.n && JSON.stringify(a.frames) === JSON.stringify(b.frames);
+  /** The space to fill now, if it is on this page and still empty. */
+  const spaceNow = () => (!sel && target && target.n === pageN && target.frames.every(f => fits(page(), { kind: "frame", ...f })) ? target : null);
+  /** The largest empty area of a page, as wide as it goes: where things land when no space was clicked. */
+  function anySpace(pg, minRows) {
+    const area = firstFree(pg, minRows); if (!area) return null;
+    let w = 1; while (area.t + w < K.TCOLS && fits(pg, { kind: "frame", t: area.t, w: w + 1, y: area.y, h: area.h })) w++;
+    return { n: pg.n, slot: false, frames: [{ t: area.t, w, y: area.y, h: area.h }] };
+  }
+  /** Puts a waiting article in a space (default: the one clicked, else the largest empty one). */
+  function placeArticle(id, sp) {
+    const pg = page(); sp = sp || spaceNow() || anySpace(pg, 20);
+    if (!sp) return window.BOToast("No empty space on this page: click a story and make it narrower or shorter first.");
+    commit();
+    const its = sp.frames.map(f => ({ id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: f.t, w: f.w, y: f.y, h: f.h, fresh: 1 }));
+    pg.items.push(...its); D.inbox.stories = D.inbox.stories.filter(x => x !== id); sel = its[0].id; part = null; target = null;
+    window.BOToast(`“${story(id).title}” placed. Drag it or pull its edges to adjust.`);
+  }
+  /** Puts a waiting ad on the page at its booked size: in the space clicked if it fits there, else where there is room. */
+  function placeAd(id) {
+    const pg = page(), ad = adOf(id), shapes = P().SIZES[ad.size] || [], sp = spaceNow();
+    if (isFullAd(ad)) {
+      if (!emptyForFull(pg)) return window.BOToast(FULL_NEEDS);
+      commit(); pg.items = [{ id: "a" + uid++, kind: "ad", aid: id, x: 0, y: 0, w: K.COLS, h: K.LINES }];
+      D.inbox.ads = D.inbox.ads.filter(x => x !== id); sel = pg.items[0].id; target = null; return window.BOToast(`${ad.name} placed on the whole page.`);
+    }
+    const put = cand => { commit(); const it = { id: "a" + uid++, aid: id, ...cand }; pg.items.push(it); D.inbox.ads = D.inbox.ads.filter(x => x !== id); sel = it.id; target = null; };
+    if (sp) for (const f of sp.frames) {
+      const b = inGrid(pg, () => box({ kind: "box", ...f }));
+      for (const [w, h] of shapes) for (let y = b.y; y + h <= b.y + b.h; y++) for (let x = b.x + (b.x % 2); x + w <= b.x + b.w; x += 2) {
+        const cand = { kind: "ad", x, w, y, h };
+        if (fits(pg, cand)) { put(cand); return window.BOToast(`${ad.name} placed. Drag it to move it.`); }
+      }
+    }
+    // Ads sit low on the page: try from the bottom up, left to right
+    for (const [w, h] of shapes) for (let y = K.LINES - h; y >= (pg.n === 1 ? 0 : K.HEADER_ROWS); y--) for (let x = 0; x + w <= K.COLS; x += 2) {
+      const cand = { kind: "ad", x, w, y, h };
+      if (fits(pg, cand)) { put(cand); return window.BOToast(sp ? `${ad.name} (${ad.size}) is bigger than that space: placed where it fits.` : `${ad.name} placed. Drag it to move it.`); }
+    }
+    window.BOToast(`Not enough room for ${ad.name} (${ad.size}) on this page: make a story shorter first.`);
+  }
+  /** The panel for the space clicked: everything that can go in it, one click each. */
+  function spacePanel(sp) {
+    const pick = (a, id, name, sub) => `<button class="ib pick" data-a="${a}" data-id="${esc(id)}"><b>${esc(name)}</b><span>${esc(sub)}</span></button>`;
+    return `<div class="in-h"><p class="in-k">Page ${pageN} · empty space</p><h3>Fill this space</h3><p class="in-s">Choose what goes here. One click places it.</p></div>
+      <div class="in-sec"><p class="in-t">New</p><div class="addrow"><button class="mini" data-a="addbox=text">Write text here</button><button class="mini" data-a="addbox=photo">Add a photo</button></div></div>
+      <div class="in-sec sp-list"><p class="in-t">Articles waiting</p>${D.inbox.stories.map(id => { const s = story(id); return pick("placestory", id, s.title, `${s.author} · ${s.words} words${s.status !== "Ready" ? " · still being edited" : ""}`); }).join("") || '<p class="in-s">None waiting.</p>'}${R() ? '<button class="mini" data-a="addart">+ Another approved article</button>' : ""}</div>
+      <div class="in-sec sp-list"><p class="in-t">Ads waiting</p>${D.inbox.ads.filter(id => adOf(id).file !== "missing").map(id => pick("placewaitingad", id, adOf(id).name, `${adOf(id).size} · ${adOf(id).colour ? "colour" : "B&W"}`)).join("") || '<p class="in-s">None waiting.</p>'}</div>
+      ${sp.slot ? '<div class="in-act"><button class="mini" data-a="clearslots" title="The space stays, without the template\'s boxes">Remove the template\'s empty boxes</button></div>' : ""}`;
+  }
   function pageIssues(pg) {
     const iss = [];
     const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
@@ -432,12 +504,12 @@ window.BOEditor = (() => {
       const b = boxFit(i);
       if (b.tH) inner += `<div class="bx-t" style="left:${b.pad}px;top:${b.pad}px;width:${W - 2 * b.pad}px;${b.tCss}text-align:${i.align || "left"}">${esc(i.title.trim())}</div>`;
       for (let c = 0; c < b.q.n; c++) inner += `<div class="col set" lang="fr" style="left:${b.pad + c * (b.cw + K.TGUT)}px;top:${b.pad + b.tH}px;width:${b.cw}px;height:${Math.max(0, H - 2 * b.pad - b.tH)}px;${cssOf(b.st)}--lead:${b.st.lead}px;">${(b.flow.cols[c] || {}).html || ""}</div>`;
-      if (!(i.text || "").trim() && !preview) inner += `<p class="bx-hint">Text box · type the text in the panel on the right</p>`;
+      if (!(i.text || "").trim() && !preview) inner += `<p class="bx-hint">Click to type</p>`;
       if (b.flow.left > 0) port = `<span class="overset" title="${b.flow.left} words don't fit">+${b.flow.left}</span>`;
     } else if (i.type === "photo") {
       const src = imgSrc(i), capH = (i.cap || "").trim() ? 26 : 0;
       inner += src ? `<div class="ph real${pan === i.id ? " pan" : ""}" style="left:0;top:0;width:${W}px;height:${H - capH}px"><img src="${src}" alt="" style="object-fit:${i.fit === "fit" ? "contain" : "cover"};${i.fit === "fit" ? "object-position:center;" : imgPos(i.crop, i.pz)}filter:${pg.colour ? "none" : "grayscale(1)"}"></div>`
-        : `<div class="ph" style="left:0;top:0;width:${W}px;height:${H - capH}px"><span>Photo box · choose or upload a photo in the panel</span></div>`;
+        : `<div class="ph" style="left:0;top:0;width:${W}px;height:${H - capH}px">${preview || RO() ? "<span>Photo box</span>" : `<button class="ph-pick" data-a="pickphoto" data-id="${i.id}">Choose a photo</button>`}</div>`;
       if (capH) inner += `<div class="cap" style="left:0;top:${H - capH + 4}px;width:${W}px;${cssOf(styles().caption)}">${esc(i.cap.trim())}</div>`;
     } else {
       inner += `<p class="bx-label">${esc(i.label || "Box")}</p>`;
@@ -482,7 +554,10 @@ window.BOEditor = (() => {
     });
     const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
     sids.forEach(sid => { const f = fitStory(sid); pg.items.filter(i => i.kind === "frame" && i.sid === sid).forEach(i => (h += frameHTML(pg, i, f))); });
-    if (!preview) freeAreas(pg).forEach(a => (h += `<div class="free" style="left:${tx(a.t)}px;top:${K.LIVE_Y + a.y * K.AGATE}px;width:${K.TCOL_W}px;height:${a.h * K.AGATE - 6}px"></div>`));
+    if (!preview) {
+      const now = spaceNow(); spaces = spacesOf(pg);
+      spaces.forEach((s2, n) => s2.frames.forEach((a, k) => (h += `<div class="free${s2.slot ? " slot" : ""}${sameSpace(s2, now) ? " on" : ""}${RO() ? " ro" : ""}" data-space="${n}" data-k="${k}" style="left:${tx(a.t)}px;top:${K.LIVE_Y + a.y * K.AGATE}px;width:${tw(a.w)}px;height:${a.h * K.AGATE - 6}px">${k || RO() ? "" : "<span>+ Click to fill</span>"}</div>`)));
+    }
     return `<div class="sheet${pg.colour ? " colour" : ""}${preview ? " preview" : ""}" style="width:${K.PAGE_W}px;height:${K.PAGE_H}px;transform:scale(${zoom})">${h}</div>`;
   }
 
@@ -519,15 +594,15 @@ window.BOEditor = (() => {
       if (D.pages.length % 2 === 0) spreads.push(`<div class="spread single">${list[list.length - 1]}</div>`);
       return `${tabs}<div class="ed-pages">${spreads.join("")}</div>`;
     }
-    const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" draggable="true" data-drag="s:${id}"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || (D.issue.stories.length ? `<p class="empty">Every story is on a page.</p>` : `<p class="empty">No stories in this edition yet.</p>`);
-    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : 'draggable="true"'} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}${soldPage(a) ? ` · <b>${pageName(soldPage(a)).replace(/^the /, "")}</b>` : ""}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || (D.issue.ads.length ? `<p class="empty">All booked ads are placed.</p>`
+    const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" role="button" tabindex="0" draggable="true" data-drag="s:${id}" data-a="placestory" data-id="${esc(id)}" title="Click to place it on this page, or drag it"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || (D.issue.stories.length ? `<p class="empty">Every story is on a page.</p>` : `<p class="empty">No stories in this edition yet.</p>`);
+    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : `role="button" tabindex="0" draggable="true" data-a="placewaitingad" data-id="${esc(id)}" title="Click to place it on this page, or drag it"`} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}${soldPage(a) ? ` · <b>${pageName(soldPage(a)).replace(/^the /, "")}</b>` : ""}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || (D.issue.ads.length ? `<p class="empty">All booked ads are placed.</p>`
       // Nothing booked for this edition: ads are booked in Print ads (ad sales, admin), then show up here by themselves
       : `<p class="empty">No print ad is booked for this edition.${R() ? ` <a href="/print/ads?book=${encodeURIComponent(R().paperId)}~${encodeURIComponent(R().data.paper.date)}" target="_blank" rel="noopener">Book a print ad →</a>` : ""}</p>`);
     // A real issue: pull in any approved article of this paper, whatever its publication date.
     const add = !R() ? "" : `<div class="ib-add">${picking === null ? `<button class="mini" data-a="addart">+ Add an article</button>`
       : picking === "loading" ? `<p class="empty">Loading the approved articles…</p>`
       : `<p class="ib-h">Approved articles · ${picking.length}</p>${picking.map(c => `<button class="ib pick" data-a="addpick" data-id="${esc(c.id)}"><b>${esc(c.title || "Untitled")}</b><span>${esc(c.author)} · ${c.words} words · ${c.photos} photo${c.photos === 1 ? "" : "s"}${c.planned ? " · " + esc(c.planned) : ""}</span>${c.thisPaper ? "" : `<em class="st">For ${esc((c.papers || []).map(paperName).join(", ") || "another paper")}</em>`}</button>`).join("") || `<p class="empty">Every approved article is already in this issue. New ones appear here once approved in the newsroom.</p>`}<button class="mini" data-a="addclose">Close</button>`}</div>`;
-    return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Drag onto an empty area of the page.</p></div>`;
+    return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Click one to place it on this page, or click an empty space on the page first to choose where. Dragging works too.</p></div>`;
   }
 
   /** Paper styles, like InDesign's paragraph styles: changes show on the page at once; Save keeps them for the paper. */
@@ -550,6 +625,7 @@ window.BOEditor = (() => {
     useGrid(page());
     if (stylesOpen && R()) return stylesPanel();
     const [pg, i] = sel ? itemById(sel) : [null, null];
+    if (!i && !RO() && spaceNow()) return spacePanel(spaceNow());
     if (!i) {
       const p = page(), iss = pageIssues(p);
       const stories = new Set(p.items.filter(x => x.kind === "frame").map(x => x.sid)).size, ads = p.items.filter(x => x.kind === "ad").length;
@@ -565,7 +641,7 @@ window.BOEditor = (() => {
         ${R() ? `<div class="in-sec"><p class="in-t">Paper styles</p><p class="in-tip">Fonts and sizes of the body text, headlines, standfirsts, bylines and captions, for every page of ${esc(D.issue.paper.name)}.</p><div class="in-act"><button class="mini" data-a="styles">Edit paper styles</button></div></div>
         <div class="in-sec"><p class="in-t">Where the content comes from</p><p class="in-tip">Stories are approved articles, with their photos and captions; to add one, open the Inbox and click <b>+ Add an article</b>. Click a story to adjust its headline, photo and caption. When the pages are done: <b>Save pages</b>, then <b>Export PDF</b> for the printer.</p></div>` : ""}
         ${templateSection(p)}
-        <p class="in-tip">Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
+        <p class="in-tip">Click an empty space to fill it. Click a story or ad to edit it. Drag to move, pull an edge to resize. Everything snaps to the columns.</p>`;
     }
     if (i.kind === "frame" && fitStory(i.sid).real) return inspectorReal(pg, i, fitStory(i.sid), D.params[i.sid] || {});
     if (i.kind === "frame") {
@@ -836,12 +912,15 @@ window.BOEditor = (() => {
     const el = document.getElementById("ed"); if (!el) return;
     const lost = D.pages.filter(p => p.approved && blockers(p).length);
     if (lost.length) { lost.forEach(p => (p.approved = false)); if (R()) R().dirty = true; window.BOToast(`Approval taken off page${lost.length > 1 ? "s" : ""} ${lost.map(p => p.n).join(", ")}: ${blockers(lost[0])[0].text}.`); }
+    // Redrawn while someone types in a box (a font loaded, the window changed size): keep the words and the cursor
+    const ty = typing, at = ty && ty.caret(); if (ty) ty.close();
     const sc = document.getElementById("ed-canvas"), st = sc ? [sc.scrollLeft, sc.scrollTop] : [0, 0];
     const lp = el.querySelector(".ed-pages, .ed-inbox"), lst = lp ? lp.scrollTop : 0;
     el.outerHTML = render();
     mount();
     const sc2 = document.getElementById("ed-canvas"); if (sc2) { sc2.scrollLeft = st[0]; sc2.scrollTop = st[1]; }
     const lp2 = document.querySelector(".ed-pages, .ed-inbox"); if (lp2) lp2.scrollTop = lst;
+    if (ty && sel === ty.id) typeInBox(ty.id, at);
   }
   function fitZoom() {
     const c = document.getElementById("ed-canvas"); if (!c) return;
@@ -869,8 +948,12 @@ window.BOEditor = (() => {
   }
   const toPt = e => { const r = root.querySelector(".sheet").getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; };
   function onDown(e) {
+    if (e.target.closest(".bx-edit, .ph-pick")) return; // typing in a box, or its photo button
+    if (typing) typing.close();
     const it = e.target.closest(".it"); const hd = e.target.closest("[data-h]");
-    if (!it) { if (sel || pan) { sel = null; pan = null; rerender(); } return; }
+    const sp = !it && !RO() && e.target.closest("[data-space]");
+    if (sp) { target = spaces[+sp.dataset.space] ? { ...spaces[+sp.dataset.space], at: +sp.dataset.k } : null; sel = null; pan = null; part = null; stylesOpen = false; rerender(); return; }
+    if (!it) { if (sel || pan || target) { sel = null; pan = null; target = null; rerender(); } return; }
     if (RO()) return; // view only: nothing moves
     if (pan && pan !== it.dataset.id) pan = null;
     // Moving the picture inside its frame (after a double-click on the photo, or "Move inside frame")
@@ -958,7 +1041,7 @@ window.BOEditor = (() => {
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
     };
     window.addEventListener("pointermove", mv);
-    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
+    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) pushUndo(before); rerender(); }, { once: true });
   }
   /** Moves or resizes one part of a story inside its frame; it snaps to the column edges. */
   function startPartDrag(e, i, which, hdl) {
@@ -1003,7 +1086,7 @@ window.BOEditor = (() => {
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
     };
     window.addEventListener("pointermove", mv);
-    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
+    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) pushUndo(before); rerender(); }, { once: true });
   }
   /** Types over a headline, standfirst, byline or caption on the page (for print only; the article is unchanged).
       Enter or a click elsewhere keeps the words, Esc cancels. The body text opens its editor in the panel. */
@@ -1024,12 +1107,44 @@ window.BOEditor = (() => {
     const finish = keep => {
       if (done) return; done = true;
       const v = el.innerText.replace(/\s+/g, " ").trim();
-      if (keep && v !== orig) { undo.push(before); redo = []; if (v) pr[key] = v.slice(0, which === "cap" ? 400 : 300); else delete pr[key]; }
+      if (keep && v !== orig) { pushUndo(before); if (v) pr[key] = v.slice(0, which === "cap" ? 400 : 300); else delete pr[key]; }
       rerender();
     };
     el.addEventListener("keydown", ev => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); finish(true); } else if (ev.key === "Escape") { ev.preventDefault(); finish(false); } });
     el.addEventListener("blur", () => finish(true), { once: true });
     window.BOToast("Type the new words, then press Enter. Esc cancels.");
+  }
+  // ---------- Typing in a text box, on the page ----------
+  let typing = null, held = false; // the box being typed in; whether a mouse button is down
+  document.addEventListener("pointerdown", () => { held = true; }, true);
+  ["pointerup", "pointercancel"].forEach(n => document.addEventListener(n, () => { held = false; }, true));
+  /** Opens the box for typing where it stands. A click elsewhere or Esc keeps the words (⌘Z undoes them). */
+  function typeInBox(id, at) {
+    const [pg, i] = itemById(id), el = i && document.querySelector(`.ed-stage [data-id="${id}"]`);
+    if (!el || RO() || preview) return;
+    const b = inGrid(pg, () => boxFit(i)), ta = document.createElement("textarea");
+    ta.className = "bx-edit"; ta.maxLength = 20000; ta.lang = "fr"; ta.spellcheck = true; ta.value = i.text || "";
+    ta.placeholder = "Type or paste the text. A blank line starts a new paragraph."; ta.setAttribute("aria-label", "Text of this box");
+    ta.style.cssText = `left:${b.pad}px;top:${b.pad + b.tH}px;width:${b.W - 2 * b.pad}px;height:${Math.max(24, b.H - 2 * b.pad - b.tH)}px;${cssOf(b.st).replace(/"/g, "'")}`;
+    let before = snapshot(), was = i.text || "";
+    const store = () => {
+      const v = ta.value.replace(/\r/g, "");
+      if (v === was) return;
+      pushUndo(before); if (v.trim()) i.text = v; else delete i.text;
+      was = v; before = snapshot(); if (window.BOType) window.BOType.reset();
+    };
+    const me = (typing = { id, store, caret: () => [ta.selectionStart, ta.selectionEnd], close: () => { if (typing === me) { typing = null; store(); } } });
+    ta.addEventListener("keydown", ev => { ev.stopPropagation(); if (ev.key === "Escape") { ev.preventDefault(); me.close(); rerender(); } });
+    ta.addEventListener("input", () => { if (R()) R().dirty = true; });
+    // Redraw only after the click that ended the typing has reached its button
+    ta.addEventListener("blur", () => {
+      if (typing !== me) return;
+      me.close();
+      const go = () => { if (ta.isConnected) rerender(); };
+      if (held) window.addEventListener("pointerup", () => setTimeout(go, 0), { once: true }); else go();
+    });
+    el.classList.add("typing"); el.appendChild(ta); ta.focus({ preventScroll: true });
+    if (at) ta.setSelectionRange(at[0], at[1]); else ta.setSelectionRange(ta.value.length, ta.value.length);
   }
   function startPhotoDrag(e, i) {
     e.preventDefault(); e.stopPropagation();
@@ -1041,7 +1156,7 @@ window.BOEditor = (() => {
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; rerender(); });
     };
     window.addEventListener("pointermove", mv);
-    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) { undo.push(before); redo = []; } rerender(); }, { once: true });
+    window.addEventListener("pointerup", () => { window.removeEventListener("pointermove", mv); if (moved) pushUndo(before); rerender(); }, { once: true });
   }
   function startDrag(e, pg, i, h) {
     if (i.kind === "header") return;
@@ -1081,8 +1196,11 @@ window.BOEditor = (() => {
   }
   function onUp() {
     window.removeEventListener("pointermove", onMove);
-    if (drag && drag.moved) { undo.push(drag.before); redo = []; }
+    const d = drag;
+    if (d && d.moved) pushUndo(d.before);
     drag = null; rerender();
+    // A plain click on a text box: type in it, on the page
+    if (d && !d.moved && !d.h && d.i.kind === "box" && d.i.type === "text") typeInBox(d.i.id);
   }
   function onDrop(e) {
     if (RO()) return;
@@ -1094,6 +1212,9 @@ window.BOEditor = (() => {
     const col = Math.max(0, Math.min(K.TCOLS - 1, Math.floor((x - K.LIVE_X) / (K.TCOL_W + K.TGUT))));
     const row = Math.max(K.HEADER_ROWS, Math.min(K.LINES - 1, Math.floor((y - K.LIVE_Y) / K.AGATE)));
     if (kind === "s") {
+      // Dropped on an empty space: it fills that space, as a click would
+      const over = e.target.closest && e.target.closest("[data-space]"), into = over && spaces[+over.dataset.space];
+      if (into) { placeArticle(id, into); return rerender(); }
       const area = freeAreas(pg).find(a => a.t === col && row >= a.y && row < a.y + a.h);
       if (!area) return window.BOToast("No room there. Drop it on an empty area.");
       let w = 1; while (w < 3 && freeAreas(pg).some(a => a.t === col + w && a.y <= area.y && a.y + a.h >= area.y + area.h)) w++;
@@ -1140,7 +1261,7 @@ window.BOEditor = (() => {
       ${list.length ? `<select class="in-sel" data-a="tplpick" aria-label="Template for page ${p.n}">${team.length ? `<optgroup label="Saved by the team">${team.map(opt).join("")}</optgroup>` : ""}${built.length ? `<optgroup label="${borrowed ? `From ${esc(borrowed)}'s InDesign issues` : "From InDesign issues"}">${built.map(opt).join("")}</optgroup>` : ""}</select>
       ${t ? tplPreview(t) : ""}
       <div class="in-act"><button class="mini" data-a="tplapply">Apply to page ${p.n}</button>${t && !t.builtIn ? `<button class="mini" data-a="tplhide" title="Remove this template from the team's list">Remove</button>` : ""}</div>
-      <p class="in-tip">Applying puts this page's stories and ads back in the Inbox, then fills the template: ads into slots of their size, the longest stories into the biggest slots.</p>` : `<p class="in-tip">No ${p.n === 1 ? "front-page " : ""}templates yet for this paper.</p>`}
+      <p class="in-tip">Applying puts this page's stories and ads back in the Inbox, then fills the template: ads into slots of their size, the longest stories into the biggest slots. Boxes left empty stay on the page: click one to fill it.</p>` : `<p class="in-tip">No ${p.n === 1 ? "front-page " : ""}templates yet for this paper.</p>`}
       <div class="tpl-save"><input data-a="tplname" maxlength="80" placeholder="Name, e.g. Sports page" value="${esc(tplName)}" aria-label="Template name"><button class="mini" data-a="tplsave">Save page as template</button></div></div>`;
   }
   /** Fills a page from a template: what was on it goes back to the Inbox first. */
@@ -1149,6 +1270,9 @@ window.BOEditor = (() => {
     sids.forEach(sid => { D.pages.forEach(p => (p.items = p.items.filter(x => x.sid !== sid))); if (!D.inbox.stories.includes(sid)) D.inbox.stories.push(sid); });
     pg.items.filter(i => i.kind === "ad").forEach(i => { if (!D.inbox.ads.includes(i.aid)) D.inbox.ads.push(i.aid); });
     pg.items = pg.items.filter(i => i.kind !== "ad");
+    // The template's story boxes stay with the page: those not filled below are shown, to click and fill
+    pg.slots = t.slots.filter(sl => sl.kind === "story").map(sl => sl.frames.map(f => ({ t: f.t, w: f.w, y: f.y, h: f.h })));
+    target = null;
     let ads = 0, stories = 0;
     t.slots.filter(sl => sl.kind === "ad").forEach(sl => {
       for (const a of D.inbox.ads.map(adOf)) {
@@ -1257,7 +1381,11 @@ window.BOEditor = (() => {
     const tryChange = (obj, patch) => { const cand = { ...obj, ...patch }; if (!fits(pg, cand, obj.id)) { window.BOToast("Not enough room. Move or shrink what's next to it."); return false; } commit(); Object.assign(obj, patch); return true; };
     switch (a) {
       case "back": return window.BOGo("production");
-      case "addart": picking = "loading"; rerender(); R().choices().then(c => { picking = c || []; if (!c) window.BOToast("Could not load the articles. Please try again."); rerender(); }); return;
+      case "placestory": placeArticle(val); break;
+      case "placewaitingad": placeAd(val); break;
+      case "clearslots": commit(); delete page().slots; target = null; break;
+      case "pickphoto": { sel = val; rerender(); const f2 = root.querySelector('[data-a="bupload"]'); if (f2) f2.click(); return; }
+      case "addart": leftTab = "inbox"; picking = "loading"; rerender(); R().choices().then(c => { picking = c || []; if (!c) window.BOToast("Could not load the articles. Please try again."); rerender(); }); return;
       case "addclose": picking = null; break;
       case "addpick": {
         const r = R();
@@ -1286,7 +1414,7 @@ window.BOEditor = (() => {
       case "tplapply": {
         const t = tplOf(tplPick); if (!t) return;
         commit(); const n = applyTemplate(page(), t); sel = null;
-        window.BOToast(`Template applied: ${n.stories} stor${n.stories === 1 ? "y" : "ies"} and ${n.ads} ad${n.ads === 1 ? "" : "s"} placed. The rest is in the Inbox.`);
+        window.BOToast(`Template applied: ${n.stories} stor${n.stories === 1 ? "y" : "ies"} and ${n.ads} ad${n.ads === 1 ? "" : "s"} placed. ${openSlots(page()).length ? "Click an empty box to fill it." : "The rest is in the Inbox."}`);
         break;
       }
       case "tplsave": {
@@ -1363,15 +1491,16 @@ window.BOEditor = (() => {
         if (a.startsWith("malign=")) { commit(); i.logoAlign = a.slice(7); break; }
         if (a.startsWith("posreset=")) { commit(); const w2 = a.slice(9); if (w2 === "all") delete pr.pos; else if (pr.pos) { delete pr.pos[w2]; if (!Object.keys(pr.pos).length) delete pr.pos; } break; }
         if (a.startsWith("addbox=")) {
-          const type = a.slice(7), area = firstFree(page(), type === "text" ? 20 : 14);
-          if (!area) { window.BOToast("No empty space on this page: move or shrink something first."); return; }
-          // As wide as the empty space allows, starting from the largest free column
-          let w = 1; while (area.t + w < K.TCOLS && fits(page(), { kind: "box", t: area.t, w: w + 1, y: area.y, h: area.h })) w++;
+          const type = a.slice(7), sp = spaceNow() || anySpace(page(), type === "text" ? 20 : 14);
+          if (!sp) { window.BOToast("No empty space on this page: move or shrink something first."); return; }
+          const f3 = sp.frames[sp.at || 0]; // the very column clicked, when a template box has several
           commit();
-          const it = { id: "b" + uid++, kind: "box", type, t: area.t, w, y: area.y, h: Math.min(area.h, type === "text" ? 70 : 56) };
+          // A template's box is filled whole; elsewhere the box starts at a usual height
+          const it = { id: "b" + uid++, kind: "box", type, t: f3.t, w: f3.w, y: f3.y, h: sp.slot ? f3.h : Math.min(f3.h, type === "text" ? 70 : 56) };
           if (type === "empty") it.label = "Box";
-          page().items.push(it); sel = it.id; part = null;
-          window.BOToast(type === "text" ? "Text box added: type its text on the right." : type === "photo" ? "Photo box added: choose or upload a photo on the right." : "Box added.");
+          page().items.push(it); sel = it.id; part = null; target = null;
+          window.BOToast(type === "text" ? "Type the text. Click elsewhere when done." : type === "photo" ? "Photo box added: click “Choose a photo”, or pick one from the articles on the right." : "Box added.");
+          if (type === "text") { rerender(); return typeInBox(it.id); }
           break;
         }
         if (a.startsWith("btype=")) { commit(); i.type = a.slice(6); delete i.label; break; }
@@ -1436,31 +1565,8 @@ window.BOEditor = (() => {
     }
     const prOf = () => (D.params[i.sid] = D.params[i.sid] || {});
     const txt = (k, max) => { commit(); const v = e.target.value.replace(/\r/g, "").slice(0, max); if (v.trim()) i[k] = v; else delete i[k]; window.BOType && window.BOType.reset(); return rerender(); };
-    if (a === "placeart" && e.target.value) {
-      const id = e.target.value, pg2 = page(), area = firstFree(pg2, 20);
-      if (!area) { window.BOToast("No empty space on this page: click a story and make it narrower or shorter first."); return rerender(); }
-      let w = 1; while (area.t + w < K.TCOLS && fits(pg2, { kind: "frame", t: area.t, w: w + 1, y: area.y, h: area.h })) w++;
-      commit();
-      const it = { id: "f" + uid++, kind: "frame", sid: id, seq: D.seq++, t: area.t, w, y: area.y, h: area.h, fresh: 1 };
-      pg2.items.push(it); D.inbox.stories = D.inbox.stories.filter(x => x !== id); sel = it.id; part = null;
-      window.BOToast(`“${story(id).title}” placed. Drag it or pull its edges to adjust.`);
-      return rerender();
-    }
-    if (a === "placead" && e.target.value) {
-      const id = e.target.value, pg2 = page(), ad = adOf(id), shapes = P().SIZES[ad.size] || [];
-      if (isFullAd(ad)) {
-        if (!emptyForFull(pg2)) { window.BOToast(FULL_NEEDS); return rerender(); }
-        commit(); pg2.items = [{ id: "a" + uid++, kind: "ad", aid: id, x: 0, y: 0, w: K.COLS, h: K.LINES }];
-        D.inbox.ads = D.inbox.ads.filter(s2 => s2 !== id); sel = pg2.items[0].id; window.BOToast(`${ad.name} placed on the whole page.`); return rerender();
-      }
-      // Ads sit low on the page: try from the bottom up, left to right
-      for (const [w, h] of shapes) for (let y = K.LINES - h; y >= (pg2.n === 1 ? 0 : K.HEADER_ROWS); y--) for (let x = 0; x + w <= K.COLS; x += 2) {
-        const cand = { kind: "ad", x, w, y, h };
-        if (fits(pg2, cand)) { commit(); const it = { id: "a" + uid++, aid: id, ...cand }; pg2.items.push(it); D.inbox.ads = D.inbox.ads.filter(s2 => s2 !== id); sel = it.id; window.BOToast(`${ad.name} placed. Drag it to move it.`); return rerender(); }
-      }
-      window.BOToast(`Not enough room for ${ad.name} (${ad.size}) on this page: make a story shorter first.`);
-      return rerender();
-    }
+    if (a === "placeart" && e.target.value) { placeArticle(e.target.value); return rerender(); }
+    if (a === "placead" && e.target.value) { placeAd(e.target.value); return rerender(); }
     if (a === "mtext") return txt("text", 160);
     if (a === "htext") return txt("text", 160);
     if (a === "hnum") { commit(); if (e.target.checked) delete i.noNum; else i.noNum = true; return rerender(); }
@@ -1530,6 +1636,8 @@ window.BOEditor = (() => {
     }
   }
   function onKey(e) {
+    // An Inbox card reached with Tab: Enter or Space places it, as a click does
+    if ((e.key === "Enter" || e.key === " ") && document.activeElement.matches(".ib[role=button]")) { e.preventDefault(); return act(document.activeElement.dataset.a, document.activeElement.dataset.id); }
     if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
     useGrid(page());
     if (document.querySelector(".tour.on")) return;

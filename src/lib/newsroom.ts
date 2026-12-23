@@ -139,15 +139,18 @@ export function movesFor(me: Me, a: Pick<Article, "stage" | "authorId"> & Partia
     const r = RULES[m];
     if (!r.from.includes(a.stage) || !r.roles.includes(me.role)) return false;
     if (m === "submit" || m === "withdraw") return a.authorId === me.id;
-    // Nobody checks, approves or rejects their own article.
+    // Nobody checks, approves or rejects their own article, except an Admin, who may check and approve it (recorded).
     if (m === "check" || m === "approve" || m === "reject") {
-      if (a.authorId === me.id) return false;
+      if (a.authorId === me.id && (m === "reject" || !mayCheckOwn(me))) return false;
       // Four eyes: whoever checked it leaves the approval to someone else. An Admin may still approve (recorded).
       if (m === "approve" && checkedByMe(me, a) && me.role !== "owner") return false;
     }
     return true;
   });
 }
+
+/** An Admin may check and approve what they wrote themselves (decided 2026-12-23); the history names it. */
+export const mayCheckOwn = (me: Pick<Person, "role">) => me.role === "owner";
 
 /** True when this person marked the article as checked. */
 export const checkedByMe = (me: Me, a: Partial<Pick<Article, "checkedBy">>) => !!a.checkedBy && a.checkedBy.id === me.id;

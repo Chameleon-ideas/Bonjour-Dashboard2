@@ -112,6 +112,12 @@ export const defaultDeadlines = (date: string) => ({ adDeadline: shiftDate(date,
 /** An article planned for any day in the week ending on the issue date goes in that issue. */
 export const inIssueWeek = (planned: string, issueDate: string) => !!planned && planned > shiftDate(issueDate, -7) && planned <= issueDate;
 
+/** The papers come out on Thursdays: the first Thursday on or after the date. */
+export const thursdayFrom = (iso: string) => shiftDate(iso, (4 - new Date(iso + "T12:00:00Z").getUTCDay() + 7) % 7);
+
+/** The article was approved after this edition went to the printer: it is not in it, and needs a later one. */
+export const missedEdition = (issue: Pick<Issue, "released">, approvedAt: string) => !!issue.released && approvedAt > issue.released.at;
+
 // ---------- Space estimate, in ad-grid units (one ad column × one agate line) ----------
 const LINES = 200, COLS = 10;
 const AGATE_PER_TEXT_LINE = 12 / 5.04; // 12 pt leading on a 5.04 pt agate line

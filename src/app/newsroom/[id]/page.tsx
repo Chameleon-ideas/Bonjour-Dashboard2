@@ -8,7 +8,9 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move, checkedByMe } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move, checkedByMe, mayCheckOwn } from "@/lib/newsroom";
+import { longDay, today } from "@/components/printUi";
+import { inIssueWeek, printPaper, thursdayFrom, type Issue } from "@/lib/print";
 import { api } from "@/lib/store";
 
 /** Button order in the action bar: turning down and sending back on the left, the step forward always last, on the
@@ -540,6 +542,16 @@ export default function ArticlePage() {
                 {t.planned}
                 <input type="date" disabled={!plan} value={a.planned} onChange={(e) => set({ planned: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
               </label>
+              {plan && (
+                <div className="flex flex-wrap gap-1.5">
+                  <Chip on={a.planned === today()} onClick={() => set({ planned: today() })}>
+                    {lang === "fr" ? "Aujourd'hui" : "Today"}
+                  </Chip>
+                  <Chip on={a.planned === thursdayFrom(today())} onClick={() => set({ planned: thursdayFrom(today()) })}>
+                    {lang === "fr" ? "Prochain journal" : "Next paper"} · {longDay(thursdayFrom(today()), lang)}
+                  </Chip>
+                </div>
+              )}
               <div>
                 <p className="font-medium">{t.channels}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -550,12 +562,13 @@ export default function ArticlePage() {
                   ))}
                 </div>
               </div>
+              {plan && a.planned && a.channels.includes("print") && <PrintEditions planned={a.planned} papers={a.papers} lang={lang} />}
               {(["proofread", "factChecked"] as const).map((k) => (
                 <label key={k} className="flex items-center gap-2">
-                  <input type="checkbox" disabled={!plan || own} checked={a[k]} onChange={(e) => set({ [k]: e.target.checked })} /> {t[k]}
+                  <input type="checkbox" disabled={!plan || (own && !mayCheckOwn(me))} checked={a[k]} onChange={(e) => set({ [k]: e.target.checked })} /> {t[k]}
                 </label>
               ))}
-              {plan && own && <p className="text-xs text-secondary">{t.ownArticle}</p>}
+              {plan && own && !mayCheckOwn(me) && <p className="text-xs text-secondary">{t.ownArticle}</p>}
             </Card>
           )}
 
@@ -620,7 +633,7 @@ export default function ArticlePage() {
                 {a.channels.includes("web") ? <li>{t.willDistribute}</li> : <li>{t.noWeb}</li>}
                 {a.channels.includes("print") && <li>{t.willPrint}</li>}
               </ul>
-              {checkedByMe(me, a) && <p className="text-xs text-warn">{t.ownCheckNote}</p>}
+              {(own || checkedByMe(me, a)) && <p className="text-xs text-warn">{own ? t.ownApproveNote : t.ownCheckNote}</p>}
               {approveNotes.length > 0 && (
                 <div className="rounded-lg bg-warn-tint px-3 py-2 text-xs text-warn">
                   <p className="font-semibold">{t.approveNotes}</p>
@@ -704,6 +717,41 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
   } catch {
     return /^image\/(jpeg|png|webp)$/.test(file.type) ? file : null;
   }
+}
+
+/** Which printed edition the chosen date leads to, for each paper: said while the date is chosen, not found out later. */
+function PrintEditions({ planned, papers, lang }: { planned: string; papers: PaperId[]; lang: "fr" | "en" }) {
+  const [issues, setIssues] = useState<Issue[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void api<{ issues: Issue[] }>("GET", "/api/print/issues").then((r) => live && !r.error && setIssues(r.issues));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!issues) return null;
+  const fr = lang === "fr";
+  const rows = papers.filter((p) => printPaper(p)).map((p) => {
+    const week = issues.filter((i) => i.paper === p && inIssueWeek(planned, i.date)).sort((x, y) => x.date.localeCompare(y.date));
+    const i = week.find((x) => !x.released) ?? week[0];
+    const day = longDay(i?.date ?? thursdayFrom(planned), lang);
+    const say = !i
+      ? { ok: false, text: fr ? `l'édition du ${day} n'est pas encore créée. Elle se crée en un clic dans Éditions, une fois l'article approuvé.` : `the edition of ${day} is not created yet. Create it in one click in Editions once the article is approved.` }
+      : i.released
+        ? { ok: false, text: fr ? `l'édition du ${day} est déjà chez l'imprimeur. Choisissez une date après le ${day} pour la suivante.` : `the edition of ${day} already went to the printer. Choose a date after ${day} for the next one.` }
+        : { ok: true, text: fr ? `édition du ${day}` : `edition of ${day}` };
+    return { p, name: printPaper(p)!.name, ...say };
+  });
+  if (!rows.length) return null;
+  return (
+    <ul className="space-y-1 rounded-lg bg-panel px-3 py-2 text-xs">
+      {rows.map((r) => (
+        <li key={r.p} className={r.ok ? "" : "text-warn"}>
+          <b>{r.name}</b> : {r.text}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** One text with the editors' changes marked: removed words struck through, added words highlighted. */

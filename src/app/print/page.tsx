@@ -4,18 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
-import { btnPrimary, Card, inputCls } from "@/components/ui";
-import { PAGE_COUNTS, PLANNERS, PRINT_PAPERS, printPaper, type Issue } from "@/lib/print";
+import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
+import { inIssueWeek, PAGE_COUNTS, PLANNERS, PRINT_PAPERS, printPaper, thursdayFrom, type Issue } from "@/lib/print";
 import { api } from "@/lib/store";
 
-type Waiting = { id: string; title: string; author: string; planned: string; paper: string; issueDate: string };
-
-/** The next Thursday on or after today: the papers come out on Thursdays. */
-function nextThursday() {
-  const d = new Date(today() + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + ((4 - d.getUTCDay() + 7) % 7));
-  return d.toISOString().slice(0, 10);
-}
+type Waiting = { id: string; title: string; author: string; planned: string; paper: string; issueDate: string; exists: boolean; into: { id: string; date: string } | null };
 
 export default function Issues() {
   const { me, lang } = useNews();
@@ -23,7 +16,7 @@ export default function Issues() {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [error, setError] = useState("");
-  const [f, setF] = useState({ paper: PRINT_PAPERS[0].id as string, date: nextThursday(), pages: PRINT_PAPERS[0].pages });
+  const [f, setF] = useState({ paper: PRINT_PAPERS[0].id as string, date: thursdayFrom(today()), pages: PRINT_PAPERS[0].pages });
   const [busy, setBusy] = useState(false);
   const canPlan = PLANNERS.includes(me.role);
 
@@ -40,24 +33,42 @@ export default function Issues() {
     void load();
   }, [load]);
 
-  // One click: the issue that takes this article (its paper, the Thursday of its publication date), then straight to it.
+  const putIn = (w: Waiting, issue: string) => api("POST", `/api/print/issues/${encodeURIComponent(issue)}/articles`, { article: w.id, add: true });
+
+  /** Creates the edition for this article (its paper, the Thursday of its publication date) with the article in it.
+      Returns an error code, or "". An article dated outside that edition's week is added by name. */
+  async function createWith(w: Waiting) {
+    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate, pages: printPaper(w.paper)!.pages });
+    if (r.error && r.error !== "issueExists") return r.error;
+    if (inIssueWeek(w.planned, w.issueDate)) return "";
+    return (await putIn(w, `${w.paper}-${w.issueDate}`)).error ?? "";
+  }
+
+  // One click, then straight to the edition.
   async function createFor(w: Waiting) {
     setBusy(true);
-    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate, pages: printPaper(w.paper)!.pages });
+    const e = await createWith(w);
     setBusy(false);
-    if (r.error && r.error !== "issueExists") return setError(r.error);
+    if (e) return setError(e);
     window.location.assign(`/print/${w.paper}-${w.issueDate}`);
+  }
+
+  async function addTo(w: Waiting, issue: string) {
+    setBusy(true);
+    const r = await putIn(w, issue);
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    window.location.assign(`/print/${issue}`);
   }
 
   // Every issue the waiting articles need, in one go (an article for three papers needs three issues).
   async function createAll() {
     setBusy(true);
-    const need = [...new Map(waiting.map((w) => [`${w.paper}-${w.issueDate}`, w])).values()];
-    for (const w of need) {
-      const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate, pages: printPaper(w.paper)!.pages });
-      if (r.error && r.error !== "issueExists") {
+    for (const w of toCreate) {
+      const e = await createWith(w);
+      if (e) {
         setBusy(false);
-        return setError(r.error);
+        return setError(e);
       }
     }
     setBusy(false);
@@ -74,6 +85,7 @@ export default function Issues() {
   }
 
   const now = today();
+  const toCreate = waiting.filter((w) => !w.exists);
   const groups = issues && [
     { label: t.upcoming, list: issues.filter((i) => i.date >= now).reverse() },
     { label: t.past, list: issues.filter((i) => i.date < now) },
@@ -95,9 +107,9 @@ export default function Issues() {
             <h2 className="font-semibold">
               {t.waitingTitle} · {waiting.length}
             </h2>
-            {waiting.length > 1 && (
+            {toCreate.length > 1 && (
               <button onClick={() => void createAll()} disabled={busy} className={btnPrimary}>
-                {t.waitingAll(new Set(waiting.map((w) => `${w.paper}-${w.issueDate}`)).size)}
+                {t.waitingAll(new Set(toCreate.map((w) => `${w.paper}-${w.issueDate}`)).size)}
               </button>
             )}
           </div>
@@ -114,9 +126,18 @@ export default function Issues() {
                     · {w.author} · {printPaper(w.paper)?.name}
                   </span>
                 </span>
-                <button onClick={() => void createFor(w)} disabled={busy} className={btnPrimary}>
-                  {t.waitingCreate(printPaper(w.paper)!.name, longDay(w.issueDate, lang))}
-                </button>
+                <span className="flex flex-wrap gap-2">
+                  {w.into && (
+                    <button onClick={() => void addTo(w, w.into!.id)} disabled={busy} className={w.exists ? btnPrimary : btnGhost}>
+                      {t.waitingInto(longDay(w.into.date, lang))}
+                    </button>
+                  )}
+                  {!w.exists && (
+                    <button onClick={() => void createFor(w)} disabled={busy} className={btnPrimary}>
+                      {t.waitingCreate(printPaper(w.paper)!.name, longDay(w.issueDate, lang))}
+                    </button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

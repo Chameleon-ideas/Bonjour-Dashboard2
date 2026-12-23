@@ -11,7 +11,7 @@ Plain notes for the team (and for showing the client). Written 22 Dec 2026; upda
 | **Designer** | Lays out the print pages only: stories, photos, boxes, ads on the page, paper styles, templates, grid, PDF. No newsroom, no ad sales, no publishing. |
 | **Distributor** | Publishes approved articles to the **website** and the **app**, takes them off; sends finished print editions **to the printer**. Sees the pages view-only and can export the PDF. |
 | **Ad sales** | Campaigns, advertisers, print ad bookings. |
-| **Admin** | Everything, and manages the team (Team page: add people, choose their role). Can also write articles: they go through the desk like anyone's, and an editor approves them. |
+| **Admin** | Everything, and manages the team (Team page: add people, choose their role). Can also write articles, and check and approve their own (recorded in the history). |
 
 Everyone starts on **Home**, which shows what is waiting for them.
 
@@ -25,7 +25,8 @@ Everyone starts on **Home**, which shows what is waiting for them.
    - **Reject the article**: write why; the writer sees the reason. It will never be published. An editor can
      bring it back with **Back to the desk** if it was a mistake.
    - **Approve**: the article is ready. Approving does **not** publish it.
-   Nobody checks, approves or rejects their own article, the Admin included.
+   Writers and editors never check or approve their own article. The **Admin** may do both; the history then reads
+   "Approved by its writer (Admin)".
    **Second approver:** whoever clicked **Mark as checked** does not approve it too: another editor does. They see
    "You checked it: another editor approves it". An Admin may still approve what they checked (days with one editor);
    the history then reads "Approved by the person who checked it (Admin)". Changing the words or photos after the
@@ -35,6 +36,11 @@ Everyone starts on **Home**, which shows what is waiting for them.
    choice and **Update**, or **Take off the web and the app**.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for the week of
    its publication date (Print → Editions). The designer or editor places it on the pages.
+   - Next to the publication date, **Today** and **Next paper** fill the date in one click, and a note says which
+     edition it leads to: ready, not created yet, or already at the printer.
+   - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
+     creates the edition for its date.
+   - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.
 5. **Distributor**: when the pages are done, Publishing → Print editions → **Send to the printer**. The pages are then
    locked (nobody can save changes) until the distributor presses **Reopen**.
 
@@ -119,6 +125,12 @@ The page editor works like a simple InDesign. Everything on a page can be select
   before ; : ! ?
 
 **Boxes, ads and more on a page**
+- **Fill an empty space with clicks:** click any space marked **+ Click to fill**, then choose on the right: *Write text
+  here*, *Add a photo*, an article or an ad. No dragging needed (it still works).
+- A **template**'s empty boxes stay on the page until they are filled, also after saving.
+- **Text box**: click it and type on the page. A click elsewhere or Esc keeps the words; ⌘Z undoes. Hold and drag moves
+  the box. To delete it: Esc, then Delete.
+- **Inbox**: click an article or ad to place it on the page shown.
 - **Add to this page**: another article, an ad, a **text box**, a **photo box** or an empty box. Several articles and
   ads can share a page.
 - Text boxes have columns, a title, a border or shading; photo boxes take a photo from the articles or an upload.

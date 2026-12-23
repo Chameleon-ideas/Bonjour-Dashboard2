@@ -7,7 +7,7 @@ import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
 import { alertArticle } from "./email";
 import { after } from "next/server";
-import { canDiscard, canEdit, checkedByMe, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, checkedByMe, mayCheckOwn, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -113,8 +113,8 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
         // The app reads its articles from the websites.
         if (p.channels.includes("app") && !p.channels.includes("web")) throw new InputError("appNeedsWeb");
       }
-      // Ticks are the checker's word, so not on one's own article.
-      if (a.authorId !== me.id) {
+      // Ticks are the checker's word, so not on one's own article (an Admin may).
+      if (a.authorId !== me.id || mayCheckOwn(me)) {
         if (i.proofread !== undefined) p.proofread = i.proofread === true;
         if (i.factChecked !== undefined) p.factChecked = i.factChecked === true;
       }
@@ -144,8 +144,8 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
     const back = move === "return" || move === "reopen" || move === "restore";
     return {
       stage: target(move),
-      // An Admin approving what they checked themselves: allowed, and named as such in the history
-      history: log(a, me, move === "approve" && checkedByMe(me, a) ? "approveOwnCheck" : move),
+      // An Admin approving what they wrote or checked themselves: allowed, and named as such in the history
+      history: log(a, me, move !== "approve" ? move : a.authorId === me.id ? "approveOwn" : checkedByMe(me, a) ? "approveOwnCheck" : move),
       ...(move === "check" ? { checkedBy: { id: me.id, name: me.name, at: now() } } : {}),
       ...(back ? { proofread: false, factChecked: false, checkedBy: null } : {}),
       // Approving makes it ready: the distributor then publishes it (website, app); print takes it into its issue.

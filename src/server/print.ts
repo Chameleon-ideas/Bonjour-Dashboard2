@@ -16,7 +16,9 @@ import {
   isIsoDate,
   pageArea,
   printPaper,
+  missedEdition,
   shiftDate,
+  thursdayFrom,
   storyArea,
   type AdPosition,
   type Issue,
@@ -45,26 +47,33 @@ const may = (me: Person, roles: readonly string[]) => {
 
 // ---------- Issues ----------
 
-/** The papers come out on Thursdays: the first Thursday on or after the date. */
-export const thursdayFrom = (iso: string) => {
-  const d = new Date(iso + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + ((4 - d.getUTCDay() + 7) % 7));
-  return d.toISOString().slice(0, 10);
-};
+/** When the article was last approved ("" if the history does not say). */
+const approvedAt = (a: Article) => [...(a.history ?? [])].reverse().find((h) => h.move.startsWith("approve"))?.at ?? "";
 
 export async function listIssues() {
   await requireArea("print");
   const issues = (await (await col("printIssues")).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as Issue);
-  // Approved for print but in no issue yet (none exists for its paper and date): each with the issue that would take it,
-  // so the Issues page can offer it in one click instead of leaving the article nowhere.
+  // Approved for print but in no edition of its paper: none exists for its date, or that one had already gone to the
+  // printer. Each comes with the open edition that can take it (`into`) and the one to create (`issueDate`), so the
+  // Editions page offers both in one click instead of leaving the article nowhere.
   const today = new Date().toISOString().slice(0, 10);
   const waiting = (await (await col("articles")).where("stage", "==", "approved").get()).docs
     .map((d) => ({ ...d.data(), id: d.id }) as Article)
-    .filter((a) => !a.deletedAt && a.channels.includes("print") && !issues.some((i) => (i.added ?? []).includes(a.id)))
+    .filter((a) => !a.deletedAt && a.channels.includes("print"))
     .flatMap((a) =>
-      a.papers
-        .filter((p) => printPaper(p) && !issues.some((i) => i.paper === p && inIssueWeek(a.planned, i.date)))
-        .map((p) => ({ id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, paper: p, issueDate: thursdayFrom(a.planned && a.planned > today ? a.planned : today) })),
+      a.papers.filter((p) => printPaper(p)).flatMap((p) => {
+        const mine = issues.filter((i) => i.paper === p);
+        if (mine.some((i) => (i.added ?? []).includes(a.id) || (inIssueWeek(a.planned, i.date) && !missedEdition(i, approvedAt(a))))) return [];
+        const from = a.planned && a.planned > today ? a.planned : today;
+        const open = mine.filter((i) => !i.released && i.date >= from).sort((x, y) => x.date.localeCompare(y.date))[0];
+        let issueDate = thursdayFrom(from);
+        while (mine.some((i) => i.date === issueDate && i.released)) issueDate = shiftDate(issueDate, 7);
+        return [{
+          id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, paper: p, issueDate,
+          exists: mine.some((i) => i.date === issueDate),
+          into: open ? { id: open.id, date: open.date } : null,
+        }];
+      }),
     )
     .sort((x, y) => x.issueDate.localeCompare(y.issueDate) || x.paper.localeCompare(y.paper))
     .slice(0, 100);
@@ -177,7 +186,7 @@ export async function getIssue(id: string) {
     .filter((a) =>
       (issue.added ?? []).includes(a.id)
         ? ["approved", "selected", "checked"].includes(a.stage)
-        : inIssueWeek(a.planned, issue.date) && (a.stage === "approved" ? a.channels.includes("print") : ["selected", "checked"].includes(a.stage)),
+        : inIssueWeek(a.planned, issue.date) && (a.stage === "approved" ? a.channels.includes("print") && !missedEdition(issue, approvedAt(a)) : ["selected", "checked"].includes(a.stage)),
     )
     .sort((a, b) => (a.stage === b.stage ? a.planned.localeCompare(b.planned) : a.stage === "approved" ? -1 : 1))
     .map((a) => ({
