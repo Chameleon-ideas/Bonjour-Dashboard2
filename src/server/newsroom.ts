@@ -107,6 +107,10 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
         if (i.planned !== "" && !ISO.test(String(i.planned))) throw new InputError("planned");
         p.planned = String(i.planned);
       }
+      if (i.webDate !== undefined) {
+        if (i.webDate !== "" && !ISO.test(String(i.webDate))) throw new InputError("planned");
+        p.webDate = String(i.webDate);
+      }
       if (i.channels !== undefined) {
         if (!Array.isArray(i.channels)) throw new InputError("channels");
         p.channels = CHANNELS.filter((c) => (i.channels as unknown[]).includes(c)) as Channel[];

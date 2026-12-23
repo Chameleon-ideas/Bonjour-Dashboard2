@@ -405,7 +405,7 @@ window.BOEditor = (() => {
     const sids = [...new Set(pg.items.filter(i => i.kind === "frame").map(i => i.sid))];
     sids.forEach(sid => {
       const f = fitStory(sid); if (!f || f.fr[f.fr.length - 1].p !== pg) return;
-      if (f.fit === "over") iss.push({ sev: "bad", id: f.fr[f.fr.length - 1].i.id, text: `“${f.st.title}” is ${f.diff} words over` });
+      if (f.fit === "over") iss.push({ sev: "bad", id: f.fr[f.fr.length - 1].i.id, text: `“${f.st.title}” is ${f.diff} words over`, over: sid, room: nextPages(f).some(p => firstFree(p)) });
       if (f.fit === "short") iss.push({ sev: "warn", id: f.fr[0].i.id, text: `“${f.st.title}” is ${-f.diff} words short` });
     });
     pg.items.filter(i => i.kind === "ad").forEach(i => { const a = adOf(i.aid); if (a.colour && !pg.colour) iss.push({ sev: "bad", id: i.id, text: `${a.name}: colour ad on a black & white page` }); });
@@ -667,7 +667,7 @@ window.BOEditor = (() => {
       const p = page(), iss = pageIssues(p);
       const stories = new Set(p.items.filter(x => x.kind === "frame").map(x => x.sid)).size, ads = p.items.filter(x => x.kind === "ad").length;
       return `<div class="in-h"><p class="in-k">Page</p><h3>Page ${p.n}</h3><p class="in-s">${p.colour ? "Colour (plate page)" : "Black & white"} · ${stories} stor${stories === 1 ? "y" : "ies"} · ${ads} ad${ads === 1 ? "" : "s"}</p></div>
-        <div class="in-sec"><p class="in-t">Problems on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="in-ok">No problems. Ready to approve.</p>'}</div>
+        <div class="in-sec"><p class="in-t">Problems on this page</p>${iss.length ? `<ul class="iss">${iss.map(x => `<li class="${x.sev}"${x.id ? ` data-sel="${x.id}"` : ""}>${esc(x.text)}${x.over && !RO() ? `<div class="fixes">${x.room ? `<button class="mini primary" data-a="pdfcont" data-id="${esc(x.over)}" title="The words that don't fit go into the empty space of the other pages">Continue on next pages</button>` : ""}<button class="mini" data-a="trimof" data-id="${esc(x.over)}" title="Print only what fits, and send readers to the website for the rest. The article itself is not changed.">Trim to fit</button></div>` : ""}</li>`).join("")}</ul>` : '<p class="in-ok">No problems. Ready to approve.</p>'}</div>
         ${gridSec(p)}
         <div class="in-act"><button class="mini primary" data-a="approve">${p.approved ? "Approved ✓" : `Approve page ${p.n}`}</button></div>
         <div class="in-sec"><p class="in-t">Add to this page</p>
@@ -1457,6 +1457,7 @@ window.BOEditor = (() => {
       case "clearok": { const c = clearing; clearing = null; if (c) putFull(c.aid, D.pages[c.n - 1], c.from ? D.pages[c.from - 1] : null, true); break; }
       case "pdfclose": exporting = false; break;
       case "pdfcont": continueAuto(val); break;
+      case "trimof": trimToFit(val); break;
       case "save": if (R() && !R().saving) { const p = R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }); rerender(); p.then(rerender); } return;
       case "tplapply": {
         const t = tplOf(tplPick); if (!t) return;

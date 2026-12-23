@@ -6,6 +6,7 @@ import { StageTag, useNews } from "@/components/Newsroom";
 import { Card, Chip } from "@/components/ui";
 import { addDays, surface, SURFACES, todayIso } from "@/lib/data";
 import { DICTS, fmtDate } from "@/lib/i18n";
+import { onlineDate } from "@/lib/newsroom";
 import type { ArticleRow } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
@@ -45,12 +46,12 @@ export default function Schedule() {
   const approved = pool.filter((a) => a.stage === "approved");
   const attention = approved.filter((a) => a.heldBack || states(a).some((s) => s === "error" || s === "offline"));
   const rest = approved.filter((a) => !attention.includes(a));
-  const scheduled = rest.filter((a) => a.planned > today || states(a).includes("scheduled")).sort((a, b) => a.planned.localeCompare(b.planned));
-  const published = rest.filter((a) => !scheduled.includes(a)).sort((a, b) => b.planned.localeCompare(a.planned)).slice(0, 40);
+  const scheduled = rest.filter((a) => onlineDate(a) > today || states(a).includes("scheduled")).sort((a, b) => onlineDate(a).localeCompare(onlineDate(b)));
+  const published = rest.filter((a) => !scheduled.includes(a)).sort((a, b) => onlineDate(b).localeCompare(onlineDate(a))).slice(0, 40);
   const pending = pool
     .filter((a) => ["submitted", "selected", "checked"].includes(a.stage))
     .sort((a, b) => (a.planned || "9999").localeCompare(b.planned || "9999") || a.updatedAt.localeCompare(b.updatedAt));
-  const days = [...new Set(scheduled.map((a) => a.planned))];
+  const days = [...new Set(scheduled.map(onlineDate))];
 
   const row = (a: ArticleRow, extra?: React.ReactNode) => (
     <li key={a.id}>
@@ -124,7 +125,7 @@ export default function Schedule() {
         days.map((d) => (
           <div key={d} className="border-b border-rule py-2 last:border-0">
             <h3 className="pt-1 text-sm font-semibold uppercase tracking-wide text-secondary">{d ? day(d) : t.noDate}</h3>
-            <ul className="divide-y divide-rule">{scheduled.filter((a) => a.planned === d).map((a) => row(a))}</ul>
+            <ul className="divide-y divide-rule">{scheduled.filter((a) => onlineDate(a) === d).map((a) => row(a))}</ul>
           </div>
         )),
       )}
@@ -134,7 +135,7 @@ export default function Schedule() {
         pending.length,
         <ul className="divide-y divide-rule">{pending.map((a) => row(a, <> · {a.planned ? day(a.planned) : t.noDate} · {t.waiting(ago(a.updatedAt))}</>))}</ul>,
       )}
-      {section(t.sPublished, t.sPublishedHint, published.length, <ul className="divide-y divide-rule">{published.map((a) => row(a, a.planned ? <> · {day(a.planned)}</> : null))}</ul>)}
+      {section(t.sPublished, t.sPublishedHint, published.length, <ul className="divide-y divide-rule">{published.map((a) => row(a, onlineDate(a) ? <> · {day(onlineDate(a))}</> : null))}</ul>)}
     </>
   );
 }

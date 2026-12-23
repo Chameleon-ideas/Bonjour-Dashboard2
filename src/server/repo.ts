@@ -412,6 +412,7 @@ export async function createCampaign(i: CampaignInput) {
   } else {
     tag = String(i.tag ?? "").trim().slice(0, 5000);
     if (!tag) throw new InputError("tag");
+    if (!/<[a-z]/i.test(tag)) throw new InputError("notTag");
   }
 
   const id = newId(i.advertiserId);

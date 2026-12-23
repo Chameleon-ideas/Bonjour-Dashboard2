@@ -1,5 +1,5 @@
 import "server-only";
-import { publishedTo, PUBLISHERS, type Article, type Channel } from "@/lib/newsroom";
+import { isOnline, onlineDate, publishedTo, PUBLISHERS, type Article, type Channel } from "@/lib/newsroom";
 import { ontarioToday, printPaper, type Issue } from "@/lib/print";
 import { connectedPapers, releaseArticle } from "./release";
 import { db, validId } from "./db";
@@ -27,6 +27,8 @@ export async function listPublishing() {
     papers: a.papers,
     category: a.category,
     planned: a.planned,
+    /** The day it goes online, when it is not the newspaper's. */
+    onlineOn: onlineDate(a) === a.planned ? "" : onlineDate(a),
     words: a.words,
     photo: a.media[0]?.file ?? "",
     /** What the desk asked for at approval. */
@@ -62,7 +64,8 @@ export async function listPublishing() {
     .sort((a, b) => a.date.localeCompare(b.date) || a.paper.localeCompare(b.paper));
   return {
     toPublish: rows.filter((r) => !r.published.length && !r.heldBack && r.asked.some((c) => c !== "print")),
-    published: rows.filter((r) => r.published.length || r.heldBack),
+    published: rows.filter((r) => (r.published.length || r.heldBack) && isOnline(r)),
+    notOnline: rows.filter((r) => (r.published.length || r.heldBack) && !isOnline(r)),
     printOnly: rows.filter((r) => !r.published.length && !r.heldBack && !r.asked.some((c) => c !== "print")),
     issues: printIssues,
     connected: connectedPapers(),

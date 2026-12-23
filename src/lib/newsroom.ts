@@ -66,6 +66,8 @@ export interface Article {
   channels: Channel[];
   /** The day it should come out, YYYY-MM-DD, or "". */
   planned: string;
+  /** Printed and online: the day it goes online when that is not the newspaper's day, YYYY-MM-DD, or "". */
+  webDate?: string;
   proofread: boolean;
   factChecked: boolean;
   notes: Note[];
@@ -114,6 +116,10 @@ export const PUBLISHERS: Role[] = ["distributor", "owner"];
 /** Where an approved article is published online: what the distributor chose, or (approved before the distributor
     role existed) what the desk chose at approval. */
 export const publishedTo = (a: Pick<Article, "distributed" | "channels">): Channel[] => (a.distributed ?? a.channels).filter((c) => c !== "print");
+/** The day it goes online: its own online date when it is also printed, otherwise its publication date. */
+export const onlineDate = (a: Pick<Article, "channels" | "planned" | "webDate">) => (a.channels.includes("print") && a.webDate) || a.planned;
+/** On at least one paper's website, or set to appear there: "published" to a site that is not connected is not online. */
+export const isOnline = (a: Pick<Article, "releases">) => Object.values(a.releases ?? {}).some((r) => r?.state === "published" || r?.state === "scheduled");
 const LEAD = DESK;
 type Me = Pick<Person, "id" | "role">;
 

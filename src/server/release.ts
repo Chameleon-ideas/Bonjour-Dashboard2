@@ -1,6 +1,7 @@
 import "server-only";
-import { SURFACES, todayIso, type PaperId } from "@/lib/data";
-import { publishedTo, type Article, type Release } from "@/lib/newsroom";
+import { SURFACES, type PaperId } from "@/lib/data";
+import { onlineDate, publishedTo, type Article, type Release } from "@/lib/newsroom";
+import { ontarioToday } from "@/lib/print";
 import { db, readFile } from "./db";
 
 // Publishing approved articles to the papers' WordPress sites, and so to the
@@ -110,14 +111,37 @@ async function uploadPhotos(site: Site, a: Article, known: Record<string, number
   return { ids, urls };
 }
 
+/** A subheading, as on the printed page (`kinds` in public/typeset.js): a short line on its own inside the story,
+ * without a sentence's end, with a paragraph under it. Lines of a list (one after the other) are not. */
+function isSubhead(lines: string[], k: number) {
+  const row = (x: string | undefined) => !!x && x.length <= 100 && !/[.!?…]$/.test(x);
+  const x = lines[k];
+  if (k === 0 || k + 1 >= lines.length || (row(x) && (row(lines[k - 1]) || row(lines[k + 1])))) return false;
+  return x.length <= 70 && x.split(/\s+/).length <= 9 && !/[.,;:!?…»"”)]$/.test(x);
+}
+
 /** The post's HTML. The first paragraph is the writer's name: that is how the
  * papers' own posts carry a byline, and how the app finds it. */
 function content(a: Article, urls: Record<string, string>) {
-  const paras = a.body
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`);
+  const groups = a.body.split(/\n\s*\n/).map((p) => p.split("\n").map((x) => x.trim()).filter(Boolean)).filter((g) => g.length);
+  const lines = groups.flat();
+  let k = 0;
+  const paras = groups.flatMap((g) => {
+    const out: string[] = [];
+    let run: string[] = [];
+    const flush = () => {
+      if (run.length) out.push(`<p>${run.map(esc).join("<br>")}</p>`);
+      run = [];
+    };
+    for (const x of g) {
+      if (isSubhead(lines, k++)) {
+        flush();
+        out.push(`<h3>${esc(x)}</h3>`);
+      } else run.push(x);
+    }
+    flush();
+    return out;
+  });
   const extra = a.media.slice(1).filter((m) => urls[m.file]).map((m) => {
     const cap = [m.caption, m.credit].filter(Boolean).join(" · ");
     return `<figure class="wp-block-image"><img src="${esc(urls[m.file])}" alt="${esc(m.caption)}">${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>`;
@@ -128,13 +152,14 @@ function content(a: Article, urls: Record<string, string>) {
 async function publishOne(site: Site, a: Article, before: Release | undefined): Promise<Release> {
   const { ids, urls } = await uploadPhotos(site, a, before?.media ?? {});
   const cat = await categoryId(site, a.category);
-  const future = a.planned > todayIso();
+  const day = onlineDate(a);
+  const future = day > ontarioToday();
   const post = {
     title: a.title,
     excerpt: a.summary,
     content: content(a, urls),
     status: "publish", // with a future date WordPress makes it "scheduled" itself
-    ...(future ? { date: `${a.planned}T06:00:00` } : {}),
+    ...(future ? { date: `${day}T06:00:00` } : {}),
     ...(cat ? { categories: [cat] } : {}),
     featured_media: a.media[0] ? (ids[a.media[0].file] ?? 0) : 0,
   };

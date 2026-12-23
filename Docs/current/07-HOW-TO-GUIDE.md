@@ -32,14 +32,15 @@ Everyone starts on **Home**, which shows what is waiting for them.
    the history then reads "Approved by the person who checked it (Admin)". Changing the words or photos after the
    check sends the article back to Selected, to be checked again.
 3. **Distributor**: Publishing → **To publish**. Each approved article shows what the desk asked for; tick
-   **Website** and/or **App** (the app needs the website) and press **Publish**. Under **Published**: change the
+   **Website** and/or **App** (the app needs the website) and press **Publish**. Under **Online or scheduled**: change the
    choice and **Update**, or **Take off the web and the app**.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for the week of
    its publication date (Print → Editions). The designer or editor places it on the pages.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
      its text and photos (designer and distributor too).
-   - Next to the publication date, **Today** and **Next paper** fill the date in one click, and a note says which
-     edition it leads to: ready, not created yet, or already at the printer.
+   - For a printed article, pick the newspaper under **Which newspaper?** (the next Thursdays). ✓ ready, ○ the edition must
+     be created on the Editions page, ✕ too late: click the date offered. If it also goes online, **Goes online on** can be
+     another day; otherwise it goes online the day of the newspaper.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
    - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.

@@ -8,7 +8,7 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move, checkedByMe, mayCheckOwn } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, checkedByMe, mayCheckOwn } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
 import { inIssueWeek, printPaper, thursdayFrom, type Issue, shiftDate } from "@/lib/print";
 import { api } from "@/lib/store";
@@ -583,31 +583,51 @@ export default function ArticlePage() {
           {a.stage !== "draft" && a.stage !== "returned" && (
             <Card className="space-y-3">
               <p className="font-semibold">{t.desk}</p>
-              <label id="f-planned" className="block font-medium">
-                {t.planned}
-                <input type="date" disabled={!plan} value={a.planned} onChange={(e) => set({ planned: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
-              </label>
-              {plan && (
-                <div className="flex flex-wrap gap-1.5">
-                  <Chip on={a.planned === today()} onClick={() => set({ planned: today() })}>
-                    {lang === "fr" ? "Aujourd'hui" : "Today"} · {longDay(today(), lang)}
-                  </Chip>
-                  <Chip on={a.planned === thursdayFrom(today())} onClick={() => set({ planned: thursdayFrom(today()) })}>
-                    {lang === "fr" ? "Prochain journal" : "Next paper"} · {longDay(thursdayFrom(today()), lang)}
-                  </Chip>
-                </div>
-              )}
               <div id="f-channels">
                 <p className="font-medium">{t.channels}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {CHANNELS.map((c) => (
-                    <Chip key={c} disabled={!plan} on={a.channels.includes(c)} onClick={() => set({ channels: flipChannel(a.channels, c) })}>
+                    <Chip key={c} disabled={!plan} on={a.channels.includes(c)} onClick={() => set(withChannels(a, flipChannel(a.channels, c)))}>
                       {t.channel[c]}
                     </Chip>
                   ))}
                 </div>
               </div>
-              {plan && a.planned && a.channels.includes("print") && <PrintEditions planned={a.planned} papers={a.papers} lang={lang} onDate={(planned) => set({ planned })} />}
+              <div id="f-planned" className="space-y-3">
+                {a.channels.includes("print") ? (
+                  <>
+                    <WhichPaper planned={a.planned} papers={a.papers} lang={lang} disabled={!plan} onDate={(planned) => set({ planned })} />
+                    {a.channels.includes("web") && a.planned && (
+                      <label className="block font-medium">
+                        {lang === "fr" ? "En ligne le" : "Goes online on"}
+                        <input type="date" disabled={!plan} value={onlineDate(a)} onChange={(e) => set({ webDate: e.target.value === a.planned ? "" : e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
+                      </label>
+                    )}
+                    {plan && a.channels.includes("web") && a.planned && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <Chip on={onlineDate(a) === today()} onClick={() => set({ webDate: today() === a.planned ? "" : today() })}>
+                          {lang === "fr" ? "Aujourd'hui" : "Today"}
+                        </Chip>
+                        <Chip on={onlineDate(a) === a.planned && a.planned !== today()} onClick={() => set({ webDate: "" })}>
+                          {lang === "fr" ? "Le jour du journal" : "Same day as the newspaper"}
+                        </Chip>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <label className="block font-medium">
+                      {t.planned}
+                      <input type="date" disabled={!plan} value={a.planned} onChange={(e) => set({ planned: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
+                    </label>
+                    {plan && (
+                      <Chip on={a.planned === today()} onClick={() => set({ planned: today() })}>
+                        {lang === "fr" ? "Aujourd'hui" : "Today"}
+                      </Chip>
+                    )}
+                  </>
+                )}
+              </div>
               <div id="f-checks" className="space-y-3">
               {(["proofread", "factChecked"] as const).map((k) => (
                 <label key={k} className="flex items-center gap-2">
@@ -745,7 +765,7 @@ export default function ArticlePage() {
 }
 
 /** The fields a person fills in, apart from the photos: kept when an answer comes back while they type. */
-const typed = (x: Article) => ({ title: x.title, summary: x.summary, body: x.body, category: x.category, papers: x.papers, planned: x.planned, channels: x.channels, proofread: x.proofread, factChecked: x.factChecked });
+const typed = (x: Article) => ({ title: x.title, summary: x.summary, body: x.body, category: x.category, papers: x.papers, planned: x.planned, webDate: x.webDate ?? "", channels: x.channels, proofread: x.proofread, factChecked: x.factChecked });
 
 /** The photo, at most 3000 px on its long side, as JPEG under 3.5 MB. Small JPEG, PNG and WebP files go as they are. null: not a picture the browser can read. */
 async function shrinkPhoto(file: File): Promise<Blob | null> {
@@ -770,9 +790,17 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
   }
 }
 
-/** Which printed edition the chosen date leads to, for each paper: said while the date is chosen, not found out later. */
-function PrintEditions({ planned, papers, lang, onDate }: { planned: string; papers: PaperId[]; lang: "fr" | "en"; onDate: (date: string) => void }) {
+/** Channels changed: the separate online date only means something while the article is both printed and online.
+    Taken out of print, it keeps the day it was going online. */
+const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
+  if (channels.includes("print") && channels.includes("web")) return { channels };
+  return { channels, webDate: "", ...(channels.includes("web") ? { planned: onlineDate(a) } : {}) };
+};
+
+/** "Which newspaper?": the next Thursdays, and one short line saying where that leads for the article's papers. */
+function WhichPaper({ planned, papers, lang, disabled, onDate }: { planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [other, setOther] = useState(false);
   useEffect(() => {
     let live = true;
     void api<{ issues: Issue[] }>("GET", "/api/print/issues").then((r) => live && !r.error && setIssues(r.issues));
@@ -780,48 +808,70 @@ function PrintEditions({ planned, papers, lang, onDate }: { planned: string; pap
       live = false;
     };
   }, []);
-  if (!issues) return null;
   const fr = lang === "fr";
-  const rows = papers.filter((p) => printPaper(p)).map((p) => {
-    const week = issues.filter((i) => i.paper === p && inIssueWeek(planned, i.date)).sort((x, y) => x.date.localeCompare(y.date));
-    const i = week.find((x) => !x.released) ?? week[0];
-    const day = longDay(i?.date ?? thursdayFrom(planned), lang);
-    // Too late for this one: the first Thursday after it whose edition is still open
-    let next = "";
-    if (i?.released) {
-      next = shiftDate(thursdayFrom(i.date), i.date === thursdayFrom(i.date) ? 7 : 0);
-      while (issues.some((x) => x.paper === p && x.date === next && x.released)) next = shiftDate(next, 7);
-    }
-    const text = !i
-      ? fr ? `journal du ${day}. Son édition reste à créer (page Éditions), une fois l'article approuvé.` : `${day} newspaper. Its edition still has to be created (Editions page), once the article is approved.`
-      : i.released
-        ? fr ? `trop tard pour le journal du ${day}, déjà envoyé à l'imprimeur.` : `too late for the ${day} newspaper, already sent to the printer.`
-        : fr ? `journal du ${day}` : `${day} newspaper`;
-    return { p, name: printPaper(p)!.name, mark: !i ? "○" : i.released ? "✕" : "✓", late: !!i?.released, next, text };
-  });
-  if (!rows.length) return null;
-  const last = thursdayFrom(planned);
+  const first = thursdayFrom(today());
+  const chosen = planned && thursdayFrom(planned);
+  const days = [...new Set([first, shiftDate(first, 7), shiftDate(first, 14), ...(chosen ? [chosen] : [])])].sort();
+  const printed = papers.filter((p) => printPaper(p));
+  const where = (p: PaperId, date: string) => {
+    const week = (issues ?? []).filter((i) => i.paper === p && inIssueWeek(date, i.date)).sort((x, y) => x.date.localeCompare(y.date));
+    return week.find((x) => !x.released) ?? week[0];
+  };
+  const name = (p: PaperId) => {
+    const i = where(p, planned);
+    // An edition on another day than the Thursday chosen is said, not hidden
+    return printPaper(p)!.name + (i && i.date !== chosen ? ` (${longDay(i.date, lang)})` : "");
+  };
+  const list = (ps: PaperId[]) => ps.map(name).join(", ");
+  const late = printed.filter((p) => where(p, planned)?.released);
+  const none = printed.filter((p) => !where(p, planned));
+  const ready = printed.filter((p) => !late.includes(p) && !none.includes(p));
+  // Too late: the first Thursday after it that is still open for every paper
+  let next = "";
+  if (late.length && chosen) {
+    next = shiftDate(chosen, 7);
+    while (printed.some((p) => where(p, next)?.released)) next = shiftDate(next, 7);
+  }
   return (
-    <div className="space-y-2 rounded-lg bg-panel px-3 py-2 text-xs">
-      <p className="font-semibold">{fr ? "Cet article ira dans :" : "This article will go in:"}</p>
-      <ul className="space-y-1.5">
-        {rows.map((r) => (
-          <li key={r.p} className={r.late ? "text-warn" : ""}>
-            {r.mark} <b>{r.name}</b> : {r.text}
-            {r.next && (
-              <button type="button" onClick={() => onDate(r.next)} className="ml-1 font-semibold underline">
-                {fr ? `Choisir le ${longDay(r.next, lang)}` : `Use ${longDay(r.next, lang)}`}
-              </button>
-            )}
-          </li>
+    <div className="space-y-2">
+      <p className="font-medium">{fr ? "Quel journal ?" : "Which newspaper?"}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {days.map((d) => (
+          <Chip key={d} disabled={disabled} on={d === chosen} onClick={() => (setOther(false), onDate(d))}>
+            {longDay(d, lang)}
+          </Chip>
         ))}
-      </ul>
-      {rows.some((r) => r.next) && rows.length > 1 && <p className="text-secondary">{fr ? "Changer la date la change pour tous les journaux." : "Changing the date changes it for all the papers."}</p>}
-      <p className="text-secondary">
-        {fr
-          ? `Les journaux paraissent le jeudi. Celui du ${longDay(last, lang)} prend les articles datés du ${longDay(shiftDate(last, -6), lang)} au ${longDay(last, lang)}.`
-          : `Newspapers come out on Thursdays. The ${longDay(last, lang)} paper takes articles dated ${longDay(shiftDate(last, -6), lang)} to ${longDay(last, lang)}.`}
-      </p>
+        {!disabled && !other && (
+          <button type="button" onClick={() => setOther(true)} className="px-1 text-xs font-semibold underline">
+            {fr ? "Autre date…" : "Another date…"}
+          </button>
+        )}
+      </div>
+      {other && !disabled && <input type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
+      {issues && planned && printed.length > 0 && (
+        <div className="space-y-1 text-xs">
+          {ready.length > 0 && (
+            <p className="text-good">
+              ✓ {ready.length === printed.length && ready.length > 1 && !ready.some((p) => where(p, planned)!.date !== chosen) ? (fr ? `Prêt pour les ${ready.length} journaux` : `Ready for all ${ready.length} papers`) : `${fr ? "Prêt pour" : "Ready for"} ${list(ready)}`}
+            </p>
+          )}
+          {none.length > 0 && (
+            <p className="text-secondary">
+              ○ {list(none)} : {fr ? "édition à créer dans la page Éditions" : "create this edition on the Editions page"}
+            </p>
+          )}
+          {late.length > 0 && (
+            <p className="text-warn">
+              ✕ {list(late)} : {fr ? "trop tard, déjà envoyé à l'imprimeur" : "too late, already sent to the printer"}
+              {!disabled && (
+                <button type="button" onClick={() => (setOther(false), onDate(next))} className="ml-1 font-semibold underline">
+                  {fr ? `Choisir le ${longDay(next, lang)}` : `Use ${longDay(next, lang)}`}
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

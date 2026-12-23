@@ -18,6 +18,9 @@ function sizeFromTag(tag: string): { w: number; h: number } | null {
   return w && h ? { w: Number(w[1]), h: Number(h[1]) } : null;
 }
 
+/** Ad code is HTML; ordinary words are not. */
+const isCode = (tag: string) => /<[a-z]/i.test(tag);
+
 const fits = (w: number, h: number, s: Slot) => w <= s.width && h <= s.height;
 const cutPct = (w: number, h: number, s: Slot) => Math.round((1 - (Math.min(w, s.width) * Math.min(h, s.height)) / (w * h)) * 100);
 
@@ -59,6 +62,7 @@ export default function PlaceAd() {
 
   function switchMode(m: Mode) {
     setMode(m);
+    setError(null);
     if (m === "tag" && hasApp) {
       setPapers((ps) => ps.filter((p) => p !== "app"));
       setAppNotice(true);
@@ -117,7 +121,8 @@ export default function PlaceAd() {
   async function save() {
     setError(null);
     setSaved(null);
-    if (!size) return setError(mode === "image" ? "file" : "tag");
+    if (!size) return setError(mode === "image" ? "file" : !tag.trim() ? "tag" : isCode(tag) ? "tagSize" : "notTag");
+    if (mode === "tag" && !isCode(tag)) return setError("notTag");
     const f = new FormData();
     f.set("advertiserId", advId);
     f.set("name", name);
@@ -182,14 +187,7 @@ export default function PlaceAd() {
 
           <div>
             <h2 className="text-sm font-semibold">{t.place.creative}</h2>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Chip on={mode === "image"} onClick={() => switchMode("image")}>
-                {t.place.upload}
-              </Chip>
-              <Chip on={mode === "tag"} onClick={() => switchMode("tag")}>
-                {t.place.tag}
-              </Chip>
-            </div>
+            {mode === "tag" && <p className="mt-1 text-sm text-secondary">{t.place.codeHint}</p>}
             {mode === "tag" ? (
               <textarea
                 value={tag}
@@ -233,6 +231,9 @@ export default function PlaceAd() {
             <p className="mt-2 text-sm text-secondary">
               {t.place.detected} <span className="tabular font-semibold text-ink">{size ? `${size.w} × ${size.h}` : "—"}</span>
             </p>
+            <button type="button" onClick={() => switchMode(mode === "tag" ? "image" : "tag")} className="mt-1 text-sm font-semibold underline">
+              {mode === "tag" ? t.place.useImage : t.place.haveCode}
+            </button>
           </div>
 
           <div>
@@ -244,7 +245,7 @@ export default function PlaceAd() {
                 </Chip>
               ))}
             </div>
-            {mode === "tag" && <p className="mt-2 text-xs text-secondary">{t.place.appNeedsImage}</p>}
+            {mode === "tag" && !appNotice && <p className="mt-2 text-xs text-secondary">{t.place.appNeedsImage}</p>}
             {appNotice && mode === "tag" && <p className="mt-2 rounded-lg bg-panel p-3 text-sm text-secondary">{t.place.appTagBlocked}</p>}
           </div>
 

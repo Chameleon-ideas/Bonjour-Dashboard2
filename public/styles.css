@@ -424,6 +424,7 @@ body.editor-mode .page{display:block;height:100vh}
 .iss{list-style:none;display:flex;flex-direction:column;gap:6px}
 .iss li{padding:7px 9px;border-radius:6px;background:var(--c2);border-left:3px solid #d9a514;font-size:12.5px;cursor:default}
 .iss li.bad{border-left-color:#e0574b}
+.iss .fixes{margin-top:7px}
 .iss li[data-sel]{cursor:pointer}
 .iss li[data-sel]:hover{background:var(--c3)}
 .warnline{color:#ff8a7e;font-size:12px}

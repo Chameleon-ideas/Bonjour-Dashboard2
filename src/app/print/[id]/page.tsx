@@ -193,10 +193,12 @@ export default function IssuePlan() {
             <label className="grid gap-1">
               {t.adDeadline}
               <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.adDeadline} max={issue.date} onChange={(e) => setForm({ ...form, adDeadline: e.target.value })} />
+              <span className="mt-1 block text-xs font-normal text-secondary">{t.adDeadlineHint}</span>
             </label>
             <label className="grid gap-1">
               {t.printerDeadline}
               <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.printerDeadline} max={issue.date} onChange={(e) => setForm({ ...form, printerDeadline: e.target.value })} />
+              <span className="mt-1 block text-xs font-normal text-secondary">{t.printerDeadlineHint}</span>
             </label>
             <label className="grid gap-1">
               {t.notes}
