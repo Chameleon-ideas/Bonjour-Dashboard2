@@ -1,13 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPosition } from "@/lib/print";
+import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
 import { api } from "@/lib/store";
 
+type Ad = PrintAd & { places: Record<string, AdPlace> };
+const PLACE_CLS: Record<AdPlace["state"], string> = {
+  waiting: "bg-panel text-secondary", none: "bg-panel text-secondary", offPage: "bg-warn-tint text-warn", onPage: "bg-ok-tint text-good", sent: "bg-ok-tint text-good", missed: "bg-warn-tint text-warn",
+};
 type Form = { advertiser: string; papers: string[]; dates: string[]; size: string; colour: boolean; position: AdPosition; prices: Record<string, string>; notes: string };
 const BLANK: Form = { advertiser: "", papers: [], dates: [], size: "1/4 page", colour: false, position: "any", prices: {}, notes: "" };
 const FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.tif,.tiff";
@@ -16,8 +21,8 @@ const MAX_FILE = 4 * 1024 * 1024; // as MAX_AD_FILE on the server
 export default function PrintAds() {
   const { me, lang } = useNews();
   const t = pt(lang);
-  const [ads, setAds] = useState<PrintAd[] | null>(null);
-  const [rights, setRights] = useState({ canBook: false, canFile: false });
+  const [ads, setAds] = useState<Ad[] | null>(null);
+  const [rights, setRights] = useState({ canBook: false, canFile: false, canPlan: false, canSeePages: false });
   const [issues, setIssues] = useState<Issue[]>([]);
   const [advertisers, setAdvertisers] = useState<string[]>([]);
   const [paper, setPaper] = useState("all");
@@ -31,14 +36,14 @@ export default function PrintAds() {
 
   const load = useCallback(async () => {
     const [a, i] = await Promise.all([
-      api<{ ads: PrintAd[]; canBook: boolean; canFile: boolean }>("GET", "/api/print/ads"),
+      api<{ ads: Ad[]; canBook: boolean; canFile: boolean; canPlan: boolean; canSeePages: boolean }>("GET", "/api/print/ads"),
       api<{ issues: Issue[] }>("GET", "/api/print/issues"),
     ]);
     if (a.error || i.error) {
       setError(a.error || i.error || "");
     } else {
       setAds(a.ads);
-      setRights({ canBook: a.canBook, canFile: a.canFile });
+      setRights({ canBook: a.canBook, canFile: a.canFile, canPlan: a.canPlan, canSeePages: a.canSeePages });
       setIssues(i.issues);
     }
   }, []);
@@ -113,6 +118,18 @@ export default function PrintAds() {
       setForm(null);
       await load();
     }
+  }
+
+  /** Creates the missing edition, then opens it (its number of pages can be changed there). */
+  async function createEdition(p: string, date: string) {
+    setBusy(true);
+    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: p, date, pages: printPaper(p)!.pages });
+    setBusy(false);
+    if (r.error) {
+      setError(r.error);
+      return load();
+    }
+    window.location.assign(`/print/${r.id}`);
   }
 
   async function cancel(ad: PrintAd) {
@@ -316,7 +333,29 @@ export default function PrintAds() {
                     {a.position && a.position !== "any" && <> · <b>{t.positions[a.position]}</b></>}
                     {a.price != null && ` · ${a.price.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { style: "currency", currency: "CAD" })}`}
                   </span>
-                  <span className="block text-secondary">{a.dates.map((d) => longDay(d, lang)).join(" · ")}</span>
+                  {a.dates.map((d) => {
+                    const at = a.places[d];
+                    return (
+                      <span key={d} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="text-secondary">{longDay(d, lang)}</span>
+                        {at && (
+                          <span data-state={at.state} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PLACE_CLS[at.state]}`}>
+                            {t.places[at.state](at.pages.join(", "))}
+                          </span>
+                        )}
+                        {at?.state === "waiting" && rights.canPlan && (
+                          <button className="text-xs underline" disabled={busy} onClick={() => void createEdition(a.paper, d)}>
+                            {t.createEdition}
+                          </button>
+                        )}
+                        {at && rights.canSeePages && !["waiting", "none"].includes(at.state) && (
+                          <Link className="text-xs underline" href={`/print/${at.issue}/pages`} prefetch={false}>
+                            {t.seePages}
+                          </Link>
+                        )}
+                      </span>
+                    );
+                  })}
                 </span>
                 {a.file ? (
                   <a href={`/api/print/ads/${a.id}/file`} className="rounded-full bg-ok-tint px-2.5 py-0.5 text-xs font-semibold text-good hover:underline">

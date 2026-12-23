@@ -27,6 +27,11 @@ const fr = {
   packBusy: (d: number, n: number) => (n ? `Préparation… ${d}/${n} fichiers` : "Préparation…"),
   packDone: (a: number, ads: number) => `Paquet téléchargé : ${a} article(s), ${ads} publicité(s). Voyez LISEZ-MOI.txt.`,
   packMissing: (n: number) => `Paquet téléchargé, mais ${n} élément(s) manquent : voyez edition.txt dans le paquet.`,
+  createEdition: "Créer l'édition", seePages: "Ouvrir les pages",
+  places: {
+    waiting: () => "En attente : l'édition n'est pas encore créée", none: () => "Aucune édition à cette date", offPage: () => "Pas encore sur une page",
+    onPage: (p: string) => `Sur la page ${p}`, sent: (p: string) => `Envoyée à l'imprimeur · page ${p}`, missed: () => "Édition envoyée sans cette annonce",
+  } as Record<"waiting" | "none" | "offPage" | "onPage" | "sent" | "missed", (pages: string) => string>,
   printAds: "Annonces imprimées", book: "Réserver une annonce", advertiser: "Annonceur", dates: "Parution", pickDate: "Choisissez une date", otherDay: "Un autre jour…", addWeek: "+ Ajouter une semaine", removeDate: "Retirer",
   dateSent: "déjà chez l'imprimeur", dateLate: "date limite passée",
   papersPick: "Journaux (un ou plusieurs)", priceEach: "Prix pour chaque journal (CAD, avant taxes)", adPicture: "Image de l'annonce (facultatif)", adPictureHint: "JPG ou PNG, 4 Mo au plus. La même image sert à tous les journaux choisis. Vous pouvez l'ajouter plus tard.",
@@ -72,6 +77,11 @@ const en: typeof fr = {
   packBusy: (d: number, n: number) => (n ? `Preparing… ${d}/${n} files` : "Preparing…"),
   packDone: (a: number, ads: number) => `Package downloaded: ${a} article(s), ${ads} ad(s). See LISEZ-MOI.txt.`,
   packMissing: (n: number) => `Package downloaded, but ${n} item(s) are missing: see edition.txt in the package.`,
+  createEdition: "Create edition", seePages: "Open pages",
+  places: {
+    waiting: () => "Waiting: edition not created yet", none: () => "No edition for this date", offPage: () => "Not on a page yet",
+    onPage: (p: string) => `On page ${p}`, sent: (p: string) => `Sent to the printer · page ${p}`, missed: () => "Edition sent without this ad",
+  },
   printAds: "Print ads", book: "Book a print ad", advertiser: "Advertiser", dates: "Print date", pickDate: "Choose a date", otherDay: "Another day…", addWeek: "+ Add another week", removeDate: "Remove",
   dateSent: "already at the printer", dateLate: "ad deadline passed",
   papersPick: "Papers (one or more)", priceEach: "Price for each paper (CAD, before tax)", adPicture: "Ad picture (optional)", adPictureHint: "JPG or PNG, up to 4 MB. The same picture is used for every paper you tick. You can add it later.",

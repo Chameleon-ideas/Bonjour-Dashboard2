@@ -102,6 +102,14 @@ export interface PrintAd {
   deletedAt?: string;
 }
 
+/** Where a booked ad stands for one of its dates: no edition yet (or none was made), in the edition but on no page,
+ *  on a saved page, sent to the printer with it, or sent without it. */
+export interface AdPlace {
+  state: "waiting" | "none" | "offPage" | "onPage" | "sent" | "missed";
+  pages: number[];
+  issue: string;
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const isIsoDate = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s + "T12:00:00Z"));
 export const shiftDate = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);

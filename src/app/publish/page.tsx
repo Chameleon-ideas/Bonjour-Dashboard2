@@ -26,11 +26,11 @@ const T = {
     toPublish: "À publier", none: "Aucun article approuvé n'attend.", published: "Publiés", printOnly: "Pour le journal imprimé seulement",
     web: "Site web", app: "App", print: "Imprimé", asked: "Demandé par la rédaction", publish: "Publier", update: "Mettre à jour", unpublish: "Retirer du web et de l'app",
     appNeedsWeb: "L'app lit les articles des sites web : cochez aussi le site.", notConnected: "site pas encore relié : rien ne partira", planned: "Parution",
-    issues: "Éditions imprimées", issuesIntro: "Quand toutes les pages sont prêtes, envoyez l'édition à l'imprimeur : ses pages sont alors verrouillées.",
+    issues: "Éditions imprimées", issuesIntro: "Quand toutes les pages sont prêtes, exportez le PDF et envoyez-le vous-même à l'imprimeur. Marquez ensuite l'édition comme envoyée : ses pages sont alors verrouillées. Le Hub n'envoie pas le fichier.",
     pagesApproved: (a: number, n: number) => `${a} / ${n} pages approuvées`, notSaved: "pages pas encore enregistrées", openPages: "Voir les pages et le PDF",
-    release: "Envoyer à l'imprimeur", reopen: "Rouvrir", releasedBy: (by: string, at: string) => `Envoyé à l'imprimeur par ${by}, ${at}`, deadline: "Imprimeur",
+    release: "Marquer comme envoyée à l'imprimeur", unready: (a: number, n: number) => `Seulement ${a} page${a > 1 ? "s" : ""} sur ${n} approuvée${a > 1 ? "s" : ""}.`, sureRelease: "Marquer quand même cette édition comme envoyée ?", reopen: "Rouvrir", releasedBy: (by: string, at: string) => `Marquée comme envoyée à l'imprimeur par ${by}, ${at}`, deadline: "Imprimeur",
     noIssue: "Aucune édition à venir.", inIssue: "Ira dans l'édition de sa semaine de parution.", state: { scheduled: "Programmé", published: "En ligne", offline: "Retiré", notConnected: "Site pas relié", error: "Erreur" } as Record<string, string>,
-    done: "Publié.", off: "Retiré du web et de l'app.", sent: "Édition envoyée à l'imprimeur.", reopened: "Édition rouverte : les pages peuvent changer.", heldBack: "Retiré à la main",
+    done: "Publié.", off: "Retiré du web et de l'app.", sent: "Édition marquée comme envoyée : ses pages sont verrouillées.", reopened: "Édition rouverte : les pages peuvent changer.", heldBack: "Retiré à la main",
     err: { forbidden: "Vous n'avez pas accès à cette action.", conflict: "L'article a changé entre-temps : la liste est rechargée.", notApproved: "Cet article n'est plus approuvé.", appNeedsWeb: "L'app lit les articles des sites web : cochez aussi le site.", server: "Une erreur est survenue." } as Record<string, string>,
   },
   en: {
@@ -38,11 +38,11 @@ const T = {
     toPublish: "To publish", none: "No approved article is waiting.", published: "Published", printOnly: "For the printed paper only",
     web: "Website", app: "App", print: "Print", asked: "Asked by the desk", publish: "Publish", update: "Update", unpublish: "Take off the web and the app",
     appNeedsWeb: "The app reads the websites' articles: tick the website too.", notConnected: "site not connected yet: nothing will go out", planned: "Publication",
-    issues: "Print editions", issuesIntro: "When every page is ready, send the edition to the printer: its pages are then locked.",
+    issues: "Print editions", issuesIntro: "When every page is ready, export the PDF and send it to the printer yourself. Then mark the edition as sent: its pages are locked. The Hub does not send the file.",
     pagesApproved: (a: number, n: number) => `${a} / ${n} pages approved`, notSaved: "pages not saved yet", openPages: "See the pages and the PDF",
-    release: "Send to the printer", reopen: "Reopen", releasedBy: (by: string, at: string) => `Sent to the printer by ${by}, ${at}`, deadline: "Printer",
+    release: "Mark as sent to the printer", unready: (a: number, n: number) => `Only ${a} of ${n} pages approved.`, sureRelease: "Mark this edition as sent anyway?", reopen: "Reopen", releasedBy: (by: string, at: string) => `Marked as sent to the printer by ${by}, ${at}`, deadline: "Printer",
     noIssue: "No upcoming edition.", inIssue: "Goes in the edition of its publication week.", state: { scheduled: "Scheduled", published: "Online", offline: "Taken off", notConnected: "Site not connected", error: "Error" } as Record<string, string>,
-    done: "Published.", off: "Taken off the web and the app.", sent: "Edition sent to the printer.", reopened: "Edition reopened: the pages can change.", heldBack: "Taken off by hand",
+    done: "Published.", off: "Taken off the web and the app.", sent: "Edition marked as sent: its pages are locked.", reopened: "Edition reopened: the pages can change.", heldBack: "Taken off by hand",
     err: { forbidden: "You don't have access to this action.", conflict: "The article changed meanwhile: the list is reloaded.", notApproved: "This article is no longer approved.", appNeedsWeb: "The app reads the websites' articles: tick the website too.", server: "Something went wrong." } as Record<string, string>,
   },
 };
@@ -85,6 +85,7 @@ export default function Publishing() {
     await load();
   }
   async function issueAction(i: IssueRow, action: "release" | "reopen") {
+    if (action === "release" && i.approved < i.pages && !window.confirm(`${t.unready(i.approved, i.pages)} ${t.sureRelease}`)) return;
     setBusy(i.id);
     const r = await api("POST", `/api/publish/issues/${i.id}`, { action });
     setBusy("");
@@ -188,6 +189,7 @@ export default function Publishing() {
                           · {i.saved ? t.pagesApproved(i.approved, i.pages) : t.notSaved}
                           {i.printerDeadline ? ` · ${t.deadline} ${longDay(i.printerDeadline, lang)}` : ""}
                         </span>
+                        {!i.released && i.saved && i.approved < i.pages && <span className="block text-xs text-warn">{t.unready(i.approved, i.pages)}</span>}
                         {i.released && <span className="block text-xs text-brand">{t.releasedBy(i.released.by, when(i.released.at))}</span>}
                       </span>
                       <span className="flex flex-wrap gap-2">

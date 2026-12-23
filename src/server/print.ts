@@ -21,6 +21,7 @@ import {
   shiftDate,
   thursdayFrom,
   storyArea,
+  type AdPlace,
   type AdPosition,
   type Issue,
   type PrintAd,
@@ -252,7 +253,33 @@ export async function listPrintAds() {
     .sort((a, b) => (a.dates[0] ?? "").localeCompare(b.dates[0] ?? "") || a.advertiser.localeCompare(b.advertiser, "fr"));
   // Prices are for those who sell and the owner.
   const seePrice = BOOKERS.includes(me.role);
-  return { ads: ads.map((a) => (seePrice ? a : { ...a, price: null })), canBook: seePrice, canFile: FILERS.includes(me.role) };
+  const places = await adPlaces(ads);
+  return {
+    ads: ads.map((a) => ({ ...a, price: seePrice ? a.price : null, places: places[a.id] ?? {} })),
+    canBook: seePrice,
+    canFile: FILERS.includes(me.role),
+    canPlan: PLANNERS.includes(me.role),
+    canSeePages: PAGE_VIEWERS.includes(me.role),
+  };
+}
+
+/** Where each ad stands, per date, from the editions and their last saved pages. Dates over 60 days old are left out. */
+async function adPlaces(ads: PrintAd[]) {
+  const today = now().slice(0, 10), from = shiftDate(today, -60);
+  const wanted = ads.flatMap((a) => a.dates.filter((d) => d >= from).map((d) => ({ ad: a.id, date: d, issue: `${a.paper}-${d}` })));
+  const out: Record<string, Record<string, AdPlace>> = {};
+  if (!wanted.length) return out;
+  const fs = await db(), ids = [...new Set(wanted.map((w) => w.issue))];
+  const issues = new Map((await fs.getAll(...ids.map((id) => fs.collection("printIssues").doc(id)))).filter((s) => s.exists).map((s) => [s.id, s.data() as Issue]));
+  const layouts = new Map(
+    issues.size ? (await fs.getAll(...[...issues.keys()].map((id) => fs.collection("printLayouts").doc(id)))).map((s) => [s.id, placesOf(s.exists ? (s.data() as { doc: string }).doc : undefined)]) : [],
+  );
+  for (const w of wanted) {
+    const issue = issues.get(w.issue), pages = layouts.get(w.issue)?.[w.ad] ?? [];
+    const state = !issue ? (w.date < today ? "none" : "waiting") : issue.released ? (pages.length ? "sent" : "missed") : pages.length ? "onPage" : "offPage";
+    (out[w.ad] ??= {})[w.date] = { state, pages, issue: w.issue };
+  }
+  return out;
 }
 
 function adFields(i: Record<string, unknown>, partial: boolean): Partial<PrintAd> {

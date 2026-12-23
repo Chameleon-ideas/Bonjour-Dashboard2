@@ -43,7 +43,8 @@ Everyone starts on **Home**, which shows what is waiting for them.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
    - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.
-5. **Distributor**: when the pages are done, Publishing → Print editions → **Send to the printer**. The pages are then
+5. **Distributor**: when the pages are done, export the PDF, send it to the printing company, then Publishing →
+   Print editions → **Mark as sent to the printer** (the Hub does not send the file; it warns if pages are not approved). The pages are then
    locked (nobody can save changes) until the distributor presses **Reopen**.
 
 **Writing an article (writers)**
@@ -151,7 +152,7 @@ The page editor works like a simple InDesign. Everything on a page can be select
 
 **View only**
 - The distributor sees the pages with a **View only** badge: they can look, zoom and export the PDF.
-- After **Send to the printer**, everyone sees **Sent to the printer · locked** until it is reopened.
+- After **Mark as sent to the printer**, everyone sees **Sent to the printer · locked** until it is reopened.
 
 ## Test accounts (local emulator only)
 
@@ -166,7 +167,9 @@ on the local test database, never on the live site. Live accounts are created by
 2. The automatic layout puts the ad on that page. In the page editor, page 1 is marked "Front" and the last page "Back".
 3. If the ad is taken off its page or moved, the page it was sold on shows "… was sold for this page", and the page
    cannot be approved until it is back.
-4. Designers can upload or replace the ad's file from the Print ads list; only ad sales and admins book, edit or cancel.
+4. **Print ads** shows where each ad stands for each date: waiting for its edition, not on a page yet, on page N, sent to
+   the printer, or the edition was sent without it. It follows the last **saved** pages.
+5. Designers can upload or replace the ad's file from the Print ads list; only ad sales and admins book, edit or cancel.
 
 ## Importing an article from Word
 1. Open the article (Articles → the article, or + New article).
