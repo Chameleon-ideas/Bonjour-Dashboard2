@@ -430,9 +430,12 @@ export default function ArticlePage() {
                     media: a.media.map((x) => (x.file === m.file ? { ...x, ...p } : x)),
                   });
                 return (
-                  <div key={m.file} className="rounded-lg border border-rule p-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/api/newsroom/media/${m.file}`} alt={m.caption} className="h-36 w-full rounded object-cover" />
+                  <div key={m.file} className={`rounded-lg border border-rule p-2 ${a.media.length === 1 ? "sm:col-span-2" : ""}`}>
+                    {/* The whole photo, never cropped; a click opens it full size */}
+                    <a href={`/api/newsroom/media/${m.file}`} target="_blank" rel="noopener" title={t.openPhoto} aria-label={t.openPhoto} className="block cursor-zoom-in rounded bg-panel">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/api/newsroom/media/${m.file}`} alt={m.caption} className={`w-full rounded object-contain ${a.media.length === 1 ? "h-80" : "h-56"}`} />
+                    </a>
                     <input disabled={!open} aria-label={t.caption} placeholder={t.caption} value={m.caption} onChange={(e) => edit({ caption: e.target.value })} className={`mt-2 ${inputCls}`} />
                     <input disabled={!open} aria-label={t.credit} placeholder={t.credit} value={m.credit} onChange={(e) => edit({ credit: e.target.value })} className={`mt-1.5 ${inputCls}`} />
                     {open && (
