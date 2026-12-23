@@ -76,6 +76,9 @@ The page editor works like a simple InDesign. Everything on a page can be select
 - Pages are on the left; the selected thing's settings are on the right.
 - **Save pages** (⌘S) saves for everyone; **History** opens an earlier save. **Undo** ↶ / **Redo** ↷.
 - **Export PDF**: every page at newspaper size (11 × 15 in) for the printer.
+  - When pages are empty, words don't fit or an article is on no page, a window says so first: **All pages** (what the
+    printer needs), **Only pages with content** (a proof), or **Continue on next pages** for words that don't fit.
+  - An edition has 4, 8, 12… pages (a folded sheet makes 4): single pages cannot be removed.
 - **Approve page** marks a page as finished.
 
 **A story (article) on the page**

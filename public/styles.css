@@ -553,3 +553,12 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .ed-top .seg{display:flex;flex-wrap:nowrap}
 @media (max-width:1440px){.ed-top .tb-lab,.ed-top .tb-paper span{display:none}.ed-top{gap:4px}}
 @media (max-width:1366px){.ed-top .tb-prov{font-size:0;padding:0;width:12px;height:12px;border-radius:50%}.ed-top [data-a="baseline"],.ed-top .tb-sep{display:none}}
+
+/* Page editor: the export window (only when there is something to decide) */
+.ex-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.ex{box-sizing:border-box;width:min(560px,100%);max-height:90vh;overflow:auto;background:var(--c1);color:var(--t0);border:1px solid var(--c3);border-radius:12px;padding:22px 24px;font-size:14px;line-height:1.45}
+.ex h3{margin:0 0 12px;font-size:20px}
+.ex ul{list-style:none;margin:6px 0 14px;padding:0}
+.ex li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;margin-bottom:6px;background:var(--c2);border-left:3px solid #e0b84a;border-radius:6px}
+.ex li .mini{flex:none}
+.ex-act{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}

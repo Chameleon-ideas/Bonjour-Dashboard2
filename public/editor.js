@@ -25,7 +25,7 @@ window.BOEditor = (() => {
   const R = () => window.BOReal; // a real issue from the Hub (printlive.js), or null in the prototype
   // View only: the distributor (checks the pages, makes the PDF), or an issue already sent to the printer.
   const RO = () => !!(R() && R().readOnly);
-  const VIEW_ACTS = new Set(["back", "z+", "z-", "zfit", "guides", "baseline", "preview", "pdf", "nextissue", "inbox"]);
+  const VIEW_ACTS = new Set(["back", "z+", "z-", "zfit", "guides", "baseline", "preview", "pdf", "pdfall", "pdffilled", "pdfclose", "nextissue", "inbox"]);
   const roSay = () => window.BOToast(R().released ? "This edition was sent to the printer: its pages are locked. The distributor can reopen it." : "View only: you can look at the pages and export the PDF.");
   function keyOf() { const S = P().S; return `${R() ? "real" : S.paper}|${S.version}|${S.plate}`; }
 
@@ -914,7 +914,7 @@ window.BOEditor = (() => {
     if (!RO()) autoFitPage(page());
     return `<div class="ed${RO() ? " ro" : ""}" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
-      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}</div>`;
+      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}${exporting ? exportWindow() : ""}</div>`;
   }
   /** A story just placed (automatic layout, template, Add to this page) gets a frame as tall as its text, when the text
       is shorter than the space it was given; the next frames of a story are left as they are. */
@@ -1370,13 +1370,17 @@ window.BOEditor = (() => {
     to.items.push(it);
     return it;
   }
+  /** Where a story's leftover words may go: the pages after its last one, then the earlier ones, never page 1. */
+  function nextPages(f0) {
+    const last = f0.fr[f0.fr.length - 1].p.n, own = new Set(f0.fr.map(x => x.p));
+    return [...D.pages.filter(p => p.n > last), ...D.pages.filter(p => p.n < last && p.n > 1 && !own.has(p))];
+  }
   /** "Continue on…": flows the overset text into the empty areas of the following pages (then the earlier ones, never
       page 1), frame after frame, until nothing is overset; the last frame is made as short as its text. */
   function continueAuto(sid) {
     const f0 = fitStory(sid);
     if (!f0 || f0.fit !== "over") return window.BOToast("Nothing is overset: the whole story is on the page.");
-    const last = f0.fr[f0.fr.length - 1].p.n, own = new Set(f0.fr.map(x => x.p));
-    const order = [...D.pages.filter(p => p.n > last), ...D.pages.filter(p => p.n < last && p.n > 1 && !own.has(p))];
+    const order = nextPages(f0);
     if (!order.some(p => firstFree(p))) return window.BOToast("No empty area on the other pages: move or shrink something, or shorten the article.");
     commit();
     const used = [];
@@ -1431,7 +1435,11 @@ window.BOEditor = (() => {
       case "stycancel": if (stylesBefore) R().styles = JSON.parse(stylesBefore); stylesOpen = false; window.BOType.reset(); break;
       case "stydefault": R().styles = JSON.parse(JSON.stringify(R().styleDefaults || DEF_STYLES)); window.BOType.reset(); break;
       case "stysave": R().saveStyles(R().styles).then(ok => { if (ok) { stylesOpen = false; window.BOToast("Paper styles saved: every page of this paper uses them."); } window.BOType.reset(); rerender(); }); return;
-      case "pdf": return exportPDF();
+      case "pdf": { const c = exportCheck(); if (!c.empty.length && !c.over.length && !c.boxes.length && !c.waiting) return exportPDF(); exporting = true; break; }
+      case "pdfall": exportPDF(); exporting = false; break;
+      case "pdffilled": exportPDF(exportCheck().filled); exporting = false; break;
+      case "pdfclose": exporting = false; break;
+      case "pdfcont": continueAuto(val); break;
       case "save": if (R() && !R().saving) { const p = R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }); rerender(); p.then(rerender); } return;
       case "tplapply": {
         const t = tplOf(tplPick); if (!t) return;
@@ -1663,6 +1671,7 @@ window.BOEditor = (() => {
     // An Inbox card reached with Tab: Enter or Space places it, as a click does
     if ((e.key === "Enter" || e.key === " ") && document.activeElement.matches(".ib[role=button]")) { e.preventDefault(); return act(document.activeElement.dataset.a, document.activeElement.dataset.id); }
     if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+    if (exporting) { if (e.key === "Escape") { exporting = false; rerender(); } return; } // the export window is open
     useGrid(page());
     if (document.querySelector(".tour.on")) return;
     const mod = e.metaKey || e.ctrlKey;
@@ -1714,11 +1723,35 @@ window.BOEditor = (() => {
 
   /** Every page as printed, at newspaper size (11 × 15 in), in a print window: the browser's "Save as PDF" makes the
       printer's file. Pictures and fonts load before the print dialog opens. */
-  function exportPDF() {
-    const open = D.pages.filter(p => !p.approved).length;
+  let exporting = false; // the export window is open
+  /** A page with something of its own on it: a story, an ad, or a box with words or a photo. The spaces kept for weekly
+      features do not count. */
+  const hasContent = pg => pg.items.some(i => i.kind === "frame" || i.kind === "ad" || (i.kind === "box" && (i.type === "text" ? (i.text || i.title || "").trim() : i.type === "photo" && imgSrc(i))));
+  /** What to know before exporting: pages without content, words that don't fit, articles on no page. */
+  function exportCheck() {
+    const filled = D.pages.filter(hasContent), sids = [...new Set(D.pages.flatMap(p => p.items.filter(i => i.kind === "frame").map(i => i.sid)))];
+    const over = sids.map(sid => ({ sid, f: fitStory(sid) })).filter(x => x.f && x.f.fit === "over").map(x => ({ sid: x.sid, title: x.f.st.title, n: x.f.diff, page: x.f.fr[x.f.fr.length - 1].p.n, room: nextPages(x.f).some(p => firstFree(p)) }));
+    const boxes = D.pages.flatMap(p => p.items.filter(i => i.kind === "box" && i.type === "text").map(i => ({ page: p.n, n: inGrid(p, () => boxFit(i)).flow.left }))).filter(x => x.n > 0);
+    return { filled, empty: D.pages.filter(p => !hasContent(p)), over, boxes, waiting: D.inbox.stories.length };
+  }
+  function exportWindow() {
+    const c = exportCheck(), nums = a => a.map(p => p.n).join(", "), pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+    const warn = [
+      ...c.over.map(x => `<li><span><b>${esc(x.title)}</b>, page ${x.page}: ${pl(x.n, "word")} will not be printed.${x.room || RO() ? "" : " No empty space is left on the other pages: remove a box, or click the article and choose Trim to fit."}</span>${RO() || !x.room ? "" : `<button class="mini" data-a="pdfcont" data-id="${esc(x.sid)}">Continue on next pages</button>`}</li>`),
+      ...c.boxes.map(x => `<li><span>A text box on page ${x.page}: ${pl(x.n, "word")} will not be printed. Make the box bigger or the text smaller.</span></li>`),
+      ...(c.waiting ? [`<li><span>${pl(c.waiting, "article")} in the Inbox ${c.waiting === 1 ? "is" : "are"} on no page, so not in the PDF.</span></li>`] : []),
+    ];
+    return `<div class="ex-back"><div class="ex" role="dialog" aria-modal="true" aria-label="Export PDF"><h3>Export PDF</h3>
+      ${warn.length ? `<p class="in-t">Before you export</p><ul>${warn.join("")}</ul>` : ""}
+      ${c.empty.length ? `<p>${c.empty.length === 1 ? `Page ${nums(c.empty)} has` : `Pages ${nums(c.empty)} have`} no content yet. The printer needs all ${D.pages.length} pages; for a proof, the filled ones are enough.</p>` : ""}
+      <div class="ex-act"><button class="mini" data-a="pdfclose">Cancel</button>${c.empty.length && c.filled.length ? `<button class="mini" data-a="pdffilled">Only pages with content (${c.filled.length})</button>` : ""}<button class="mini primary" data-a="pdfall">All pages (${D.pages.length})</button></div></div></div>`;
+  }
+  /** Opens the print window with these pages (all of them by default). */
+  function exportPDF(pages = D.pages) {
+    const open = pages.filter(p => !p.approved).length;
     const keep = { zoom, preview, sel };
     zoom = 4 / 3; preview = true; sel = null; // 1 page unit = 1 pt; 4/3 CSS px per pt
-    const html = D.pages.map(pg => `<div class="pp">${pageHTML(pg)}</div>`).join("");
+    const html = pages.map(pg => `<div class="pp">${pageHTML(pg)}</div>`).join("");
     ({ zoom, preview, sel } = keep);
     const w = window.open("", "_blank");
     if (!w) return window.BOToast("Allow pop-ups for this site to export the PDF.");
