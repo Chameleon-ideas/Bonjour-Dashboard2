@@ -15,6 +15,7 @@ import { api } from "@/lib/store";
 const T = {
   fr: {
     hello: "Bonjour", intro: "Voici ce qui vous attend.", nothing: "Rien en attente.", toPublish: "À publier", toPublishHint: "Approuvés par la rédaction : choisissez site web et app.", publish: "Publier", seePages: "Voir les pages", sent: "envoyé à l'imprimeur",
+    writeFailed: "L'article n'a pas pu être créé. Vérifiez votre connexion et réessayez.",
     write: "Écrire un article", plan: "Planifier une édition", place: "Placer une annonce",
     toFix: "À corriger", toFixHint: "Renvoyés par la rédaction, avec la raison en haut de l'article.",
     drafts: "Vos brouillons", submitted: "Envoyés, en attente de la rédaction",
@@ -30,7 +31,7 @@ const T = {
   },
   en: {
     hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.", toPublish: "To publish", toPublishHint: "Approved by the desk: choose website and app.", publish: "Publish", seePages: "See the pages", sent: "sent to the printer",
-    write: "Write an article", plan: "Plan an edition", place: "Place an ad",
+    writeFailed: "The article could not be created. Check your connection and try again.", write: "Write an article", plan: "Plan an edition", place: "Place an ad",
     toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
     drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
     mine: "Your articles", withDesk: "With the desk", approved: "Approved (last 14 days)", rejected: "Rejected (last 14 days)",
@@ -106,9 +107,12 @@ export default function Home() {
     if (sell) void api<{ campaigns: Camp[]; advertisers: Adv[] }>("GET", "/api/hub").then((r) => setCamps(r.campaigns ? r : { campaigns: [], advertisers: [] }));
   }, [news, print, sell, publishes, me.role]);
 
+  const [writeFailed, setWriteFailed] = useState(false);
   async function write() {
+    setWriteFailed(false);
     const r = await api<{ id: string }>("POST", "/api/newsroom/articles");
     if (r.id) window.location.assign(`/newsroom/${r.id}`);
+    else setWriteFailed(true);
   }
 
   const day = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
@@ -145,6 +149,11 @@ export default function Home() {
           </h1>
           <p className="mt-1 text-secondary">{t.intro}</p>
         </div>
+        {writeFailed && (
+          <p role="alert" className="w-full text-sm text-warn">
+            {t.writeFailed}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {news && (
             <button onClick={() => void write()} className={isWriter ? btnPrimary : btnGhost}>

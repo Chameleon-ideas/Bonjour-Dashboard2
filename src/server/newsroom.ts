@@ -47,7 +47,7 @@ export async function getArticle(id: string): Promise<Article> {
 
 export async function createArticle(): Promise<string> {
   const me = await requireArea("newsroom");
-  if (me.role === "owner") throw new InputError("forbidden");
+  // Anyone in the newsroom writes, the Admin included (decided 2026-12-23); their article goes through the desk like any other.
   const ref = (await articles()).doc(`a-${crypto.randomBytes(6).toString("hex")}`);
   const blank: Omit<Article, "id"> = {
     rev: 1, stage: "draft", authorId: me.id, authorName: me.name, title: "", summary: "", body: "", words: 0, category: "", papers: [], media: [],

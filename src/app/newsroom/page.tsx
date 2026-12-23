@@ -49,11 +49,9 @@ export default function Articles() {
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl">{t.articles}</h1>
-        {me.role !== "owner" && (
-          <button onClick={() => void create()} className={btnPrimary}>
-            + {t.newArticle}
-          </button>
-        )}
+        <button onClick={() => void create()} className={btnPrimary}>
+          + {t.newArticle}
+        </button>
       </div>
       {toFix.length > 0 && (
         <section className="mb-5 rounded-xl border border-warn bg-warn-tint px-4 py-3">
