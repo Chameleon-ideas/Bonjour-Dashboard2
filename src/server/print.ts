@@ -18,6 +18,7 @@ import {
   pageArea,
   printPaper,
   missedEdition,
+  ontarioToday,
   shiftDate,
   thursdayFrom,
   storyArea,
@@ -68,7 +69,7 @@ export async function listIssues() {
   // Approved for print but in no edition of its paper: none exists for its date, or that one had already gone to the
   // printer. Each comes with the open edition that can take it (`into`) and the one to create (`issueDate`), so the
   // Editions page offers both in one click instead of leaving the article nowhere.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ontarioToday();
   const [arts, booked] = await Promise.all([
     (await col("articles")).where("stage", "in", ["approved", "selected", "checked"]).get(),
     (await col("printAds")).get(),
@@ -265,7 +266,7 @@ export async function listPrintAds() {
 
 /** Where each ad stands, per date, from the editions and their last saved pages. Dates over 60 days old are left out. */
 async function adPlaces(ads: PrintAd[]) {
-  const today = now().slice(0, 10), from = shiftDate(today, -60);
+  const today = ontarioToday(), from = shiftDate(today, -60);
   const wanted = ads.flatMap((a) => a.dates.filter((d) => d >= from).map((d) => ({ ad: a.id, date: d, issue: `${a.paper}-${d}` })));
   const out: Record<string, Record<string, AdPlace>> = {};
   if (!wanted.length) return out;

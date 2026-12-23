@@ -149,6 +149,11 @@ export function useData() {
   return data;
 }
 
+/** A small turning circle: something is on its way. The words beside it say what. */
+export function Spinner({ className = "size-4" }: { className?: string }) {
+  return <span aria-hidden="true" className={`inline-block shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent ${className}`} />;
+}
+
 export const inputCls = "w-full rounded-lg border border-chip bg-paper px-3 py-2 text-sm";
 export const btnPrimary = "rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper hover:bg-brand disabled:opacity-40";
 export const btnGhost = "rounded-full border border-ink px-5 py-2.5 text-sm font-semibold hover:bg-panel disabled:opacity-40";

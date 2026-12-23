@@ -1,6 +1,6 @@
 import "server-only";
 import { publishedTo, PUBLISHERS, type Article, type Channel } from "@/lib/newsroom";
-import { printPaper, type Issue } from "@/lib/print";
+import { ontarioToday, printPaper, type Issue } from "@/lib/print";
 import { connectedPapers, releaseArticle } from "./release";
 import { db, validId } from "./db";
 import { InputError } from "./repo";
@@ -37,7 +37,7 @@ export async function listPublishing() {
     releases: a.releases ?? {},
   });
   const rows = arts.map(row).sort((x, y) => (x.planned || "9").localeCompare(y.planned || "9"));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ontarioToday();
   const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const issues = (await fs.collection("printIssues").where("date", ">=", since).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as Issue);
   // How far each issue's pages are: approved pages out of all, from its last saved pages

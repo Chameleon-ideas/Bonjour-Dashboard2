@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
-import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
+import { btnGhost, btnPrimary, Card, inputCls, Spinner } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
 import { api } from "@/lib/store";
@@ -33,6 +33,7 @@ export default function PrintAds() {
   const [error, setError] = useState("");
   const [picture, setPicture] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(""); // the booking whose file is on its way, or "form"
 
   const load = useCallback(async () => {
     const [a, i] = await Promise.all([
@@ -111,7 +112,9 @@ export default function PrintAds() {
       : await api<{ ids: string[] }>("POST", "/api/print/ads", { ...rest, papers: papers.map(of) });
     // One picture for every booking; if it fails, the bookings stay and "Upload file" is next to each
     let failed = false;
+    if (!r.error && picture) setSending("form");
     if (!r.error && picture && r.ids) for (const id of r.ids) failed = !!(await sendFile(id, 1, picture)).error || failed;
+    setSending("");
     setBusy(false);
     setError(r.error ?? (failed ? "adFileLater" : ""));
     if (!r.error) {
@@ -149,7 +152,9 @@ export default function PrintAds() {
   };
   async function upload(ad: PrintAd, file: File) {
     setBusy(true);
+    setSending(ad.id);
     const r = await sendFile(ad.id, ad.rev, file);
+    setSending("");
     setBusy(false);
     setError(r.error ?? "");
     await load();
@@ -301,8 +306,9 @@ export default function PrintAds() {
               </label>
             )}
             <div className="flex gap-3 sm:col-span-2">
-              <button className={btnPrimary} disabled={busy}>
-                {t.save}
+              <button className={`${btnPrimary} inline-flex items-center gap-2`} disabled={busy}>
+                {busy && <Spinner />}
+                {sending === "form" ? t.uploading : busy ? t.savingAd : t.save}
               </button>
               <button type="button" className={btnGhost} onClick={() => setForm(null)}>
                 {t.close}
@@ -365,8 +371,9 @@ export default function PrintAds() {
                   <span className="rounded-full bg-warn-tint px-2.5 py-0.5 text-xs font-semibold text-warn">{t.fileMissing}</span>
                 )}
                 {rights.canFile && (
-                  <label className={`${btnGhost} cursor-pointer !px-3 !py-1.5 text-xs`} title={t.fileHint}>
-                    {a.file ? t.replaceFile : t.uploadFile}
+                  <label className={`${btnGhost} inline-flex items-center gap-2 ${busy ? "cursor-wait opacity-50" : "cursor-pointer"} !px-3 !py-1.5 text-xs`} title={t.fileHint}>
+                    {sending === a.id && <Spinner />}
+                    {sending === a.id ? t.uploading : a.file ? t.replaceFile : t.uploadFile}
                     <input type="file" className="sr-only" accept={FILE_TYPES} disabled={busy} onChange={(e) => e.target.files?.[0] && void upload(a, e.target.files[0])} />
                   </label>
                 )}

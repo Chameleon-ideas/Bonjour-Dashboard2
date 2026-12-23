@@ -38,7 +38,7 @@ const fr = {
   inEach: (n: number) => `La même chose dans chacun des ${n} journaux : une réservation par journal.`,
   runs: (n: number) => (n > 1 ? `Imprimée dans ${n} éditions. Le prix est le total.` : "Imprimée une fois."),
   size: "Format", price: "Prix (CAD, avant taxes)", cancelAd: "Annuler la réservation", cancelSure: "Annuler cette réservation ? Elle ne sera plus dans les éditions.",
-  uploadFile: "Envoyer le fichier", replaceFile: "Remplacer le fichier", fileHint: "PDF, JPEG, PNG ou TIFF, 4 Mo au plus pour l'instant.", noPrintAds: "Aucune annonce imprimée réservée.",
+  uploadFile: "Envoyer le fichier", uploading: "Envoi…", savingAd: "Enregistrement…", replaceFile: "Remplacer le fichier", fileHint: "PDF, JPEG, PNG ou TIFF, 4 Mo au plus pour l'instant.", noPrintAds: "Aucune annonce imprimée réservée.",
   issuesFor: (n: number) => `${n} parution(s)`, edit: "Modifier", close: "Fermer", all: "Tous",
   errors: {
     adFileLater: "La réservation est enregistrée, mais l'image n'est pas passée. Utilisez « Téléverser » à côté de la réservation.",
@@ -88,7 +88,7 @@ const en: typeof fr = {
   inEach: (n: number) => `The same in each of the ${n} papers: one booking per paper.`,
   runs: (n: number) => (n > 1 ? `Printed in ${n} editions. The price is the total.` : "Printed once."),
   size: "Size", price: "Price (CAD, before tax)", cancelAd: "Cancel booking", cancelSure: "Cancel this booking? It leaves the editions.",
-  uploadFile: "Upload file", replaceFile: "Replace file", fileHint: "PDF, JPEG, PNG or TIFF, up to 4 MB for now.", noPrintAds: "No print ad booked.",
+  uploadFile: "Upload file", uploading: "Uploading…", savingAd: "Saving…", replaceFile: "Replace file", fileHint: "PDF, JPEG, PNG or TIFF, up to 4 MB for now.", noPrintAds: "No print ad booked.",
   issuesFor: (n: number) => `${n} edition(s)`, edit: "Edit", close: "Close", all: "All",
   errors: {
     adFileLater: "The booking is saved, but the picture did not upload. Use Upload file next to the booking.",

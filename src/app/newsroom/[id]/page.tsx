@@ -6,11 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readDocx, type WordText } from "@/lib/docx";
 import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
-import { btnGhost, btnPrimary, Card, Chip, inputCls } from "@/components/ui";
+import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
 import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, wordTarget, type Article, type Channel, type Move, checkedByMe, mayCheckOwn } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
-import { inIssueWeek, printPaper, thursdayFrom, type Issue } from "@/lib/print";
+import { inIssueWeek, printPaper, thursdayFrom, type Issue, shiftDate } from "@/lib/print";
 import { api } from "@/lib/store";
 
 /** Button order in the action bar: turning down and sending back on the left, the step forward always last, on the
@@ -33,6 +33,8 @@ export default function ArticlePage() {
   const [a, setA] = useState<Article | null>(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The photo being added: its preview, shown with a loader until it is in the article
+  const [adding, setAdding] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   // Sending back or rejecting needs a reason: the comment box below asks for it
@@ -93,7 +95,7 @@ export default function ArticlePage() {
       setDirty(false);
     } else {
       const now = aRef.current;
-      const kept = now ? { ...r, title: now.title, summary: now.summary, body: now.body, media: now.media, category: now.category, papers: now.papers, planned: now.planned, channels: now.channels, proofread: now.proofread, factChecked: now.factChecked } : r;
+      const kept = now ? { ...r, ...typed(now), media: now.media } : r;
       aRef.current = kept;
       setA(kept);
     }
@@ -195,17 +197,47 @@ export default function ArticlePage() {
   }
 
   async function upload(file: File) {
-    const base = dirty ? await save() : a;
-    if (!base) return;
-    // Phone photos are often 3 to 8 MB, or HEIC on iPhones: the host refuses uploads over 4.5 MB. Shrunk here to
-    // print size (3000 px on the long side is 10 inches at 300 dpi), as JPEG.
-    const photo = await shrinkPhoto(file);
-    if (!photo) return setError("fileType");
-    if (photo.size > 4_000_000) return setError("photoSize");
-    const f = new FormData();
-    f.set("file", photo, "photo.jpg");
-    f.set("rev", String(base.rev));
-    await run(() => api<Article>("POST", `/api/newsroom/articles/${id}/media`, f));
+    const preview = URL.createObjectURL(file);
+    setAdding(preview);
+    setBusy(true);
+    setError("");
+    try {
+      // Phone photos are often 3 to 8 MB, or HEIC on iPhones: the host refuses uploads over 4.5 MB. Shrunk here to
+      // print size (3000 px on the long side is 10 inches at 300 dpi), as JPEG.
+      const photo = await shrinkPhoto(file);
+      if (!photo) return setError("fileType");
+      if (photo.size > 4_000_000) return setError("photoSize");
+      if (dirtyRef.current && !(await save())) return;
+      while (inFlight.current) await inFlight.current;
+      const cur = aRef.current!;
+      const f = new FormData();
+      f.set("file", photo, "photo.jpg");
+      f.set("rev", String(cur.rev));
+      // Counted as a save on its way: the autosave waits for it, and words typed meanwhile are kept
+      const p = api<Article>("POST", `/api/newsroom/articles/${id}/media`, f);
+      inFlight.current = p;
+      const r = await p;
+      inFlight.current = null;
+      if (r.error) return setError(r.error);
+      const now = aRef.current;
+      const next = dirtyRef.current && now ? { ...r, ...typed(now), media: [...now.media, ...r.media.filter((m) => !cur.media.some((x) => x.file === m.file))] } : r;
+      aRef.current = next;
+      setA(next);
+      setNotice("");
+    } finally {
+      URL.revokeObjectURL(preview);
+      setAdding("");
+      setBusy(false);
+    }
+  }
+
+  /** Brings a field that is still to fill into view, ready to use. */
+  function show(code: string) {
+    const el = document.getElementById(`f-${code === "tooLong" ? "body" : code}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    (el.matches("input,select,textarea") ? el : el.querySelector<HTMLElement>("input,select,textarea,button"))?.focus({ preventScroll: true });
+    el.animate([{ outline: "3px solid #b45309", outlineOffset: "6px" }, { outline: "3px solid #b45309", outlineOffset: "6px", offset: 0.7 }, { outline: "3px solid transparent", outlineOffset: "6px" }], 2200);
   }
 
   async function move(m: Move) {
@@ -321,7 +353,7 @@ export default function ArticlePage() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="space-y-4 text-sm">
           {!open && <p className="text-secondary">{t.locked}</p>}
-          <label className="block font-medium">
+          <label id="f-title" className="block font-medium">
             {t.fTitle}
             <input disabled={!open} maxLength={200} value={a.title} onChange={(e) => set({ title: e.target.value })} className={`mt-1 font-normal ${inputCls} text-base!`} />
             {open && <span className={`mt-0.5 block text-right text-xs font-normal tabular ${a.title.length >= 190 ? "text-warn" : "text-secondary"}`}>{t.chars(a.title.length, 200)}</span>}
@@ -331,7 +363,7 @@ export default function ArticlePage() {
             <textarea disabled={!open} rows={2} maxLength={600} value={a.summary} onChange={(e) => set({ summary: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
             {open && <span className={`mt-0.5 block text-right text-xs font-normal tabular ${a.summary.length >= 570 ? "text-warn" : "text-secondary"}`}>{t.chars(a.summary.length, 600)}</span>}
           </label>
-          <div className={full ? "fixed inset-0 z-50 flex flex-col gap-3 overflow-auto bg-paper px-4 py-4 sm:px-[max(1.5rem,calc((100vw-52rem)/2))]" : ""}>
+          <div id="f-body" className={full ? "fixed inset-0 z-50 flex flex-col gap-3 overflow-auto bg-paper px-4 py-4 sm:px-[max(1.5rem,calc((100vw-52rem)/2))]" : ""}>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="body" className="font-medium">
                 {full ? a.title || t.untitled : t.fBody}
@@ -453,10 +485,20 @@ export default function ArticlePage() {
                   </div>
                 );
               })}
+              {adding && (
+                <div role="status" className={`relative flex h-56 items-center justify-center overflow-hidden rounded-lg border border-rule bg-panel ${a.media.length ? "" : "sm:col-span-2"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={adding} alt="" onError={(e) => (e.currentTarget.hidden = true)} className="absolute inset-0 h-full w-full object-contain opacity-40" />
+                  <span className="relative flex items-center gap-2 rounded-full bg-paper px-4 py-2 font-semibold shadow">
+                    <Spinner /> {t.addingPhoto}
+                  </span>
+                </div>
+              )}
             </div>
             {open && (
-              <label className="mt-2 inline-block cursor-pointer rounded-full border border-ink px-4 py-1.5 font-semibold hover:bg-panel">
-                {t.addPhoto}
+              <label className={`mt-2 inline-flex items-center gap-2 rounded-full border border-ink px-4 py-1.5 font-semibold ${busy ? "cursor-wait opacity-50" : "cursor-pointer hover:bg-panel"}`}>
+                {adding && <Spinner />}
+                {adding ? t.addingPhoto : t.addPhoto}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
@@ -517,7 +559,7 @@ export default function ArticlePage() {
           )}
 
           <Card className="space-y-3">
-            <label className="block font-medium">
+            <label id="f-category" className="block font-medium">
               {t.fCategory}
               <select disabled={!open} value={a.category} onChange={(e) => set({ category: e.target.value })} className={`mt-1 font-normal ${inputCls}`}>
                 <option value="">{t.choose}</option>
@@ -526,7 +568,7 @@ export default function ArticlePage() {
                 ))}
               </select>
             </label>
-            <div>
+            <div id="f-papers">
               <p className="font-medium">{t.fPapers}</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {SURFACES.filter((s) => s.kind === "web").map((s) => (
@@ -541,21 +583,21 @@ export default function ArticlePage() {
           {a.stage !== "draft" && a.stage !== "returned" && (
             <Card className="space-y-3">
               <p className="font-semibold">{t.desk}</p>
-              <label className="block font-medium">
+              <label id="f-planned" className="block font-medium">
                 {t.planned}
                 <input type="date" disabled={!plan} value={a.planned} onChange={(e) => set({ planned: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
               </label>
               {plan && (
                 <div className="flex flex-wrap gap-1.5">
                   <Chip on={a.planned === today()} onClick={() => set({ planned: today() })}>
-                    {lang === "fr" ? "Aujourd'hui" : "Today"}
+                    {lang === "fr" ? "Aujourd'hui" : "Today"} · {longDay(today(), lang)}
                   </Chip>
                   <Chip on={a.planned === thursdayFrom(today())} onClick={() => set({ planned: thursdayFrom(today()) })}>
                     {lang === "fr" ? "Prochain journal" : "Next paper"} · {longDay(thursdayFrom(today()), lang)}
                   </Chip>
                 </div>
               )}
-              <div>
+              <div id="f-channels">
                 <p className="font-medium">{t.channels}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {CHANNELS.map((c) => (
@@ -565,12 +607,14 @@ export default function ArticlePage() {
                   ))}
                 </div>
               </div>
-              {plan && a.planned && a.channels.includes("print") && <PrintEditions planned={a.planned} papers={a.papers} lang={lang} />}
+              {plan && a.planned && a.channels.includes("print") && <PrintEditions planned={a.planned} papers={a.papers} lang={lang} onDate={(planned) => set({ planned })} />}
+              <div id="f-checks" className="space-y-3">
               {(["proofread", "factChecked"] as const).map((k) => (
                 <label key={k} className="flex items-center gap-2">
                   <input type="checkbox" disabled={!plan || (own && !mayCheckOwn(me))} checked={a[k]} onChange={(e) => set({ [k]: e.target.checked })} /> {t[k]}
                 </label>
               ))}
+              </div>
               {plan && own && !mayCheckOwn(me) && <p className="text-xs text-secondary">{t.ownArticle}</p>}
             </Card>
           )}
@@ -613,7 +657,7 @@ export default function ArticlePage() {
         </div>
       </div>
       {(open || error || confirming || movesFor(me, a).length > 0 || canDiscard(me, a)) && (
-        <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-rule bg-paper/95 px-4 py-3 text-sm backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-9 lg:px-9">
+        <div className="sticky bottom-3 z-20 mt-4 rounded-xl border border-rule bg-paper px-5 py-3 text-sm shadow-[0_4px_20px_rgba(0,0,0,0.12)]">
           {error && (
             <p role="alert" className="mb-2 text-warn">
               {err(error)}
@@ -621,14 +665,6 @@ export default function ArticlePage() {
           )}
           {returning && <p className="mb-2 text-xs text-warn">{t.writeReason}</p>}
           {a.stage === "checked" && checkedByMe(me, a) && me.role !== "owner" && <p className="mb-2 text-xs text-secondary">{t.secondApprover}</p>}
-          {!confirming &&
-            movesFor(me, a)
-              .filter((m) => missing(m, a))
-              .map((m) => (
-                <p key={m} className="mb-2 text-xs text-secondary">
-                  {t.before(t.moves[m])} {err(missing(m, a)!)}
-                </p>
-              ))}
           {confirming ? (
             <div className="space-y-2">
               <p className="font-semibold">{t.confirmTitle}</p>
@@ -659,14 +695,15 @@ export default function ArticlePage() {
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               {open && (
-                <>
-                  <button disabled={busy || saving || !dirty} onClick={() => void save()} className={btnGhost}>
-                    {t.save}
-                  </button>
-                  <span className="text-xs text-secondary" title={t.autoNote}>
-                    {saving ? t.autosaving : dirty ? t.unsaved : savedAt ? t.savedAt(savedAt) : t.saved}
-                  </span>
-                </>
+                <span className="flex min-w-40 items-center gap-2 text-xs text-secondary" title={t.autoNote} role="status">
+                  {saving && <Spinner className="size-3" />}
+                  {saving ? t.autosaving : dirty ? t.unsaved : `✓ ${savedAt ? t.savedAt(savedAt) : t.saved}`}
+                  {dirty && !saving && (
+                    <button disabled={busy} onClick={() => void save()} className="font-semibold text-ink underline">
+                      {t.save}
+                    </button>
+                  )}
+                </span>
               )}
 
               {canDiscard(me, a) &&
@@ -687,9 +724,17 @@ export default function ArticlePage() {
                 ))}
               {/* Turning down and sending back sit on the left; the step forward stays alone on the right */}
               {[...movesFor(me, a)].sort((x, y) => RANK[x] - RANK[y]).map((m, k, all) => (
-                <button key={m} style={RANK[m] === 9 && (k === 0 || RANK[all[k - 1]] !== 9) ? { marginLeft: "auto" } : undefined} disabled={busy || !!missing(m, a)} onClick={() => void move(m)} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
-                  {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
-                </button>
+                <span key={m} style={RANK[m] === 9 && (k === 0 || RANK[all[k - 1]] !== 9) ? { marginLeft: "auto" } : undefined} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {/* What is still to fill in, beside the button it holds back: a click goes to the field */}
+                  {missing(m, a) && (
+                    <button type="button" aria-label={`${t.before(t.moves[m])} ${err(missing(m, a)!)}`} onClick={() => show(missing(m, a)!)} className="text-left font-semibold text-warn underline">
+                      {err(missing(m, a)!)}
+                    </button>
+                  )}
+                  <button disabled={busy} onClick={() => (missing(m, a) ? show(missing(m, a)!) : void move(m))} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
+                    {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
+                  </button>
+                </span>
               ))}
             </div>
           )}
@@ -698,6 +743,9 @@ export default function ArticlePage() {
     </>
   );
 }
+
+/** The fields a person fills in, apart from the photos: kept when an answer comes back while they type. */
+const typed = (x: Article) => ({ title: x.title, summary: x.summary, body: x.body, category: x.category, papers: x.papers, planned: x.planned, channels: x.channels, proofread: x.proofread, factChecked: x.factChecked });
 
 /** The photo, at most 3000 px on its long side, as JPEG under 3.5 MB. Small JPEG, PNG and WebP files go as they are. null: not a picture the browser can read. */
 async function shrinkPhoto(file: File): Promise<Blob | null> {
@@ -723,7 +771,7 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
 }
 
 /** Which printed edition the chosen date leads to, for each paper: said while the date is chosen, not found out later. */
-function PrintEditions({ planned, papers, lang }: { planned: string; papers: PaperId[]; lang: "fr" | "en" }) {
+function PrintEditions({ planned, papers, lang, onDate }: { planned: string; papers: PaperId[]; lang: "fr" | "en"; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -738,22 +786,43 @@ function PrintEditions({ planned, papers, lang }: { planned: string; papers: Pap
     const week = issues.filter((i) => i.paper === p && inIssueWeek(planned, i.date)).sort((x, y) => x.date.localeCompare(y.date));
     const i = week.find((x) => !x.released) ?? week[0];
     const day = longDay(i?.date ?? thursdayFrom(planned), lang);
-    const say = !i
-      ? { ok: false, text: fr ? `l'édition du ${day} n'est pas encore créée. Elle se crée en un clic dans Éditions, une fois l'article approuvé.` : `the edition of ${day} is not created yet. Create it in one click in Editions once the article is approved.` }
+    // Too late for this one: the first Thursday after it whose edition is still open
+    let next = "";
+    if (i?.released) {
+      next = shiftDate(thursdayFrom(i.date), i.date === thursdayFrom(i.date) ? 7 : 0);
+      while (issues.some((x) => x.paper === p && x.date === next && x.released)) next = shiftDate(next, 7);
+    }
+    const text = !i
+      ? fr ? `journal du ${day}. Son édition reste à créer (page Éditions), une fois l'article approuvé.` : `${day} newspaper. Its edition still has to be created (Editions page), once the article is approved.`
       : i.released
-        ? { ok: false, text: fr ? `l'édition du ${day} est déjà chez l'imprimeur. Choisissez une date après le ${day} pour la suivante.` : `the edition of ${day} already went to the printer. Choose a date after ${day} for the next one.` }
-        : { ok: true, text: fr ? `édition du ${day}` : `edition of ${day}` };
-    return { p, name: printPaper(p)!.name, ...say };
+        ? fr ? `trop tard pour le journal du ${day}, déjà envoyé à l'imprimeur.` : `too late for the ${day} newspaper, already sent to the printer.`
+        : fr ? `journal du ${day}` : `${day} newspaper`;
+    return { p, name: printPaper(p)!.name, mark: !i ? "○" : i.released ? "✕" : "✓", late: !!i?.released, next, text };
   });
   if (!rows.length) return null;
+  const last = thursdayFrom(planned);
   return (
-    <ul className="space-y-1 rounded-lg bg-panel px-3 py-2 text-xs">
-      {rows.map((r) => (
-        <li key={r.p} className={r.ok ? "" : "text-warn"}>
-          <b>{r.name}</b> : {r.text}
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-2 rounded-lg bg-panel px-3 py-2 text-xs">
+      <p className="font-semibold">{fr ? "Cet article ira dans :" : "This article will go in:"}</p>
+      <ul className="space-y-1.5">
+        {rows.map((r) => (
+          <li key={r.p} className={r.late ? "text-warn" : ""}>
+            {r.mark} <b>{r.name}</b> : {r.text}
+            {r.next && (
+              <button type="button" onClick={() => onDate(r.next)} className="ml-1 font-semibold underline">
+                {fr ? `Choisir le ${longDay(r.next, lang)}` : `Use ${longDay(r.next, lang)}`}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {rows.some((r) => r.next) && rows.length > 1 && <p className="text-secondary">{fr ? "Changer la date la change pour tous les journaux." : "Changing the date changes it for all the papers."}</p>}
+      <p className="text-secondary">
+        {fr
+          ? `Les journaux paraissent le jeudi. Celui du ${longDay(last, lang)} prend les articles datés du ${longDay(shiftDate(last, -6), lang)} au ${longDay(last, lang)}.`
+          : `Newspapers come out on Thursdays. The ${longDay(last, lang)} paper takes articles dated ${longDay(shiftDate(last, -6), lang)} to ${longDay(last, lang)}.`}
+      </p>
+    </div>
   );
 }
 

@@ -114,6 +114,10 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const isIsoDate = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s + "T12:00:00Z"));
 export const shiftDate = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
 
+/** Today in Ontario, where the papers come out, wherever the person or the server is. (UTC is already tomorrow there
+ *  from 7 or 8 p.m.) */
+export const ontarioToday = (at = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+
 /** Usual deadlines for a Thursday paper: ads the Friday before, printer the Wednesday. */
 export const defaultDeadlines = (date: string) => ({ adDeadline: shiftDate(date, -6), printerDeadline: shiftDate(date, -1) });
 
