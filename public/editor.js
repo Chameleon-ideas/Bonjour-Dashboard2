@@ -81,6 +81,7 @@ window.BOEditor = (() => {
     // Right after "Add an article": show where the article went.
     if (R() && !openedEmpty) {
       openedEmpty = true;
+      pageN = 1; // a real edition opens on its front page
       let added = null; try { added = sessionStorage.getItem("ed.added"); sessionStorage.removeItem("ed.added"); } catch { /* private mode */ }
       const st = added && D.issue.stories.find(x => x.id === added);
       const fr = st && framesOf(added)[0];
@@ -203,11 +204,14 @@ window.BOEditor = (() => {
     const wpl = K.WPL * (12 / SS.body.lead) * (10.5 / SS.body.size);
     const text = pr.bodyText != null ? pr.bodyText : st.text;
     const words = T.words(text).reduce((n, p) => n + p.length, 0);
-    const extra = fr.slice(1).reduce((n, x) => n + x.i.w * (x.i.h * K.AGATE - 6), 0);
-    const base = cols * (Hpt - blockH) + extra;
     let photoH = 0;
-    if (pc) photoH = pos.photo && pos.photo.h ? Math.max(30, Math.min(Hpt, pos.photo.h)) : pr.ph != null ? Math.max(minH, Math.min(maxH, pr.ph)) : Math.max(minH, Math.min(maxH, Math.round((base - words / wpl * SS.body.lead) / pc - caption)));
+    // The picture's own shape at this width (never taller, so its sides are not cut off), and at most 60% of the frame
+    const auto = pr.ph == null && !(pos.photo && pos.photo.h), shapeH = pc ? Math.min(Math.round(pw * ((media && media.r) || 0.667)), Math.round(Hpt * 0.6)) : 0;
+    if (pc && auto) photoH = Math.max(Math.min(minH, shapeH), Math.min(maxH, shapeH));
+    else if (pc) photoH = pos.photo && pos.photo.h ? Math.max(30, Math.min(Hpt, pos.photo.h)) : Math.max(minH, Math.min(maxH, pr.ph));
     const phAbove = pr.phPos ? pr.phPos === "above" : front;
+    // Everything that depends on the photo's height: the parts' places, then the text around them
+    const setWith = photoH => {
     // Automatic places, then any part moved by hand
     let headY = 0, photoY = 0;
     if (pc && phAbove) { photoY = 0; headY = photoH + caption; } else { headY = 0; photoY = blockH; }
@@ -239,12 +243,26 @@ window.BOEditor = (() => {
       for (let c = 0; c < q.n; c++) { out.push({ x: c * (q.cw + K.TGUT), top: 0, w: q.cw, h: H, n: list.length }); list.push({ w: q.cw, h: H }); }
       segs.push(out);
     }));
-    const flow = T.flow(sid, text, list, { css: cssOf(SS.body), lead: L });
+    return { rects, segs, in0, flow: T.flow(sid, text, list, { css: cssOf(SS.body), lead: L }) };
+    };
+    let set = setWith(photoH);
+    // Automatic size: a smaller photo rather than words that don't fit (the largest one that leaves them room)
+    const low = Math.min(minH, shapeH);
+    if (pc && auto && set.flow.left > 0 && photoH > low) {
+      const small = setWith(low);
+      if (small.flow.left > 0) { photoH = low; set = small; }
+      else {
+        let lo = low, hi = photoH; set = small;
+        while (hi - lo > 3) { const mid = (lo + hi) >> 1, s2 = setWith(mid); if (s2.flow.left > 0) hi = mid; else { lo = mid; set = s2; } }
+        photoH = lo;
+      }
+    }
+    const { rects, segs, in0, flow } = set;
     const fit = flow.left > 0 ? "over" : flow.empty > 3 ? "short" : "fits";
     const diff = flow.left > 0 ? flow.left : fit === "short" ? -Math.round(flow.empty * wpl) : 0;
     // Column edges, for snapping parts as they are dragged
     const snapX = [0, W]; for (let c = 0; c < in0.n; c++) { const x = c * (in0.cw + K.TGUT); snapX.push(x, x + in0.cw); }
-    return { real: true, st, fr, front, size, lead, hl, headH: blockH, pc, pw, photoH, caption, cap: flow.placed, words, diff, fit, minH, maxH, auto: pr.ph == null && !(pos.photo && pos.photo.h),
+    return { real: true, st, fr, front, size, lead, hl, headH: blockH, pc, pw, photoH, caption, cap: flow.placed, words, diff, fit, minH, maxH, auto,
       title, headCss, deck, deckCss, byOn, byText, capOn, capText, capCss, media, phAbove, rects, segs, snapX, W, Hpt, moved: Object.keys(pos).length > 0, flow, align: pr.align || "left", SS };
   }
 
@@ -802,7 +820,7 @@ window.BOEditor = (() => {
         ${pr.noPhoto ? "" : `${media.length > 1 ? `<div class="row2"><span>Photo</span><select class="in-sel" data-a="photo">${media.map((m, n) => `<option value="${n}" ${(pr.photo || 0) === n ? "selected" : ""}>${n + 1}. ${esc((m.caption || "Photo").slice(0, 40))}</option>`).join("")}</select></div>` : ""}
         <div class="row2"><span>Width</span><div class="seg sm">${[1, 2, 3, 4, 5].filter(n => n <= f.fr[0].i.w).map(n => `<button data-a="pc=${n}" ${f.pc === n ? 'aria-pressed="true"' : ""}>${n} col</button>`).join("")}</div></div>
         <div class="row2"><span>Height</span><input type="range" data-a="ph" min="${f.minH}" max="${f.maxH}" value="${Math.round(f.photoH)}"></div>
-        <div class="row2"><span></span><button class="link" data-a="phauto" ${f.auto ? "disabled" : ""}>${f.auto ? "Sized to fit the text" : "Back to auto size"}</button></div>
+        <div class="row2"><span></span><button class="link" data-a="phauto" ${f.auto ? "disabled" : ""}>${f.auto ? "Sized to the picture and the text" : "Back to auto size"}</button></div>
         <div class="row2"><span>Fit</span>${seg("fitmode", [["fill", "Fill frame"], ["fit", "Whole photo"]], pr.fitMode === "fit" ? "fit" : "fill")}</div>
         ${pr.fitMode === "fit" ? "" : `<div class="row2"><span>Crop</span>${seg("crop", [["top", "Top"], ["center", "Centre"], ["bottom", "Bottom"]], pr.crop || "center")}</div>
         <div class="row2"><span>Picture</span><button class="mini${pan === i.id ? " on" : ""}" data-a="pan">${pan === i.id ? "Done" : "Move inside frame"}</button></div>

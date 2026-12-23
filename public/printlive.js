@@ -57,6 +57,9 @@ window.BOReal = (() => {
       const text = Object.fromEntries(d.texts.map(x => [x.id, x.body || ""]));
       const deck = Object.fromEntries(d.texts.map(x => [x.id, x.summary || ""]));
       const media = Object.fromEntries(d.texts.map(x => [x.id, x.media || []]));
+      // Each photo's shape (height ÷ width), known before the pages are laid out. A slow or missing one is not waited for.
+      const shape = m => new Promise(done => { const im = new Image(); im.onload = () => { if (im.naturalWidth) m.r = im.naturalHeight / im.naturalWidth; done(); }; im.onerror = done; im.src = `/api/newsroom/media/${encodeURIComponent(m.file)}`; });
+      await Promise.race([Promise.all(Object.values(media).flat().map(shape)), new Promise(done => setTimeout(done, 6000))]);
       const ready = d.articles.filter(a => a.ready);
       R.data = {
         paper: { ...tpl, pages: d.issue.pages, date: d.issue.date, adDeadline: d.issue.adDeadline, printerDeadline: d.issue.printerDeadline },

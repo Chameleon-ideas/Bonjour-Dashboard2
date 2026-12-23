@@ -489,6 +489,7 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .frame .col.set p.sp{text-align-last:justify}
 .frame .col.set p.sh{font-weight:700;text-align:left;hyphens:manual;-webkit-hyphens:manual;padding-top:var(--lead)}
 .frame .col.set p.sh.top{padding-top:0}
+.frame .col.set p.row{text-align:left;text-align-last:left;hyphens:manual;-webkit-hyphens:manual}
 .frame .deck{position:absolute;left:0;color:#2a2925}
 .frame .by{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .frame .ph.whole{background:#fff}

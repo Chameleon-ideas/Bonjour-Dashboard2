@@ -49,15 +49,21 @@ window.BOType = (() => {
     return fr(text).split(/\n+/).map(split).filter(p => p.length);
   }
   /** A subheading: a short line on its own inside the story (not the first), without a sentence's end. */
-  const isSub = (raw, k) => k > 0 && raw.length <= 70 && raw.split(/\s+/).length <= 9 && !/[.,;:!?…»"”)]$/.test(raw);
+  const isShort = (raw, k) => k > 0 && raw.length <= 70 && raw.split(/\s+/).length <= 9 && !/[.,;:!?…»"”)]$/.test(raw);
+
+  /** A line of a list (dates, names, results): short, and not a sentence. */
+  const isRow = raw => !!raw && raw.length <= 100 && !/[.!?…]$/.test(raw);
+  /** Each paragraph's kind: "sub" (a subheading stands alone, with a real paragraph under it), "row" (a line of a list,
+      with another next to it: all set alike, never bold), or "". */
+  const kinds = raw => raw.map((x, k) => (isRow(x) && ((k > 0 && isRow(raw[k - 1])) || isRow(raw[k + 1])) ? "row" : isShort(x, k) && k + 1 < raw.length ? "sub" : ""));
 
   /** Body text CSS: the style's font CSS, justified and hyphenated. */
   const bodyCss = s => `${s.css}text-align:justify;hyphens:auto;-webkit-hyphens:auto;`;
   /** One paragraph segment: indented unless it is the story's first paragraph or carries on from the column before;
       justified to the end when it carries on into the next column. */
-  const seg = (ws, first, cont, split, sh, top) => `<p class="tp${first || cont || sh ? " ni" : ""}${split ? " sp" : ""}${sh ? " sh" : ""}${sh && top ? " top" : ""}">${esc(ws.join(" "))}</p>`;
+  const seg = (ws, first, cont, split, sh, top, row) => `<p class="tp${first || cont || sh || row ? " ni" : ""}${split ? " sp" : ""}${sh ? " sh" : ""}${sh && top ? " top" : ""}${row ? " row" : ""}">${esc(ws.join(" "))}</p>`;
   // Subheadings: bold, not justified, one blank line above (none at the top of a column), so lines stay on the grid
-  const PCSS = `<style>.bt-measure p{margin:0}.bt-measure p.tp:not(.ni){text-indent:1em}.bt-measure p.sp{text-align-last:justify}.bt-measure p.sh{font-weight:700;text-align:left;hyphens:manual;-webkit-hyphens:manual;padding-top:var(--lead)}.bt-measure p.sh.top{padding-top:0}</style>`;
+  const PCSS = `<style>.bt-measure p{margin:0}.bt-measure p.tp:not(.ni){text-indent:1em}.bt-measure p.sp{text-align-last:justify}.bt-measure p.sh{font-weight:700;text-align:left;hyphens:manual;-webkit-hyphens:manual;padding-top:var(--lead)}.bt-measure p.sh.top{padding-top:0}.bt-measure p.row{text-align:left;text-align-last:left;hyphens:manual;-webkit-hyphens:manual}</style>`;
 
   /**
    * Flows a story's text through columns, in order.
@@ -68,7 +74,7 @@ window.BOType = (() => {
     const ck = `${key}|${style.css}|${style.lead}|${cols.map(c => `${Math.round(c.w)}x${Math.round(c.h)}`).join(",")}|${hash(String(text))}`;
     if (cache.has(ck)) return cache.get(ck);
     const raw = fr(text).split(/\n+/).map(x => x.trim()).filter(x => split(x).length);
-    const P = raw.map(split), SH = raw.map(isSub), css = bodyCss(style) + `--lead:${style.lead}px;`;
+    const P = raw.map(split), KD = kinds(raw), css = bodyCss(style) + `--lead:${style.lead}px;`;
     let p = 0, w = 0, placed = 0;
     const out = [];
     for (const c of cols) {
@@ -76,12 +82,12 @@ window.BOType = (() => {
       let room = maxLines * style.lead, html = "", used = 0;
       while (p < P.length && room >= style.lead - 0.5) {
         const rest = P[p].slice(w);
-        const first = p === 0 && w === 0, cont = w > 0, sh = SH[p] && w === 0, top = used === 0;
-        const hAll = height(PCSS + seg(rest, first, cont, false, sh, top), c.w, css);
+        const first = p === 0 && w === 0, cont = w > 0, sh = KD[p] === "sub" && w === 0, row = KD[p] === "row", top = used === 0;
+        const hAll = height(PCSS + seg(rest, first, cont, false, sh, top, row), c.w, css);
         // A subheading is never split, and never left at the foot of a column without two lines of text under it
         if (sh && hAll + 2 * style.lead > room + 0.5 && !top) { room = 0; continue; }
         if (hAll <= room + 0.5) {
-          html += seg(rest, first, cont, false, sh, top); room -= hAll; used += hAll; placed += rest.length; p++; w = 0;
+          html += seg(rest, first, cont, false, sh, top, row); room -= hAll; used += hAll; placed += rest.length; p++; w = 0;
           continue;
         }
         if (sh) { room = 0; continue; }
@@ -89,11 +95,11 @@ window.BOType = (() => {
         let lo = 0, hi = rest.length;
         while (lo < hi) {
           const mid = (lo + hi + 1) >> 1;
-          if (height(PCSS + seg(rest.slice(0, mid), first, cont, true), c.w, css) <= room + 0.5) lo = mid; else hi = mid - 1;
+          if (height(PCSS + seg(rest.slice(0, mid), first, cont, true, false, false, row), c.w, css) <= room + 0.5) lo = mid; else hi = mid - 1;
         }
         if (lo > 0) {
-          const hPart = height(PCSS + seg(rest.slice(0, lo), first, cont, true), c.w, css);
-          html += seg(rest.slice(0, lo), first, cont, true); used += hPart; placed += lo; w += lo;
+          const hPart = height(PCSS + seg(rest.slice(0, lo), first, cont, true, false, false, row), c.w, css);
+          html += seg(rest.slice(0, lo), first, cont, true, false, false, row); used += hPart; placed += lo; w += lo;
         }
         room = 0;
       }

@@ -114,6 +114,7 @@ The page editor works like a simple InDesign. Everything on a page can be select
 - **Move the picture inside its frame**: double-click the photo (or **Move inside frame** in the panel). The frame
   turns blue: drag the picture to choose what shows. **Zoom** − / + enlarges it inside the frame. Esc or **Done**
   to finish. Works for story photos and photo boxes.
+- A new photo takes the picture's own shape and gets smaller when the words need room; tall ones are cropped.
 - **Fit**: *Fill frame* (cropped) or *Whole photo*. **Crop**: top, centre, bottom.
 
 **Approving a page**
