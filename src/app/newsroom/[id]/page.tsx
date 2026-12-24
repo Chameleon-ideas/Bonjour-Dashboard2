@@ -601,6 +601,11 @@ export default function ArticlePage() {
           {(plan || (a.stage !== "draft" && a.stage !== "returned")) && (
             <Card className="space-y-3">
               <p className="font-semibold">{t.desk}</p>
+              <div id="f-checks" className="space-y-3">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" disabled={!plan} checked={a.proofread && a.factChecked} onChange={(e) => set({ proofread: e.target.checked, factChecked: e.target.checked })} /> {t.checksDone}
+                </label>
+              </div>
               <div id="f-channels">
                 <p className="font-medium">{t.channels}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -645,11 +650,6 @@ export default function ArticlePage() {
                     )}
                   </>
                 )}
-              </div>
-              <div id="f-checks" className="space-y-3">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" disabled={!plan} checked={a.proofread && a.factChecked} onChange={(e) => set({ proofread: e.target.checked, factChecked: e.target.checked })} /> {t.checksDone}
-                </label>
               </div>
             </Card>
           )}
