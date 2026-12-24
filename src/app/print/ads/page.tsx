@@ -123,7 +123,7 @@ export default function PrintAds() {
     setError(r.error ?? (failed ? "adFileLater" : ""));
     // Booked from an edition's page (&back=1): return to it
     const back = new URLSearchParams(window.location.search).get("back") && !editing && f.papers.length && issueOf(f.papers[0], f.dates[0]);
-    if (!r.error && !failed && back) return window.location.assign(`/print/${back.id}`);
+    if (!r.error && !failed && back) return window.location.assign(`/print?open=${back.id}`);
     if (!r.error) {
       setForm(null);
       await load();

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, today } from "@/components/printUi";
@@ -42,7 +41,7 @@ export function FinishEdition({ issue, articles, articlesDue, ads, pagesDone: p,
   const pagesUrl = `/print/${encodeURIComponent(issue.id)}/pages`;
   const steps = [
     { id: "articles", ok: articles.length > 0 && !desk, label: t.articles, note: !articles.length ? `${t.noArticles} · ${t.adDue(longDay(articlesDue, lang))}` : desk ? `${t.artLeft(desk, articles.length)} · ${t.adDue(longDay(articlesDue, lang))}` : t.artOk(articles.length), go: articles.length ? <a href="#articles" className="underline">{t.see}</a> : null },
-    { id: "ads", ok: !noFile, label: t.ads, note: !ads.length ? t.noAds : noFile ? `${t.adLeft(noFile, ads.length)} · ${t.adDue(longDay(issue.adDeadline, lang))}` : t.adOk(ads.length), go: noFile ? <Link href="/print/ads" className="underline">{t.addFiles}</Link> : null },
+    { id: "ads", ok: !noFile, label: t.ads, note: !ads.length ? t.noAds : noFile ? `${t.adLeft(noFile, ads.length)} · ${t.adDue(longDay(issue.adDeadline, lang))}` : t.adOk(ads.length), go: noFile ? <a href="#ads" className="underline">{t.addFiles}</a> : null },
     // A plain link: the page editor is a static page
     { id: "pages", ok: p.saved && p.pages > 0 && p.approved >= p.pages, label: t.pages, note: p.saved ? t.pgs(p.approved, p.pages) : t.notSaved, go: canPlan ? <a href={pagesUrl} className="underline">{t.open}</a> : null },
   ];

@@ -244,7 +244,7 @@ export async function getIssue(id: string) {
     .map((d) => ({ ...d.data(), id: d.id }) as PrintAd)
     .filter((a) => !a.deletedAt && a.dates.includes(issue.date))
     .sort((a, b) => adArea(b.size) - adArea(a.size))
-    .map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file, area: adArea(a.size) }));
+    .map((a) => ({ id: a.id, rev: a.rev, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file, area: adArea(a.size) }));
 
   const layout = await (await col("printLayouts")).doc(id).get();
   const capacity = pageArea(issue.pages);
@@ -255,7 +255,6 @@ export async function getIssue(id: string) {
     issue,
     canPlan: PLANNERS.includes(me.role),
     canOpen: PAGE_VIEWERS.includes(me.role),
-    no: numberOf(ruleOf(rules, issue.paper), issue.date),
     articlesDue: articlesDue(ruleOf(rules, issue.paper), issue.date),
     pagesDone: pagesDone(layout.get("doc") as string | undefined, issue.pages),
     articles,
@@ -542,7 +541,7 @@ export async function getPackage(id: string) {
     issue: { id: plan.issue.id, paper: plan.issue.paper, paperName: printPaper(plan.issue.paper)?.name ?? plan.issue.paper, date: plan.issue.date, pages: plan.issue.pages, adDeadline: plan.issue.adDeadline, printerDeadline: plan.issue.printerDeadline, notes: plan.issue.notes },
     articles,
     atDesk: plan.articles.filter((a) => !a.ready).map((a) => ({ title: a.title, author: a.author })),
-    ads: plan.ads.map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file ? { name: a.file.name, type: a.file.type } : null, pages: places[a.id] ?? [] })),
+    ads: plan.ads.map((a) => ({ id: a.id, rev: a.rev, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file ? { name: a.file.name, type: a.file.type } : null, pages: places[a.id] ?? [] })),
     planned: saved.exists,
   };
 }

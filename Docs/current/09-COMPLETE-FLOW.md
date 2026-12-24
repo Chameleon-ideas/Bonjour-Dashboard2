@@ -31,6 +31,7 @@ number of pages, deadlines and progress.
   rules has no number.
 - An editor creates it: **New edition**, the newspaper, one of its coming editions. **Create all** makes one edition per
   newspaper and puts the waiting articles in.
+- Everything for print is on the Editions page: click a newspaper to open its checklist, articles, ads and ad files below it.
 - A shared article is written once, but each newspaper has its own pages, ads and PDF. **Editions** groups them by date, with
   "1 of 4 sent to the printer" and the next thing to do for each.
 - Articles join it by themselves once it exists: **Which edition?** + **Printed newspaper** on the article.

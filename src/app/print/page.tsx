@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { EditionDetails } from "@/components/EditionDetails";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
@@ -31,6 +32,14 @@ export default function Issues() {
   const [busy, setBusy] = useState(false);
   const canPlan = PLANNERS.includes(me.role);
 
+  /** The edition open in the list, kept in the address so that coming back from its pages finds it open. */
+  const [open, setOpen] = useState("");
+  const show = (id: string, scroll = false) => {
+    setOpen(id);
+    window.history.replaceState(null, "", id ? `/print?open=${encodeURIComponent(id)}` : "/print");
+    if (scroll) setTimeout(() => document.getElementById(`edition-${id}`)?.scrollIntoView({ block: "start" }), 100);
+  };
+
   const load = useCallback(async () => {
     const r = await api<{ issues: Issue[]; waiting: Waiting[]; contents: Contents }>("GET", "/api/print/issues");
     if (r.error) setError(r.error);
@@ -42,7 +51,14 @@ export default function Issues() {
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
+    void load().then(() => {
+      const id = new URLSearchParams(window.location.search).get("open");
+      if (id) show(id, true);
+    });
+    // Back from the page editor, the browser may show this page as it was: read it again
+    const again = (e: PageTransitionEvent) => e.persisted && void load();
+    window.addEventListener("pageshow", again);
+    return () => window.removeEventListener("pageshow", again);
   }, [load]);
 
   const putIn = (w: Waiting, issue: string) => api("POST", `/api/print/issues/${encodeURIComponent(issue)}/articles`, { article: w.id, add: true });
@@ -67,7 +83,9 @@ export default function Issues() {
         return void load();
       }
     }
-    window.location.assign(`/print/${list[0].paper}-${list[0].issueDate}`);
+    setBusy(false);
+    await load();
+    show(`${list[0].paper}-${list[0].issueDate}`, true);
   }
 
   async function addTo(w: Waiting, issue: string) {
@@ -75,7 +93,8 @@ export default function Issues() {
     const r = await putIn(w, issue);
     setBusy(false);
     if (r.error) return setError(r.error);
-    window.location.assign(`/print/${issue}`);
+    await load();
+    show(issue, true);
   }
 
   // Every issue the waiting articles need, in one go (an article for three papers needs three issues).
@@ -110,7 +129,11 @@ export default function Issues() {
     const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: f.paper, date, pages });
     setBusy(false);
     setError(r.error ?? "");
-    if (!r.error) window.location.assign(`/print/${r.id}`);
+    if (r.error) return;
+    setF({ ...f, date: "", pages: 0 });
+    setOtherDay(false);
+    await load();
+    show(r.id, true);
   }
 
   const now = today();
@@ -266,15 +289,17 @@ export default function Issues() {
                             {same.length > 1 && i.date >= now && <span className="block text-xs text-secondary">{t.eachPaper}</span>}
                           </li>
                         )}
-                        <li>
-                          <Link href={`/print/${i.id}`} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3 hover:bg-panel">
+                        <li id={`edition-${i.id}`} className="scroll-mt-4">
+                          <button type="button" aria-expanded={open === i.id} onClick={() => show(open === i.id ? "" : i.id)} className="flex w-full flex-wrap items-center gap-x-6 gap-y-1 py-3 text-left hover:bg-panel">
                             <span className="w-56 font-semibold">{[printPaper(i.paper)?.name, editionName(c?.no, lang)].filter(Boolean).join(" · ")}</span>
                             <span className="text-secondary">
                               {c?.pages ? t.pagesAt(c.pages.approved, c.pages.pages) : `${i.pages} ${t.pages.toLowerCase()}`} · {t.printerDeadline} {longDay(i.printerDeadline, lang)}
                             </span>
                             {i.released ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-xs font-semibold text-good">{t.sent}</span> : c?.pages && <span className="rounded-full bg-panel px-2.5 py-0.5 text-xs font-semibold">{t.nextStep}{lang === "fr" ? " : " : ": "}{t.steps[stepOf(c)]}</span>}
-                            <Holds c={c} t={t} />
-                          </Link>
+                            <span className="ml-auto text-xs font-semibold underline">{open === i.id ? t.closeIt : t.openIt}</span>
+                            {open !== i.id && <Holds c={c} t={t} />}
+                          </button>
+                          {open === i.id && <EditionDetails id={i.id} onChange={() => void load()} />}
                         </li>
                       </Fragment>
                     );
