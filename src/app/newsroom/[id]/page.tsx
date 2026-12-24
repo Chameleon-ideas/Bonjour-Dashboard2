@@ -8,7 +8,7 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
 import { printPaper, type Issue, shiftDate } from "@/lib/print";
 import { clock, DEFAULT_RULES, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
@@ -175,6 +175,9 @@ export default function ArticlePage() {
     return count ? { title, summary, body, count } : null;
   })();
   const plan = canPlan(me, a);
+  /** What is still to fill in, in words; the date says which of the two it is. */
+  const lacks = (code: string) => (code === "planned" ? (a.channels.includes("print") ? t.needPrintDate : t.needOnlineDate) : err(code));
+  const online = a.channels.includes("web"), inPrint = a.channels.includes("print");
   const own = a.authorId === me.id;
   const set = (p: Partial<Article>) => {
     edits.current++;
@@ -606,50 +609,39 @@ export default function ArticlePage() {
                   <input type="checkbox" disabled={!plan} checked={a.proofread && a.factChecked} onChange={(e) => set({ proofread: e.target.checked, factChecked: e.target.checked })} /> {t.checksDone}
                 </label>
               </div>
-              <div id="f-channels">
-                <p className="font-medium">{t.channels}</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {CHANNELS.map((c) => (
-                    <Chip key={c} disabled={!plan} on={a.channels.includes(c)} onClick={() => set(withChannels(a, flipChannel(a.channels, c)))}>
-                      {t.channel[c]}
-                    </Chip>
-                  ))}
-                </div>
-              </div>
-              <div id="f-planned" className="space-y-3">
-                {a.channels.includes("print") ? (
-                  <>
-                    <WhichPaper rules={rules} planned={a.planned} papers={a.papers} lang={lang} disabled={!plan} onDate={(planned) => set({ planned })} />
-                    {a.channels.includes("web") && a.planned && (
-                      <label className="block font-medium">
-                        {lang === "fr" ? "En ligne le" : "Goes online on"}
-                        <input type="date" disabled={!plan} value={onlineDate(a)} onChange={(e) => set({ webDate: e.target.value === a.planned ? "" : e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
+              <div id="f-channels" className="space-y-3">
+                {/* Two separate choices, each with its own date: online, and in print */}
+                <div data-box="online" className={`space-y-2.5 rounded-lg border p-3 ${online ? "border-ink" : "border-rule"}`}>
+                  <label className="flex items-center gap-2 font-semibold">
+                    <input type="checkbox" disabled={!plan} checked={online} onChange={() => set(withChannels(a, flipChannel(a.channels, "web")))} /> {t.boxOnline}
+                  </label>
+                  {online && (
+                    <>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" disabled={!plan} checked={a.channels.includes("app")} onChange={() => set(withChannels(a, flipChannel(a.channels, "app")))} /> {t.alsoApp}
                       </label>
-                    )}
-                    {plan && a.channels.includes("web") && a.planned && (
-                      <div className="flex flex-wrap gap-1.5">
-                        <Chip on={onlineDate(a) === today()} onClick={() => set({ webDate: today() === a.planned ? "" : today() })}>
-                          {lang === "fr" ? "Aujourd'hui" : "Today"}
+                      <label id={inPrint ? undefined : "f-planned"} className="block">
+                        {t.onlineOn}
+                        <input type="date" disabled={!plan} value={onlineDate(a)} onChange={(e) => set(inPrint ? { webDate: e.target.value } : { planned: e.target.value })} className={`mt-1 ${inputCls}`} />
+                      </label>
+                      {plan && (
+                        <Chip on={onlineDate(a) === today()} onClick={() => set(inPrint ? { webDate: today() } : { planned: today() })}>
+                          {t.today}
                         </Chip>
-                        <Chip on={onlineDate(a) === a.planned && a.planned !== today()} onClick={() => set({ webDate: "" })}>
-                          {lang === "fr" ? "Le jour du journal" : "Same day as the newspaper"}
-                        </Chip>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <label className="block font-medium">
-                      {t.planned}
-                      <input type="date" disabled={!plan} value={a.planned} onChange={(e) => set({ planned: e.target.value })} className={`mt-1 font-normal ${inputCls}`} />
-                    </label>
-                    {plan && (
-                      <Chip on={a.planned === today()} onClick={() => set({ planned: today() })}>
-                        {lang === "fr" ? "Aujourd'hui" : "Today"}
-                      </Chip>
-                    )}
-                  </>
-                )}
+                      )}
+                    </>
+                  )}
+                </div>
+                <div data-box="print" className={`space-y-2.5 rounded-lg border p-3 ${inPrint ? "border-ink" : "border-rule"}`}>
+                  <label className="flex items-center gap-2 font-semibold">
+                    <input type="checkbox" disabled={!plan} checked={inPrint} onChange={() => set(withChannels(a, flipChannel(a.channels, "print")))} /> {t.channel.print}
+                  </label>
+                  {inPrint && (
+                    <div id="f-planned">
+                      <PrintDate rules={rules} planned={a.planned} papers={a.papers} lang={lang} disabled={!plan} onDate={(planned) => set({ planned })} />
+                    </div>
+                  )}
+                </div>
               </div>
             </Card>
           )}
@@ -712,7 +704,7 @@ export default function ArticlePage() {
                 ) : (
                   <li>{t.noWeb}</li>
                 )}
-                {a.channels.includes("print") && <li>{t.willPrint}</li>}
+                {a.channels.includes("print") && <li>{t.willPrint(day(a.planned))}</li>}
               </ul>
               {own && <p className="text-xs text-warn">{t.ownApproveNote}</p>}
               {approveNotes.length > 0 && (
@@ -769,11 +761,11 @@ export default function ArticlePage() {
                 <span key={m} style={RANK[m] === 9 && (k === 0 || RANK[all[k - 1]] !== 9) ? { marginLeft: "auto" } : undefined} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {/* What is still to fill in, beside the button it holds back: a click goes to the field */}
                   {missing(m, a) && (
-                    <button type="button" aria-label={`${t.before(t.moves[m])} ${err(missing(m, a)!)}`} onClick={() => show(missing(m, a)!)} className="text-left font-semibold text-warn underline">
-                      {err(missing(m, a)!)}
+                    <button type="button" aria-label={`${t.before(t.moves[m])} ${lacks(missing(m, a)!)}`} onClick={() => show(missing(m, a)!)} className="text-left font-semibold text-warn underline">
+                      {lacks(missing(m, a)!)}
                     </button>
                   )}
-                  <button disabled={busy} onClick={() => (missing(m, a) ? show(missing(m, a)!) : void move(m))} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
+                  <button disabled={busy} onClick={() => (missing(m, a) ? show(missing(m, a)!) : void move(m))} title={m === "reject" ? t.rejectHint : missing(m, a) ? lacks(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
                     {m === "submit" && a.stage === "returned" ? t.resubmit : m === "approve" && a.channels.includes("web") ? t.goWeb : t.moves[m]}
                   </button>
                 </span>
@@ -812,15 +804,18 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
   }
 }
 
-/** Channels changed: the separate online date only means something while the article is both printed and online.
-    Taken out of print, it keeps the day it was going online. */
+/** Online or print ticked or unticked. `planned` is the print date when it is printed, otherwise the online date; the
+    online date of a printed article is `webDate`. Each keeps its own date when the other is added or taken away. */
 const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
-  if (channels.includes("print") && channels.includes("web")) return { channels };
-  return { channels, webDate: "", ...(channels.includes("web") ? { planned: onlineDate(a) } : {}) };
+  const was = a.channels.includes("print"), web = channels.includes("web");
+  if (!channels.includes("print")) return { channels, webDate: "", ...(was && web ? { planned: onlineDate(a) } : {}) };
+  // Print added to an online article: its date stays the online one, and the print date is still to choose
+  if (!was && web) return { channels, webDate: a.planned, planned: "" };
+  return web ? { channels } : { channels, webDate: "" };
 };
 
-/** "Which newspaper?": the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
-function WhichPaper({ rules, planned, papers, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
+/** The print date: the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
+function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
   useEffect(() => {
@@ -862,7 +857,7 @@ function WhichPaper({ rules, planned, papers, lang, disabled, onDate }: { rules:
   }
   return (
     <div className="space-y-2">
-      <p className="font-medium">{fr ? "Quel journal ?" : "Which newspaper?"}</p>
+      <p>{fr ? "Date d'impression" : "Print date"}</p>
       <div className="flex flex-wrap gap-1.5">
         {days.map((d) => (
           <Chip key={d} disabled={disabled} on={d === chosen} onClick={() => (setOther(false), onDate(d))}>
@@ -876,6 +871,11 @@ function WhichPaper({ rules, planned, papers, lang, disabled, onDate }: { rules:
         )}
       </div>
       {other && !disabled && <input type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
+      {papers.length > printed.length && (
+        <p className="text-xs text-secondary">
+          {papers.filter((p) => !printPaper(p)).map((p) => surface(p).name).join(", ")} : {fr ? "pas de version imprimée" : "has no printed paper"}
+        </p>
+      )}
       {issues && planned && printed.length > 0 && (
         <div className="space-y-1 text-xs">
           {ready.length > 0 && (
