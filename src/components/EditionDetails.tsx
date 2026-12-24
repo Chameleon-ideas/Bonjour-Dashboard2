@@ -152,39 +152,8 @@ export function EditionDetails({ id, onChange }: { id: string; onChange: () => v
     { label: t.usedDesk, value: space.atDesk, cls: "bg-[#e0b84a]" },
   ];
 
-  return (
-    <div className="pb-5">
-      <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
-        {plan.canOpen && (
-          <div className="flex flex-wrap items-center gap-2">
-            {/* The package is the backup for InDesign. "Lay out pages" is a plain link: the editor is a static page (public/pages.html). */}
-            <button onClick={() => void download()} disabled={!!pack} className={btnGhost} title={t.packHint}>
-              {pack ? t.packBusy(pack.done, pack.total) : t.pack}
-            </button>
-            <a href={`/print/${encodeURIComponent(issue.id)}/pages`} className={btnPrimary} title={t.openPagesHint}>
-              {t.openPages}
-            </a>
-          </div>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className="mb-3 text-sm text-warn">
-          {perr(lang, error)}
-        </p>
-      )}
-      {packMsg && (
-        <p role="status" className={`mb-4 rounded-xl px-4 py-3 text-sm ${packMsg.warn ? "bg-warn-tint" : "bg-ok-tint"}`}>
-          {packMsg.text}
-        </p>
-      )}
-
-      <FinishEdition issue={issue} articles={plan.articles} articlesDue={plan.articlesDue} ads={plan.ads} pagesDone={plan.pagesDone} canPlan={plan.canPlan} onChange={load} />
-
-      <Card className="mb-5">
-        <h2 id="articles" className="scroll-mt-4 font-semibold">
-          {t.articles} ({plan.articles.length})
-        </h2>
-        <p className="mb-3 text-sm text-secondary">{t.articlesHint}</p>
+  const articlesBody = (
+    <>
         {plan.canPlan && !issue.released && (
           <div className="mb-3">
             <AddToEdition issue={issue} kind="article" onAdded={load} />
@@ -222,18 +191,10 @@ export function EditionDetails({ id, onChange }: { id: string; onChange: () => v
         ) : (
           <p className="text-sm text-secondary">{t.noArticles}</p>
         )}
-      </Card>
-
-      <Card>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="ads" className="scroll-mt-4 font-semibold">
-            {t.ads} ({plan.ads.length})
-          </h2>
-          <Link href="/print/ads" className="text-sm underline">
-            {t.printAds}
-          </Link>
-        </div>
-        <p className="mb-3 text-sm text-secondary">{t.adsHint}</p>
+    </>
+  );
+  const adsBody = (
+    <>
         {!issue.released && (
           <div className="mb-3">
             <AddToEdition issue={issue} kind="ad" onAdded={load} />
@@ -268,10 +229,32 @@ export function EditionDetails({ id, onChange }: { id: string; onChange: () => v
         ) : (
           <p className="text-sm text-secondary">{t.noAds}</p>
         )}
-      </Card>
+    </>
+  );
 
-      <details className="mt-5 text-sm">
+  return (
+    <div className="pb-5">
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-warn">
+          {perr(lang, error)}
+        </p>
+      )}
+      {packMsg && (
+        <p role="status" className={`mb-4 rounded-xl px-4 py-3 text-sm ${packMsg.warn ? "bg-warn-tint" : "bg-ok-tint"}`}>
+          {packMsg.text}
+        </p>
+      )}
+
+      <FinishEdition issue={issue} articles={plan.articles} articlesDue={plan.articlesDue} ads={plan.ads} pagesDone={plan.pagesDone} canPlan={plan.canPlan} onChange={load} lists={{ articles: articlesBody, ads: adsBody }} />
+
+      <details className="text-sm">
         <summary className="cursor-pointer font-semibold">{t.spaceAndNotes}</summary>
+        {/* The backup for InDesign */}
+        {plan.canOpen && (
+          <button type="button" onClick={() => void download()} disabled={!!pack} className={`${btnGhost} mt-3 px-3! py-1.5! text-xs`} title={t.packHint}>
+            {pack ? t.packBusy(pack.done, pack.total) : t.pack}
+          </button>
+        )}
       <div className="mt-3 grid gap-5 lg:grid-cols-[2fr_1fr]">
         <Card>
           <div className="mb-2 flex items-baseline justify-between">
