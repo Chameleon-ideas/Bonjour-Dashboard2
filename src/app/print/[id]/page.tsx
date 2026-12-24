@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { FinishEdition } from "@/components/FinishEdition";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { PAGE_COUNTS, printPaper, type Issue, type PrintAdFile, type AdPosition } from "@/lib/print";
+import { PAGE_COUNTS, printPaper, type Issue, type PagesDone, type PrintAdFile, type AdPosition } from "@/lib/print";
 import { buildPackage, type PackageData } from "@/lib/printPackage";
 import { api } from "@/lib/store";
 
@@ -16,6 +17,7 @@ interface Plan {
   canPlan: boolean;
   /** May open the pages (and the package). */
   canOpen: boolean;
+  pagesDone: PagesDone;
   articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; stage?: string; area: number }[];
   ads: { id: string; advertiser: string; size: string; colour: boolean; position?: AdPosition; file: PrintAdFile | null; area: number }[];
   space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
@@ -92,6 +94,13 @@ export default function IssuePlan() {
     };
   }, [id, tick]);
 
+  // Back from the page editor, the browser may show this page as it was: read it again
+  useEffect(() => {
+    const again = (e: PageTransitionEvent) => e.persisted && setTick((n) => n + 1);
+    window.addEventListener("pageshow", again);
+    return () => window.removeEventListener("pageshow", again);
+  }, []);
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -149,6 +158,8 @@ export default function IssuePlan() {
           {packMsg.text}
         </p>
       )}
+
+      <FinishEdition issue={issue} articles={plan.articles} ads={plan.ads} pagesDone={plan.pagesDone} canPlan={plan.canPlan} onChange={load} />
 
       <div className="mb-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
         <Card>
@@ -217,7 +228,7 @@ export default function IssuePlan() {
       </div>
 
       <Card className="mb-5">
-        <h2 className="font-semibold">
+        <h2 id="articles" className="scroll-mt-4 font-semibold">
           {t.articles} ({plan.articles.length})
         </h2>
         <p className="mb-3 text-sm text-secondary">{t.articlesHint}</p>

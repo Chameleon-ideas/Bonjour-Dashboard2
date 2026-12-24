@@ -136,3 +136,20 @@ export const adArea = (size: string) => {
 /** A story set on one text column (2 ad columns): its text, a headline, and each photo at 2 columns × 60 lines. */
 export const storyArea = (words: number, photos: number) =>
   Math.round((words / WORDS_PER_LINE) * AGATE_PER_TEXT_LINE * 2 + 2 * 24 + Math.min(photos, 3) * 2 * 60);
+
+export interface PagesDone {
+  pages: number;
+  approved: number;
+  /** Pages were laid out and saved at least once. */
+  saved: boolean;
+}
+/** How far an edition's pages are, from its last saved pages (the JSON the page editor saves). */
+export function pagesDone(doc: string | undefined, planned: number): PagesDone {
+  if (doc === undefined) return { pages: planned, approved: 0, saved: false };
+  try {
+    const pages = (JSON.parse(doc) as { pages?: { approved?: boolean }[] }).pages ?? [];
+    return { pages: pages.length || planned, approved: pages.filter((p) => p.approved).length, saved: true };
+  } catch {
+    return { pages: planned, approved: 0, saved: true };
+  }
+}

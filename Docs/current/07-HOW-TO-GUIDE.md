@@ -49,8 +49,9 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
    - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.
-5. **Editor**: when the pages are done, export the PDF, send it to the printing company, then Publishing →
-   Print editions → **Mark as sent to the printer** (the Hub does not send the file; it warns if pages are not approved). The pages are then
+5. **Finish the edition**: open it from **Editions**. **Finish this edition**, at the top, shows what is done (✓), what is
+   missing and the days left: articles approved, ad files received, pages approved, PDF sent. When the pages are done, export
+   the PDF, send it to the printing company, then **Mark as sent** there (or in Publishing → **Online and printer**) (the Hub does not send the file; it warns if pages are not approved). The pages are then
    locked (nobody can save changes) until an editor presses **Reopen**.
 
 **Writing an article (writers)**

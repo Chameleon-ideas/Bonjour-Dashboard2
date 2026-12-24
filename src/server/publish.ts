@@ -1,6 +1,6 @@
 import "server-only";
 import { isOnline, onlineDate, publishedTo, PUBLISHERS, type Article, type Channel } from "@/lib/newsroom";
-import { ontarioToday, printPaper, type Issue } from "@/lib/print";
+import { ontarioToday, pagesDone, printPaper, type Issue } from "@/lib/print";
 import { connectedPapers, releaseArticle } from "./release";
 import { db, validId } from "./db";
 import { InputError } from "./repo";
@@ -46,18 +46,7 @@ export async function listPublishing() {
   const layouts = await Promise.all(issues.map((i) => fs.collection("printLayouts").doc(i.id).get()));
   const printIssues = issues
     .map((i, k) => {
-      let pages = i.pages, approved = 0, saved = false;
-      const s = layouts[k];
-      if (s.exists) {
-        saved = true;
-        try {
-          const d = JSON.parse((s.data() as { doc: string }).doc) as { pages?: { approved?: boolean }[] };
-          pages = d.pages?.length ?? pages;
-          approved = (d.pages ?? []).filter((p) => p.approved).length;
-        } catch {
-          /* unreadable: shown as not saved */
-        }
-      }
+      const { pages, approved, saved } = pagesDone(layouts[k].get("doc") as string | undefined, i.pages);
       return { id: i.id, paper: i.paper, date: i.date, printerDeadline: i.printerDeadline, pages, approved, saved, released: i.released ?? null, upcoming: i.date >= today };
     })
     .filter((i) => printPaper(i.paper))

@@ -17,6 +17,7 @@ import {
   printPaper,
   missedEdition,
   ontarioToday,
+  pagesDone,
   shiftDate,
   storyArea,
   type AdPlace,
@@ -37,7 +38,7 @@ import { requireArea } from "./staff";
 
 const now = () => new Date().toISOString();
 const text = (v: unknown, max: number) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max);
-const col = async (name: "printIssues" | "printAds" | "articles") => (await db()).collection(name);
+const col = async (name: "printIssues" | "printAds" | "printLayouts" | "articles") => (await db()).collection(name);
 /** Issue ids are `<paper>-YYYY-MM-DD`. Anything else (a slash would even break the database path) is simply not found. */
 const issueId = (id: string) => {
   if (!/^[a-z]+-\d{4}-\d{2}-\d{2}$/.test(id)) throw new InputError("notFound");
@@ -236,6 +237,7 @@ export async function getIssue(id: string) {
     .sort((a, b) => adArea(b.size) - adArea(a.size))
     .map((a) => ({ id: a.id, advertiser: a.advertiser, size: a.size, colour: a.colour, position: a.position ?? "any", file: a.file, area: adArea(a.size) }));
 
+  const layout = await (await col("printLayouts")).doc(id).get();
   const capacity = pageArea(issue.pages);
   const ready = articles.filter((a) => a.ready).reduce((n, a) => n + a.area, 0);
   const atDesk = articles.filter((a) => !a.ready).reduce((n, a) => n + a.area, 0);
@@ -244,6 +246,7 @@ export async function getIssue(id: string) {
     issue,
     canPlan: PLANNERS.includes(me.role),
     canOpen: PAGE_VIEWERS.includes(me.role),
+    pagesDone: pagesDone(layout.get("doc") as string | undefined, issue.pages),
     articles,
     ads,
     space: { capacity, ads: adSpace, ready, atDesk, colourAds: ads.filter((a) => a.colour).length, missingFiles: ads.filter((a) => !a.file).length },
