@@ -622,7 +622,7 @@ export default function ArticlePage() {
               </div>
               {papersField}
               <div id="f-planned">
-                <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: "" })} />
+                <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} webOnly={online && !inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: "" })} />
               </div>
               <div id="f-channels" className="space-y-2">
                 <p className="font-medium">{t.channels}</p>
@@ -821,7 +821,7 @@ const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
 };
 
 /** "Which edition?": the next editions from the publishing rules, by number, then a list of the later ones, and one short line saying where that leads for the article's papers. */
-function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; print: boolean; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
+function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; print: boolean; webOnly: boolean; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
   useEffect(() => {
@@ -833,6 +833,10 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
   }, []);
   const fr = lang === "fr";
   const withPaper = papers.filter((p) => printPaper(p)), printed = print ? withPaper : [];
+  // Bonjour Ontario alone has no printed paper, so no edition: a day is all it needs
+  const noPaper = papers.length > 0 && !withPaper.length;
+  /** Any day is possible only when nothing is printed; otherwise only the days a newspaper comes out are offered. */
+  const anyDay = webOnly || noPaper;
   const pool: string[] = withPaper.length ? withPaper : ["metropolitain"];
   const coming = (p: string, from: string) => editionFrom(ruleOf(rules, p), from);
   /** The first date on or after this one when at least one of the article's papers comes out. */
@@ -843,15 +847,15 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
   const due = chosen && pool.map((p) => articlesDue(ruleOf(rules, p), chosen)).sort()[0];
   // The next dates, for as long as each of its papers has come out at least once (at least three)
   const days: string[] = [];
-  for (let d = soonest(today()); days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
+  for (let d = soonest(today()); !noPaper && days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
   if (chosen && !days.includes(chosen)) days.push(chosen);
   days.sort();
   // The later editions, about six months of them: real dates only, so nobody guesses in a calendar
   const later: string[] = [];
-  if (print) {
+  if (!noPaper) {
     const end = shiftDate(today(), 190);
     for (let d = soonest(today()); d <= end; d = soonest(shiftDate(d, 1))) later.push(d);
-    for (const i of issues ?? []) if (i.date >= today() && printed.includes(i.paper as PaperId) && !later.includes(i.date)) later.push(i.date);
+    for (const i of issues ?? []) if (i.date >= today() && withPaper.includes(i.paper as PaperId) && !later.includes(i.date)) later.push(i.date);
     later.sort();
   }
   const no = (p: string, d: string) => editionName(numberOf(ruleOf(rules, p), d), lang);
@@ -884,7 +888,7 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
   }
   return (
     <div className="space-y-2">
-      <p className="font-medium">{fr ? "Quelle édition ?" : "Which edition?"}</p>
+      <p className="font-medium">{noPaper ? (fr ? "Quel jour ?" : "Which day?") : fr ? "Quelle édition ?" : "Which edition?"}</p>
       <div className="flex flex-wrap gap-1.5">
         {days.map((d) => {
           const what = about(d), [top, under] = withPaper.length === 1 && what ? [what, longDay(d, lang)] : [longDay(d, lang), what];
@@ -895,14 +899,14 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
             </button>
           );
         })}
-        {!disabled && !print && !days.includes(today()) && <Chip on={false} onClick={() => (setOther(false), onDate(today()))}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
-        {!disabled && !print && !other && (
+        {!disabled && anyDay && !days.includes(today()) && <Chip on={false} onClick={() => (setOther(false), onDate(today()))}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
+        {!disabled && webOnly && !noPaper && !other && (
           <button type="button" onClick={() => setOther(true)} className="px-1 text-xs font-semibold underline">
-            {fr ? "Autre date…" : "Another date…"}
+            {fr ? "Un autre jour, sur le site seulement…" : "Another day, on the website only…"}
           </button>
         )}
       </div>
-      {print && !disabled && later.some((d) => !days.includes(d)) && (
+      {!disabled && later.some((d) => !days.includes(d)) && (
         <select aria-label={fr ? "Autres éditions" : "More editions"} value="" onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`}>
           <option value="" disabled>
             {fr ? "Autres éditions…" : "More editions…"}
@@ -914,7 +918,13 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
           ))}
         </select>
       )}
-      {other && !print && !disabled && <input type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
+      {(noPaper || (other && webOnly)) && !disabled && <input min={today()} type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
+      {!anyDay && !print && !disabled && <p className="text-xs text-secondary">{fr ? "Ce sont les jours où vos journaux paraissent. Pour un article sur le site seulement, cochez Site web : un autre jour devient possible." : "These are the days your newspapers come out. For an article on the website only, tick Website: another day becomes possible."}</p>}
+      {webOnly && !noPaper && chosen && !withPaper.some((p) => isEditionDay(ruleOf(rules, p), chosen)) && withPaper.length > 0 && (
+        <p className="text-xs text-secondary">
+          {fr ? `Aucun journal ne paraît ce jour-là : l'article va en ligne seulement. Prochaine parution : ${longDay(soonest(chosen), lang)}.` : `No newspaper comes out that day: the article only goes online. Next newspaper: ${longDay(soonest(chosen), lang)}.`}
+        </p>
+      )}
       {print && due && chosen >= today() && (
         <p className={`text-xs ${due < today() ? "text-warn" : "text-secondary"}`}>
           {fr ? "Articles à remettre" : "Articles due"} {longDay(due, lang)}{fr ? ", fin de journée" : ", end of day"}
