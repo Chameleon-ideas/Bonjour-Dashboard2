@@ -14,7 +14,8 @@ export interface PaperRule {
   /** Editions on other dates. */
   extra: string[];
   pages: number;
-  /** Days before the edition: ads due, file to the printer. */
+  /** Days before the edition, end of day: articles due, ads due, file to the printer. Reminders: nothing is blocked. */
+  articleDays: number;
   adDays: number;
   printerDays: number;
 }
@@ -26,7 +27,7 @@ export interface Rules {
   papers: RulePapers;
 }
 
-const base = { start: "2026-12-17", skip: [], extra: [], adDays: 6, printerDays: 1 };
+const base = { start: "2026-12-17", skip: [], extra: [], articleDays: 2, adDays: 6, printerDays: 1 };
 /** As seen on the papers' websites, 2026-12-24 (Docs/current/08): to confirm with the client. */
 export const DEFAULT_RULES: Rules = {
   rev: 0,
@@ -72,6 +73,7 @@ export function inEditionOf(planned: string, date: string, r: PaperRule, others:
   return before.every((d) => planned > d);
 }
 
+export const articlesDue = (r: PaperRule, date: string) => shiftDate(date, -r.articleDays);
 export const deadlinesOf = (r: PaperRule, date: string) => ({ adDeadline: shiftDate(date, -r.adDays), printerDeadline: shiftDate(date, -r.printerDays) });
 
 /** Dates when every one of these papers comes out; the dates of any of them when they never meet. */
@@ -81,6 +83,9 @@ export function sharedEditions(rules: Rules, papers: string[], from: string, day
   const shared = all.filter((d) => rs.every((r) => isEditionDay(r, d)));
   return shared.length ? shared : all.filter((d) => rs.some((r) => isEditionDay(r, d)));
 }
+
+/** The first day, on or after this one, when at least one of these papers comes out. */
+export const soonestEdition = (rules: Rules, papers: string[], from: string) => (papers.length ? papers : ["metropolitain"]).map((p) => editionFrom(ruleOf(rules, p), from)).sort()[0];
 
 /** 05:00 as people write it: "5 h", "5:30 a.m.". */
 export function clock(time: string, lang: "fr" | "en") {

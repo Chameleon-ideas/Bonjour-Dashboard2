@@ -21,12 +21,12 @@ export interface NavSection {
 const L = {
   fr: {
     home: "Accueil", articles: "Articles", schedule: "Calendrier", print: "Impression", issues: "Éditions", printAds: "Annonces imprimées",
-    ads: "Publicité", campaigns: "Campagnes", place: "Placer une annonce", advertisers: "Annonceurs", inventory: "Inventaire",
+    ads: "Publicité", campaigns: "Toutes les annonces", place: "Placer une annonce", advertisers: "Annonceurs", inventory: "Inventaire",
     placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", rules: "Règles de parution", newsroom: "Rédaction", publish: "Diffusion", toPublish: "En ligne et imprimeur",
   },
   en: {
     home: "Home", articles: "Articles", schedule: "Schedule", print: "Print", issues: "Editions", printAds: "Print ads",
-    ads: "Advertising", campaigns: "Campaigns", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory",
+    ads: "Advertising", campaigns: "All ads", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory",
     placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", rules: "Publishing rules", newsroom: "Newsroom", publish: "Publishing", toPublish: "Online and printer",
   },
 };

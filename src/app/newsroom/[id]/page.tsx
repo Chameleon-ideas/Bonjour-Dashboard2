@@ -11,7 +11,7 @@ import { surface, SURFACES, type PaperId } from "@/lib/data";
 import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
 import { printPaper, type Issue, shiftDate } from "@/lib/print";
-import { clock, DEFAULT_RULES, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
+import { articlesDue, clock, DEFAULT_RULES, editionFrom, inEditionOf, ruleOf, soonestEdition, type Rules } from "@/lib/rules";
 import { useRules } from "@/lib/useRules";
 import { api } from "@/lib/store";
 
@@ -176,8 +176,28 @@ export default function ArticlePage() {
   })();
   const plan = canPlan(me, a);
   /** What is still to fill in, in words; the date says which of the two it is. */
-  const lacks = (code: string) => (code === "planned" ? (a.channels.includes("print") ? t.needPrintDate : t.needOnlineDate) : err(code));
+  const lacks = (code: string) => (code === "planned" ? t.needEdition : err(code));
   const online = a.channels.includes("web"), inPrint = a.channels.includes("print");
+  // Who decides where it goes picks the newspapers there, after the check; a writer picks them beside the category
+  const distribution = plan || (a.stage !== "draft" && a.stage !== "returned");
+  const papersField = (
+      <div id="f-papers">
+        <p className="font-medium">{t.fPapers}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {SURFACES.filter((s) => s.kind === "web").map((s) => (
+            <Chip key={s.id} disabled={!open} color={s.accent} on={a.papers.includes(s.id as PaperId)} onClick={() => set({ papers: flip(a.papers, s.id as PaperId) })}>
+              {s.name}
+            </Chip>
+          ))}
+        </div>
+      </div>
+  );
+  function toggle(c: Channel) {
+    const next = withChannels(a!, flipChannel(a!.channels, c));
+    // Going in print: its date becomes the edition it goes in, online too
+    const snap = c === "print" && next.channels!.includes("print") && a!.planned;
+    set(snap ? { ...next, planned: soonestEdition(rules, a!.papers.filter((p) => printPaper(p)), a!.planned) } : next);
+  }
   const own = a.authorId === me.id;
   const set = (p: Partial<Article>) => {
     edits.current++;
@@ -589,19 +609,10 @@ export default function ArticlePage() {
                 ))}
               </select>
             </label>
-            <div id="f-papers">
-              <p className="font-medium">{t.fPapers}</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {SURFACES.filter((s) => s.kind === "web").map((s) => (
-                  <Chip key={s.id} disabled={!open} color={s.accent} on={a.papers.includes(s.id as PaperId)} onClick={() => set({ papers: flip(a.papers, s.id as PaperId) })}>
-                    {s.name}
-                  </Chip>
-                ))}
-              </div>
-            </div>
+            {!distribution && papersField}
           </Card>
 
-          {(plan || (a.stage !== "draft" && a.stage !== "returned")) && (
+          {distribution && (
             <Card className="space-y-3">
               <p className="font-semibold">{t.desk}</p>
               <div id="f-checks" className="space-y-3">
@@ -609,39 +620,36 @@ export default function ArticlePage() {
                   <input type="checkbox" disabled={!plan} checked={a.proofread && a.factChecked} onChange={(e) => set({ proofread: e.target.checked, factChecked: e.target.checked })} /> {t.checksDone}
                 </label>
               </div>
-              <div id="f-channels" className="space-y-3">
-                {/* Two separate choices, each with its own date: online, and in print */}
-                <div data-box="online" className={`space-y-2.5 rounded-lg border p-3 ${online ? "border-ink" : "border-rule"}`}>
-                  <label className="flex items-center gap-2 font-semibold">
-                    <input type="checkbox" disabled={!plan} checked={online} onChange={() => set(withChannels(a, flipChannel(a.channels, "web")))} /> {t.boxOnline}
+              {papersField}
+              <div id="f-planned">
+                <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: "" })} />
+              </div>
+              <div id="f-channels" className="space-y-2">
+                <p className="font-medium">{t.channels}</p>
+                {([["web", t.channel.web], ["app", t.channel.app], ["print", t.channel.print]] as const).map(([c, label]) => (
+                  <label key={c} className="flex items-center gap-2">
+                    <input type="checkbox" name={c} disabled={!plan} checked={a.channels.includes(c)} onChange={() => toggle(c)} /> {label}
                   </label>
-                  {online && (
-                    <>
-                      <label className="flex items-center gap-2">
-                        <input type="checkbox" disabled={!plan} checked={a.channels.includes("app")} onChange={() => set(withChannels(a, flipChannel(a.channels, "app")))} /> {t.alsoApp}
-                      </label>
-                      <label id={inPrint ? undefined : "f-planned"} className="block">
-                        {t.onlineOn}
-                        <input type="date" disabled={!plan} value={onlineDate(a)} onChange={(e) => set(inPrint ? { webDate: e.target.value } : { planned: e.target.value })} className={`mt-1 ${inputCls}`} />
-                      </label>
-                      {plan && (
-                        <Chip on={onlineDate(a) === today()} onClick={() => set(inPrint ? { webDate: today() } : { planned: today() })}>
-                          {t.today}
-                        </Chip>
-                      )}
-                    </>
-                  )}
-                </div>
-                <div data-box="print" className={`space-y-2.5 rounded-lg border p-3 ${inPrint ? "border-ink" : "border-rule"}`}>
-                  <label className="flex items-center gap-2 font-semibold">
-                    <input type="checkbox" disabled={!plan} checked={inPrint} onChange={() => set(withChannels(a, flipChannel(a.channels, "print")))} /> {t.channel.print}
-                  </label>
-                  {inPrint && (
-                    <div id="f-planned">
-                      <PrintDate rules={rules} planned={a.planned} papers={a.papers} lang={lang} disabled={!plan} onDate={(planned) => set({ planned })} />
-                    </div>
-                  )}
-                </div>
+                ))}
+                {a.planned && (online || inPrint) && (
+                  <div id="when" className="space-y-1.5 rounded-lg bg-panel px-3 py-2 text-xs">
+                    {inPrint && <p>{t.whenPrint(longDay(soonestEdition(rules, a.papers.filter((p) => printPaper(p)), a.planned), lang))}</p>}
+                    {online && <p>{onlineDate(a) > today() ? t.whenOnline(longDay(onlineDate(a), lang), clock(rules.webTime, lang)) : t.whenNow}</p>}
+                    {/* The website follows the edition; another day is the exception */}
+                    {online && inPrint && plan && (a.webDate && a.webDate !== a.planned ? (
+                      <>
+                        <input type="date" aria-label={t.webOther} value={a.webDate} onChange={(e) => set({ webDate: e.target.value })} className={inputCls} />
+                        <button type="button" className="underline" onClick={() => set({ webDate: "" })}>
+                          {t.webSame}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="underline" onClick={() => set({ webDate: a.planned === today() ? shiftDate(today(), 1) : today() })}>
+                        {t.webOther}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </Card>
           )}
@@ -804,19 +812,16 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
   }
 }
 
-/** Online or print ticked or unticked. `planned` is the print date when it is printed, otherwise the online date; the
-    online date of a printed article is `webDate`. Each keeps its own date when the other is added or taken away. */
+/** Website, app or print ticked or unticked. One date for all of them: `planned`, the edition. `webDate` is only set when a
+    printed article goes online another day; taken out of print, the article keeps the day it was going online. */
 const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
-  const was = a.channels.includes("print"), web = channels.includes("web");
-  if (!channels.includes("print")) return { channels, webDate: "", ...(was && web ? { planned: onlineDate(a) } : {}) };
-  // Print added to an online article: its date stays the online one, and the print date is still to choose
-  if (!was && web) return { channels, webDate: a.planned, planned: "" };
-  return web ? { channels } : { channels, webDate: "" };
+  const print = channels.includes("print"), web = channels.includes("web");
+  if (print && web) return { channels };
+  return { channels, webDate: "", ...(a.channels.includes("print") && !print && web ? { planned: onlineDate(a) } : {}) };
 };
 
-/** The print date: the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
-function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
-  const { me } = useNews();
+/** "Which edition?": the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
+function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; print: boolean; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
   useEffect(() => {
@@ -827,12 +832,14 @@ function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: 
     };
   }, []);
   const fr = lang === "fr";
-  const printed = papers.filter((p) => printPaper(p));
-  const pool: string[] = printed.length ? printed : ["metropolitain"];
+  const withPaper = papers.filter((p) => printPaper(p)), printed = print ? withPaper : [];
+  const pool: string[] = withPaper.length ? withPaper : ["metropolitain"];
   const coming = (p: string, from: string) => editionFrom(ruleOf(rules, p), from);
   /** The first date on or after this one when at least one of the article's papers comes out. */
-  const soonest = (from: string) => pool.map((p) => coming(p, from)).sort()[0];
-  const chosen = planned && soonest(planned);
+  const soonest = (from: string) => soonestEdition(rules, pool, from);
+  // Website only: any day will do
+  const chosen = planned && (print ? soonest(planned) : planned);
+  const due = chosen && pool.map((p) => articlesDue(ruleOf(rules, p), chosen)).sort()[0];
   // The next dates, for as long as each of its papers has come out at least once (at least three)
   const days: string[] = [];
   for (let d = soonest(today()); days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
@@ -858,24 +865,14 @@ function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: 
   }
   return (
     <div className="space-y-2">
-      <p>{fr ? "Dans le journal de quel jour ?" : "Which day's newspaper?"}</p>
-      <p className="text-xs text-secondary">
-        {fr ? "Les prochains jours où vos journaux paraissent." : "The next days your newspapers come out."}
-        {canUse(me, "settings") && (
-          <>
-            {" "}
-            <Link href="/rules" className="underline">
-              {fr ? "Les changer dans Règles de parution" : "Change them in Publishing rules"}
-            </Link>
-          </>
-        )}
-      </p>
+      <p className="font-medium">{fr ? "Quelle édition ?" : "Which edition?"}</p>
       <div className="flex flex-wrap gap-1.5">
         {days.map((d) => (
           <Chip key={d} disabled={disabled} on={d === chosen} onClick={() => (setOther(false), onDate(d))}>
             {longDay(d, lang)}
           </Chip>
         ))}
+        {!disabled && !print && !days.includes(today()) && <Chip on={false} onClick={() => (setOther(false), onDate(today()))}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
         {!disabled && !other && (
           <button type="button" onClick={() => setOther(true)} className="px-1 text-xs font-semibold underline">
             {fr ? "Autre date…" : "Another date…"}
@@ -883,7 +880,12 @@ function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: 
         )}
       </div>
       {other && !disabled && <input type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
-      {papers.length > printed.length && (
+      {print && due && chosen >= today() && (
+        <p className={`text-xs ${due < today() ? "text-warn" : "text-secondary"}`}>
+          {fr ? "Articles à remettre" : "Articles due"} {longDay(due, lang)}{fr ? ", fin de journée" : ", end of day"}
+        </p>
+      )}
+      {print && papers.length > printed.length && (
         <p className="text-xs text-secondary">
           {papers.filter((p) => !printPaper(p)).map((p) => surface(p).name).join(", ")} : {fr ? "pas de version imprimée" : "has no printed paper"}
         </p>

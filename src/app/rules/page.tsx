@@ -19,21 +19,21 @@ const T = {
     title: "Règles de parution", intro: "Quand chaque journal paraît, et à quelle heure les articles vont en ligne. Le Hub propose seulement ces dates.",
     web: "Articles en ligne", webTime: "Heure de publication", webHint: (c: string) => `Un article daté va en ligne à ${c} le jour choisi. Les articles déjà programmés gardent leur heure.`,
     comesOut: "Paraît", every: ["", "chaque semaine", "toutes les 2 semaines", "toutes les 3 semaines", "toutes les 4 semaines"],
-    start: "Une date de parution", startHint: (d: string) => `Paraît le ${d}.`, pages: "Pages", ads: "Annonces à remettre", printer: "Fichier à l'imprimeur", before: "jours avant",
+    start: "Une date de parution", startHint: (d: string) => `Paraît le ${d}.`, pages: "Pages", arts: "Articles à remettre", ads: "Annonces à remettre", printer: "Fichier à l'imprimeur", before: "jours avant, fin de journée",
     next: "Prochaines parutions", skip: "Pas de journal", put: "Remettre", none: "Pas de journal", extra: "date ajoutée", remove: "Retirer", add: "Ajouter une date", addBtn: "Ajouter", more: "Voir plus de dates",
     edition: "édition déjà créée", booked: (n: number) => `${n} annonce${n > 1 ? "s" : ""} réservée${n > 1 ? "s" : ""}`, warn: "Déplacez-les : elles restent à cette date.",
     save: "Enregistrer les règles", saved: "Règles enregistrées.", unsaved: "Modifications non enregistrées", loading: "Chargement…",
-    err: { conflict: "Quelqu'un d'autre a changé les règles. Rechargez la page.", order: "Les annonces doivent arriver avant l'envoi du fichier à l'imprimeur.", start: "Choisissez une date de parution pour chaque journal.", webTime: "Choisissez une heure.", deadline: "Les délais vont de 0 à 30 jours.", forbidden: "Vous n'avez pas accès à cette action." } as Record<string, string>, server: "Une erreur est survenue.",
+    err: { conflict: "Quelqu'un d'autre a changé les règles. Rechargez la page.", order: "Les articles et les annonces doivent arriver avant l'envoi du fichier à l'imprimeur.", start: "Choisissez une date de parution pour chaque journal.", webTime: "Choisissez une heure.", deadline: "Les délais vont de 0 à 30 jours.", forbidden: "Vous n'avez pas accès à cette action." } as Record<string, string>, server: "Une erreur est survenue.",
   },
   en: {
     title: "Publishing rules", intro: "When each newspaper comes out, and what time articles go online. The Hub only offers these dates.",
     web: "Articles online", webTime: "Publishing time", webHint: (c: string) => `A dated article goes online at ${c} on its day. Articles already scheduled keep their time.`,
     comesOut: "Comes out", every: ["", "every week", "every 2 weeks", "every 3 weeks", "every 4 weeks"],
-    start: "One publication date", startHint: (d: string) => `Comes out on ${d}.`, pages: "Pages", ads: "Ads due", printer: "File to the printer", before: "days before",
+    start: "One publication date", startHint: (d: string) => `Comes out on ${d}.`, pages: "Pages", arts: "Articles due", ads: "Ads due", printer: "File to the printer", before: "days before, end of day",
     next: "Next editions", skip: "No paper", put: "Put back", none: "No paper", extra: "added date", remove: "Remove", add: "Add a date", addBtn: "Add", more: "Show more dates",
     edition: "edition already created", booked: (n: number) => `${n} ad${n > 1 ? "s" : ""} booked`, warn: "Move them: they stay on this date.",
     save: "Save the rules", saved: "Rules saved.", unsaved: "Unsaved changes", loading: "Loading…",
-    err: { conflict: "Someone else changed the rules. Reload the page.", order: "Ads must be due before the file goes to the printer.", start: "Choose a publication date for each paper.", webTime: "Choose a time.", deadline: "Deadlines go from 0 to 30 days.", forbidden: "You don't have access to this action." } as Record<string, string>, server: "Something went wrong.",
+    err: { conflict: "Someone else changed the rules. Reload the page.", order: "Articles and ads must be due before the file goes to the printer.", start: "Choose a publication date for each paper.", webTime: "Choose a time.", deadline: "Deadlines go from 0 to 30 days.", forbidden: "You don't have access to this action." } as Record<string, string>, server: "Something went wrong.",
   },
 };
 
@@ -145,6 +145,7 @@ function Paper({ id, name, rule: r, used, t, lang, onChange }: { id: string; nam
           <input type="date" className={inputCls} value={r.start} onChange={(e) => onChange({ ...r, start: e.target.value })} />
           {weekday && <span className="text-xs text-secondary">{t.startHint(weekday)}</span>}
         </label>
+        <Days label={t.arts} unit={t.before} value={r.articleDays} onChange={(v) => onChange({ ...r, articleDays: num(v) })} />
         <Days label={t.ads} unit={t.before} value={r.adDays} onChange={(v) => onChange({ ...r, adDays: num(v) })} />
         <Days label={t.printer} unit={t.before} value={r.printerDays} onChange={(v) => onChange({ ...r, printerDays: num(v) })} />
         <label className="grid gap-1">

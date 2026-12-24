@@ -26,7 +26,7 @@ import {
   type PrintAd,
   type PrintAdFile,
 } from "@/lib/print";
-import { deadlinesOf, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
+import { articlesDue, deadlinesOf, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
 import { db, readFile, saveFile } from "./db";
 import { InputError } from "./repo";
 import { getRules } from "./rules";
@@ -149,7 +149,9 @@ export async function updateIssue(id: string, i: Record<string, unknown>) {
       p.pages = Number(i.pages);
     }
     for (const k of ["adDeadline", "printerDeadline"] as const) {
-      if (i[k] === undefined) continue;
+      if (i[k] === undefined || i[k] === cur[k]) continue;
+      // Deadlines come from the publishing rules: only the admin changes them, for one edition
+      if (me.role !== "owner") throw new InputError("forbidden");
       if (!isIsoDate(i[k]) || (i[k] as string) > cur.date) throw new InputError("deadline");
       p[k] = i[k] as string;
     }
@@ -246,6 +248,7 @@ export async function getIssue(id: string) {
     issue,
     canPlan: PLANNERS.includes(me.role),
     canOpen: PAGE_VIEWERS.includes(me.role),
+    articlesDue: articlesDue(ruleOf(rules, issue.paper), issue.date),
     pagesDone: pagesDone(layout.get("doc") as string | undefined, issue.pages),
     articles,
     ads,

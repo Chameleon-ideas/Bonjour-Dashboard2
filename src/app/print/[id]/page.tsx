@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AddToEdition } from "@/components/AddToEdition";
 import { FinishEdition } from "@/components/FinishEdition";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt } from "@/components/printUi";
@@ -18,7 +19,8 @@ interface Plan {
   /** May open the pages (and the package). */
   canOpen: boolean;
   pagesDone: PagesDone;
-  articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; stage?: string; area: number }[];
+  articlesDue: string;
+  articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; added: boolean; ready: boolean; stage?: string; area: number }[];
   ads: { id: string; advertiser: string; size: string; colour: boolean; position?: AdPosition; file: PrintAdFile | null; area: number }[];
   space: { capacity: number; ads: number; ready: number; atDesk: number; colourAds: number; missingFiles: number };
 }
@@ -101,6 +103,13 @@ export default function IssuePlan() {
     return () => window.removeEventListener("pageshow", again);
   }, []);
 
+  /** Undoes "Add an article": only for those added by hand. */
+  async function takeOut(article: string) {
+    const r = await api("POST", `/api/print/issues/${encodeURIComponent(id)}/articles`, { article, add: false });
+    setError(r.error ?? "");
+    load();
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -159,7 +168,7 @@ export default function IssuePlan() {
         </p>
       )}
 
-      <FinishEdition issue={issue} articles={plan.articles} ads={plan.ads} pagesDone={plan.pagesDone} canPlan={plan.canPlan} onChange={load} />
+      <FinishEdition issue={issue} articles={plan.articles} articlesDue={plan.articlesDue} ads={plan.ads} pagesDone={plan.pagesDone} canPlan={plan.canPlan} onChange={load} />
 
       <div className="mb-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
         <Card>
@@ -201,6 +210,11 @@ export default function IssuePlan() {
                 ))}
               </select>
             </label>
+            {/* The deadlines come from the publishing rules; only the admin changes them, for this edition alone */}
+            {me.role === "owner" && plan.canPlan && (
+              <details className="rounded-lg border border-rule px-3 py-2">
+                <summary className="cursor-pointer">{t.deadlinesOnly}</summary>
+                <div className="mt-3 grid gap-3">
             <label className="grid gap-1">
               {t.adDeadline}
               <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.adDeadline} max={issue.date} onChange={(e) => setForm({ ...form, adDeadline: e.target.value })} />
@@ -211,6 +225,9 @@ export default function IssuePlan() {
               <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.printerDeadline} max={issue.date} onChange={(e) => setForm({ ...form, printerDeadline: e.target.value })} />
               <span className="mt-1 block text-xs font-normal text-secondary">{t.printerDeadlineHint}</span>
             </label>
+                </div>
+              </details>
+            )}
             <label className="grid gap-1">
               {t.notes}
               <textarea className={inputCls} rows={3} disabled={!plan.canPlan} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
@@ -232,6 +249,11 @@ export default function IssuePlan() {
           {t.articles} ({plan.articles.length})
         </h2>
         <p className="mb-3 text-sm text-secondary">{t.articlesHint}</p>
+        {plan.canPlan && !issue.released && (
+          <div className="mb-3">
+            <AddToEdition issue={issue} kind="article" onAdded={load} />
+          </div>
+        )}
         {plan.articles.length ? (
           <ul className="divide-y divide-rule text-sm">
             {plan.articles.map((a) => (
@@ -250,6 +272,11 @@ export default function IssuePlan() {
                 {plan.canOpen && (
                   <button type="button" onClick={() => void read(a.id)} aria-expanded={reading === a.id} className={btnGhost}>
                     {reading === a.id ? t.hide : t.read}
+                  </button>
+                )}
+                {a.added && plan.canPlan && !issue.released && (
+                  <button type="button" className="text-xs underline" onClick={() => void takeOut(a.id)}>
+                    {t.takeOut}
                   </button>
                 )}
                 {reading === a.id && <Reader w={texts?.find((x) => x.id === a.id)} empty={t.noText} />}
@@ -271,6 +298,11 @@ export default function IssuePlan() {
           </Link>
         </div>
         <p className="mb-3 text-sm text-secondary">{t.adsHint}</p>
+        {!issue.released && (
+          <div className="mb-3">
+            <AddToEdition issue={issue} kind="ad" onAdded={load} />
+          </div>
+        )}
         {plan.ads.length ? (
           <ul className="divide-y divide-rule text-sm">
             {plan.ads.map((a) => (

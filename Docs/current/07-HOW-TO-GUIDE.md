@@ -22,7 +22,8 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
 - **Next editions**: **No paper** for a holiday week, **Put back** to undo, **Add a date** for an edition on another day.
   To move an edition: **No paper** on the old date, then add the new one. Ads and editions already there stay on the old
   date: the page says so.
-- **Ads due**, **File to the printer**, **Pages**: used for new editions. Editions already created keep theirs.
+- **Articles due**, **Ads due**, **File to the printer** (days before, end of day) and **Pages**. Ads, printer and pages are
+  used for new editions; for one that exists, the Admin opens **Change the deadlines of this edition only** on its page.
 - **Publishing time**: when a dated article goes online (5 a.m., like the client today). Articles already scheduled keep theirs.
 - An article dated between two editions goes in the next one.
 
@@ -30,8 +31,8 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
 
 1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos. **Submit to the desk**.
    Before an editor gives it a date, the writer can withdraw it to change it.
-2. **Editor**: opens it from **Waiting for you**, corrects it, ticks **Proofread, and facts checked**, ticks
-   **Online** and/or **Printed newspaper** (two separate boxes, each with its own date), then one of:
+2. **Editor**: opens it from **Waiting for you**, corrects it, ticks **Proofread, and facts checked**, picks the
+   newspapers, **Which edition?**, and where to publish (website, mobile app, printed newspaper), then one of:
    - **Approve and publish**: a window says what goes online and when; confirm. It goes to the chosen websites and app right
      away, or at the publishing time (5 a.m.) on its date if that is later. For print only, the button reads **Approve**.
    - **Send back to the author**: write what to change; the writer fixes it and submits again.
@@ -43,9 +44,9 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    its publication date (Print → Editions). An editor places it on the pages.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
      its text and photos.
-   - **Printed newspaper** asks **Which day's newspaper?** (the next days your newspapers come out, from the publishing rules). ✓ ready, ○ the edition must
-     be created on the Editions page, ✕ too late: click the date offered. A paper that prints on another day is named with
-     its date. **Goes online on**, in the Online box, is separate; left alone, it is the print date.
+   - **Which edition?** offers the next dates from the publishing rules: one date for print and online. ✓ ready, ○ the edition
+     must be created on the Editions page, ✕ too late: click the date offered. **Put it online another day** is the exception.
+   - On an edition's page, **+ Add an article** and **+ Add an ad** (a new one, or one already booked) gather everything there.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
    - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.

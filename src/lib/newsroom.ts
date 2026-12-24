@@ -197,12 +197,14 @@ export function missing(m: Move, a: Article): string | null {
   if (m === "submit" || m === "approve") {
     if (!a.title) return "title";
     if (!a.body) return "body";
-    if (!a.papers.length) return "papers";
+    // In the order of the page: an editor picks the newspapers after the check
+    if (m === "submit" && !a.papers.length) return "papers";
     if (!a.category) return "category";
   }
   if (m === "approve" && !(a.proofread && a.factChecked)) return "checks";
-  if (m === "approve" && !a.channels.length) return "channels";
+  if (m === "approve" && !a.papers.length) return "papers";
   if (m === "approve" && !a.planned) return "planned";
+  if (m === "approve" && !a.channels.length) return "channels";
   if (m === "approve" && a.channels.includes("print") && a.words > PRINT_HARD_MAX) return "tooLong";
   return null;
 }

@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { advertiserName, statusOf, surface, type Campaign } from "@/lib/data";
 import { fmtDate, fmtNum } from "@/lib/i18n";
+import { printPaper, type PrintAd } from "@/lib/print";
 import { api, useHub, type Scope } from "@/lib/store";
-import { Card, PageTitle, StatusText, useData, Where } from "@/components/ui";
+import { Card, Chip, PageTitle, StatusText, useData, Where } from "@/components/ui";
+
+type Source = "all" | "web" | "app" | "print";
 
 const inScope = (c: Campaign, scope: Scope) => scope === "all" || c.surfaces.includes(scope);
 
@@ -13,10 +16,29 @@ export default function Overview() {
   const { t, lang, scope, refresh } = useHub();
   const { today, campaigns, advertisers } = useData();
   const [showEnded, setShowEnded] = useState(false);
+  const [source, setSource] = useState<Source>("all");
+  // Print ads are booked on their own page; here every ad is in one list, wherever it appears
+  const [printAds, setPrintAds] = useState<PrintAd[]>([]);
+  useEffect(() => {
+    let live = true;
+    void api<{ ads: PrintAd[] }>("GET", "/api/print/ads").then((r) => live && !r.error && setPrintAds(r.ads));
+    return () => {
+      live = false;
+    };
+  }, []);
   const [sim, setSim] = useState<string | null>(null);
 
   const mine = campaigns.filter((c) => inScope(c, scope));
-  const rows = mine.filter((c) => showEnded || statusOf(c, today) !== "ended").sort((a, b) => a.end.localeCompare(b.end));
+  const onWeb = (c: Campaign) => c.surfaces.some((s) => s !== "app"), onApp = (c: Campaign) => c.surfaces.includes("app");
+  const rows = [
+    ...mine.map((c) => ({ id: c.id, href: `/campaigns/${c.id}`, advertiser: advertiserName(advertisers, c.advertiserId), name: c.name, on: [onWeb(c) && "web", onApp(c) && "app"].filter(Boolean) as Source[], where: <Where ids={c.surfaces} />, end: c.end, status: statusOf(c, today) })),
+    ...printAds.filter((a) => scope === "all" || a.paper === scope).map((a) => {
+      const end = a.dates.at(-1)!, next = a.dates.find((d) => d >= today);
+      return { id: a.id, href: "/print/ads", advertiser: a.advertiser, name: a.size, on: ["print"] as Source[], where: <>{printPaper(a.paper)?.name} · {t.overview.editions(a.dates.length)}</>, end, status: (!next ? "ended" : a.dates[0] < today ? "live" : "booked") as ReturnType<typeof statusOf> };
+    }),
+  ]
+    .filter((r) => (showEnded || r.status !== "ended") && (source === "all" || r.on.includes(source)))
+    .sort((a, b) => a.end.localeCompare(b.end));
 
   async function simulate() {
     const r = await api<{ impressions: number }>("POST", "/api/simulate");
@@ -39,7 +61,13 @@ export default function Overview() {
       <div className="grid grid-cols-1 gap-4">
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">{t.nav.campaigns}</h2>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t.overview.appears}>
+              {(["all", "web", "app", "print"] as const).map((s) => (
+                <Chip key={s} on={source === s} onClick={() => setSource(s)}>
+                  {t.overview.sources[s]}
+                </Chip>
+              ))}
+            </div>
             <label className="flex items-center gap-2 text-sm text-secondary">
               <input type="checkbox" checked={showEnded} onChange={(e) => setShowEnded(e.target.checked)} className="h-4 w-4 accent-[#00683d]" />
               {t.overview.showEnded}
@@ -50,6 +78,7 @@ export default function Overview() {
               <thead>
                 <tr className="border-b border-divider text-secondary">
                   <th className="py-2 pr-3 font-medium">{t.overview.table.advertiser}</th>
+                  <th className="py-2 pr-3 font-medium">{t.overview.appears}</th>
                   <th className="py-2 pr-3 font-medium">{t.overview.table.where}</th>
                   <th className="py-2 pr-3 font-medium">{t.overview.table.ends}</th>
                   <th className="py-2 font-medium">{t.overview.table.status}</th>
@@ -59,23 +88,22 @@ export default function Overview() {
                 {rows.map((c) => (
                   <tr key={c.id} className="border-b border-rule last:border-0">
                     <td className="py-2.5 pr-3">
-                      <Link href={`/campaigns/${c.id}`} className="font-medium hover:underline">
-                        {advertiserName(advertisers, c.advertiserId)}
+                      <Link href={c.href} className="font-medium hover:underline">
+                        {c.advertiser}
                       </Link>
                       <div className="text-xs text-secondary">{c.name}</div>
                     </td>
-                    <td className="py-2.5 pr-3">
-                      <Where ids={c.surfaces} />
-                    </td>
+                    <td className="py-2.5 pr-3">{c.on.map((s) => t.overview.sources[s]).join(", ")}</td>
+                    <td className="py-2.5 pr-3">{c.where}</td>
                     <td className="tabular py-2.5 pr-3">{fmtDate(c.end, t, c.end.slice(0, 4) !== today.slice(0, 4))}</td>
                     <td className="py-2.5">
-                      <StatusText s={statusOf(c, today)} />
+                      <StatusText s={c.status} />
                     </td>
                   </tr>
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-secondary">
+                    <td colSpan={5} className="py-6 text-center text-secondary">
                       {t.overview.none}
                     </td>
                   </tr>

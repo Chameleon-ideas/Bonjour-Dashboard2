@@ -11,7 +11,10 @@ const KEY = "publishing_rules";
 
 export async function getRules(): Promise<Rules> {
   const s = await getMeta<Rules>(KEY);
-  return s ? { ...DEFAULT_RULES, ...s, papers: { ...DEFAULT_RULES.papers, ...s.papers } } : DEFAULT_RULES;
+  if (!s) return DEFAULT_RULES;
+  // Paper by paper: rules saved before a setting existed get its usual value
+  const papers = Object.fromEntries(PRINT_PAPERS.map((p) => [p.id, { ...DEFAULT_RULES.papers[p.id]!, ...s.papers?.[p.id] }]));
+  return { ...DEFAULT_RULES, ...s, papers };
 }
 
 /** Everyone signed in needs the dates. The admin also gets what already sits on each coming date. */
@@ -57,11 +60,12 @@ export async function saveRules(i: Record<string, unknown>) {
       skip: dates(g.skip),
       extra: dates(g.extra),
       pages: whole(g.pages, 1, 99, "pages"),
+      articleDays: whole(g.articleDays ?? 2, 0, 30, "deadline"),
       adDays: whole(g.adDays, 0, 30, "deadline"),
       printerDays: whole(g.printerDays, 0, 30, "deadline"),
     };
     if (!PAGE_COUNTS.includes(r.pages as never)) throw new InputError("pages");
-    if (r.printerDays > r.adDays) throw new InputError("order");
+    if (r.printerDays > Math.min(r.adDays, r.articleDays)) throw new InputError("order");
     // A skipped date only means something on the regular rhythm, an extra one only off it
     papers[p.id] = { ...r, skip: r.skip.filter((d) => isRegular(r, d)), extra: r.extra.filter((d) => !isRegular(r, d)) };
   }
