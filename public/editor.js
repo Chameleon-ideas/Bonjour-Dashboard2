@@ -57,6 +57,11 @@ window.BOEditor = (() => {
         } else if (it.type === "ad") items.push({ id: "a" + uid++, kind: "ad", aid: it.ad.id, x: it.x, w: it.w, y: it.y, h: it.h });
         else if (it.type !== "gap") items.push({ id: "x" + uid++, kind: it.type, x: it.x, w: it.w, y: it.y, h: it.h, label: it.label });
       });
+      // One article alone on an inside page takes the whole page, instead of one part of a template made for several
+      const on = items.filter(i => i.kind !== "header"), first = on[0];
+      if (R() && pg.n !== 1 && first && on.every(i => i.kind === "frame" && i.sid === first.sid)) {
+        items.splice(0, items.length, ...items.filter(i => i.kind === "header"), { ...first, t: 0, w: X.K.TCOLS, y: X.K.HEADER_ROWS, h: X.K.LINES - X.K.HEADER_ROWS, solo: 1 });
+      }
       doc.pages.push({ n: pg.n, colour: pg.colour, approved: false, items });
     });
     const placedS = new Set(doc.pages.flatMap(p => p.items.filter(i => i.kind === "frame").map(i => i.sid)));
@@ -644,7 +649,13 @@ window.BOEditor = (() => {
   /** Too many pages for the content, or too few: says so above the page list, with one button to set it right. */
   function pagesNote() {
     const n = pagesNeeded(), now = D.pages.length;
-    if (!n || n === now) return "";
+    if (!n) return "";
+    if (n === now) {
+      const bare = D.pages.filter(p => !hasContent(p) && !p.items.some(i => i.kind === "fixed")).map(p => p.n);
+      if (!bare.length) return "";
+      const list = bare.length > 1 ? `Pages ${bare.slice(0, -1).join(", ")} and ${bare[bare.length - 1]} have` : `Page ${bare[0]} has`;
+      return `<div class="ed-need"><p><b>${list} no content yet.</b> Every article and ad is already on the other pages: add ${bare.length > 1 ? "more articles or ads" : "an article or an ad"}.</p><button class="mini primary" data-a="addart">+ Add an article</button></div>`;
+    }
     const empty = D.pages.filter(p => emptyPct(p) >= EMPTY_MAX).length;
     if (n < now ? !empty : !D.inbox.stories.length && !D.inbox.ads.length) return "";
     return `<div class="ed-need"><p>${n < now ? `<b>${empty} of ${now} pages ${empty === 1 ? "is" : "are"} mostly empty.</b> Your articles and ads fit in ${n} pages.` : `<b>Not everything fits in ${now} pages.</b> Your articles and ads need ${n}.`}</p>
@@ -977,10 +988,19 @@ window.BOEditor = (() => {
   }
   /** A story just placed (automatic layout, template, Add to this page) gets a frame as tall as its text, when the text
       is shorter than the space it was given; the next frames of a story are left as they are. */
+  /** An article alone on its page: the photo width that leaves the least of the page empty, with every word on it. */
+  function soloPhoto(sid) {
+    const f0 = fitStory(sid); if (!f0 || !f0.real || !f0.pc) return;
+    const pr = (D.params[sid] = D.params[sid] || {}); if (pr.pc) return;
+    let best = null;
+    for (let pc = f0.fr[0].i.w; pc >= 2; pc--) { pr.pc = pc; const f = fitStory(sid); if (f.fit !== "over" && (!best || f.flow.empty < best.empty)) best = { pc, empty: f.flow.empty }; }
+    if (best) pr.pc = best.pc; else delete pr.pc;
+  }
   function settleFresh() {
     for (const pg of D.pages) for (const i of pg.items) {
       if (!i.fresh) continue;
       delete i.fresh;
+      if (i.solo) { delete i.solo; soloPhoto(i.sid); }
       const fr = framesOf(i.sid), f = fr.length && fitStory(i.sid);
       if (f && f.real && f.fit === "short" && fr[fr.length - 1].i === i) fitToText(pg, i, true);
     }

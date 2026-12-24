@@ -85,7 +85,12 @@ window.BOProd = (() => {
     metro: { source: "Measured from Le Métropolitain's InDesign issues (3 and 10 Dec 2026)", furniture: furnitureMetro },
   };
   const designOf = paperId => DESIGNS[paperId] ? { ...DESIGNS[paperId], provisional: false } : { ...DESIGNS.metro, provisional: true };
-  const furniture = (N, paperId) => designOf(paperId).furniture(N);
+  // A real edition of a paper still on the borrowed design gets the masthead and running heads only: Le Métropolitain's
+  // weekly features (Éphémérides, Sudoku, Horoscope…) would hold space this paper may not use.
+  const furniture = (N, paperId) => {
+    const d = designOf(paperId), all = d.furniture(N);
+    return d.provisional && window.BOReal && window.BOReal.data ? all.filter(f => f[6] !== "fixed") : all;
+  };
   function furnitureMetro(N) {
     const f = [[1, 0, 0, 10, 23, `Masthead · ${window.BOReal && window.BOReal.data ? window.BOReal.mastDate() : "Le jeudi 17 décembre 2026 · Vol. 34 no 40"}`, "mast"]];
     for (let n = 2; n <= N; n++) f.push([n, 0, 0, 10, HEADER_ROWS, "Page header", "header"]);
@@ -338,7 +343,12 @@ window.BOProd = (() => {
       };
       const used = new Set();
       if (front) { const s = slots.find(x => x.pg.n === 1); if (s && put(s, front)) used.add(s); }
-      rest.forEach(story => { const s = slots.find(x => !used.has(x) && x.pg.n !== 1); if (s && put(s, story)) used.add(s); });
+      // In page order: the first page with a slot big enough for the story (its biggest), else the biggest slot left.
+      rest.forEach(story => {
+        const open = slots.filter(x => !used.has(x) && x.pg.n !== 1), big = open.filter(x => x.area * AGATE >= needColPt(story));
+        const s = big.length ? big.reduce((a, b) => (b.pg.n < a.pg.n ? b : a)) : open[0];
+        if (s && put(s, story)) used.add(s);
+      });
       pages.forEach(pg => regionsOf(pg).forEach(g => pg.items.push({ type: "gap", ...g })));
     }
     // The part of a template frame still free on this page: its longest free run of rows across all its columns.

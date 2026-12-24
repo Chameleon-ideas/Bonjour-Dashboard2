@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AddToEdition } from "@/components/AddToEdition";
 import { FinishEdition } from "@/components/FinishEdition";
 import { useNews } from "@/components/Newsroom";
-import { perr, pt } from "@/components/printUi";
+import { longDay, perr, pt } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { FILERS, PAGE_COUNTS, type Issue, type PagesDone, type PrintAdFile, type AdPosition } from "@/lib/print";
@@ -34,6 +34,7 @@ export function EditionDetails({ id, onChange }: { id: string; onChange: () => v
   const { me, lang, t: nt } = useNews();
   const t = pt(lang);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [dates, setDates] = useState(false); // the two deadline boxes, for this edition only
   const [form, setForm] = useState<Pick<Issue, "pages" | "adDeadline" | "printerDeadline" | "notes"> | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -296,10 +297,20 @@ export function EditionDetails({ id, onChange }: { id: string; onChange: () => v
               </select>
             </label>
             {/* The deadlines come from the publishing rules; only the admin changes them, for this edition alone */}
-            {me.role === "owner" && plan.canPlan && (
-              <details className="rounded-lg border border-rule px-3 py-2">
-                <summary className="cursor-pointer">{t.deadlinesOnly}</summary>
-                <div className="mt-3 grid gap-3">
+            <p className="text-secondary">
+              {t.datesLine(longDay(issue.adDeadline, lang), longDay(issue.printerDeadline, lang))}
+              {me.role === "owner" && plan.canPlan && (
+                <>
+                  {" · "}
+                  <button type="button" className="font-semibold text-ink underline" aria-expanded={dates} onClick={() => setDates(!dates)}>
+                    {dates ? t.closeDates : t.changeDates}
+                  </button>
+                </>
+              )}
+            </p>
+            {dates && me.role === "owner" && plan.canPlan && (
+                <div className="grid gap-3 rounded-lg border border-rule px-3 py-3">
+                  <p className="text-xs text-secondary">{t.deadlinesOnly}</p>
             <label className="grid gap-1">
               {t.adDeadline}
               <input type="date" className={inputCls} disabled={!plan.canPlan} value={form.adDeadline} max={issue.date} onChange={(e) => setForm({ ...form, adDeadline: e.target.value })} />
@@ -311,7 +322,6 @@ export function EditionDetails({ id, onChange }: { id: string; onChange: () => v
               <span className="mt-1 block text-xs font-normal text-secondary">{t.printerDeadlineHint}</span>
             </label>
                 </div>
-              </details>
             )}
             <label className="grid gap-1">
               {t.notes}
