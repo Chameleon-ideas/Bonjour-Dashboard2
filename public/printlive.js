@@ -80,6 +80,17 @@ window.BOReal = (() => {
     window.BOGo && window.BOGo(location.hash.slice(1) === "builder" ? "builder" : "production");
   };
 
+  /** Changes the edition's number of pages, then opens it again: the pages are laid out afresh. */
+  R.setPages = async pages => {
+    const u = `/api/print/issues/${encodeURIComponent(id)}`;
+    try {
+      const cur = await fetch(u, { cache: "no-store" }).then(r => (r.ok ? r.json() : null));
+      const r = cur && await fetch(u, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ rev: cur.issue.rev, pages }) });
+      if (r && r.ok) { R.dirty = false; location.reload(); return; }
+    } catch { /* said below */ }
+    window.BOToast("The number of pages was not changed. Please try again.");
+  };
+
   R.save = async doc => {
     if (R.readOnly) return window.BOToast(R.released ? "This edition was sent to the printer: its pages are locked." : "View only: these pages cannot be saved.");
     if (R.saving) return;

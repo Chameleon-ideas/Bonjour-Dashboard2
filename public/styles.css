@@ -307,6 +307,8 @@ body.editor-mode .page{display:block;height:100vh}
 .ed-tabs button{flex:1;border:none;background:none;color:var(--t2);padding:10px 0;cursor:pointer;border-bottom:2px solid transparent}
 .ed-tabs button[aria-selected="true"]{color:var(--t0);border-bottom-color:var(--acc)}
 .ed-tabs b{background:var(--c3);border-radius:999px;padding:0 6px;font-size:11px;margin-left:4px}
+.ed-need{background:var(--c2);border:1px solid var(--acc);border-radius:8px;padding:10px;color:var(--t0);font-size:12.5px;line-height:1.4}
+.ed-need p{margin:0 0 8px}
 .ed-pages{overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:12px}
 .spread{display:grid;grid-template-columns:1fr 1fr;gap:3px}
 .spread.single{grid-template-columns:1fr 1fr}

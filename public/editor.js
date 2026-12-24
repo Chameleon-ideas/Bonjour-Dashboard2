@@ -45,8 +45,8 @@ window.BOEditor = (() => {
     const params = Object.fromEntries(Object.entries(saved.params || {}).filter(([k]) => sids.has(k)));
     return { key: keyOf(), issue, pages, params, inbox, seq: Math.max(1, ...all.map(i => i.seq || 0)) + 1 };
   }
-  function makeDoc() {
-    const X = P(), S = X.S, issue = X.issueFor(S.paper), L = X.layout(issue, S);
+  function makeDoc(issue = P().issueFor(P().S.paper)) {
+    const X = P(), S = X.S, L = X.layout(issue, S);
     const doc = { key: keyOf(), issue, pages: [], params: {}, inbox: { stories: [], ads: [] }, seq: 1 };
     L.pages.forEach(pg => {
       const items = [];
@@ -619,6 +619,43 @@ window.BOEditor = (() => {
     return P().pageSVG({ n: pg.n, colour: pg.colour, items }, { paper: D.issue.paper });
   }
 
+  // ---------- The number of pages the content needs ----------
+  const COUNTS = [4, 8, 12, 16, 20, 24]; // as PAGE_COUNTS in src/lib/print.ts: a folded sheet makes 4 pages
+  let need = { key: "", n: null }, resizing = 0; // resizing: the "Use N pages" window is open for N
+  /** The smallest edition that holds every ready article and every ad, tried with the automatic layout; null if none does. */
+  function pagesNeeded() {
+    if (!R() || RO() || !D.issue.stories.some(s => s.status === "Ready")) return null;
+    const key = [keyOf(), D.issue.stories.length, document.fonts ? document.fonts.status : ""].join("|");
+    if (need.key === key) return need.n;
+    const keep = D, grid = gridPg, ids = uid;
+    let n = null;
+    try {
+      n = COUNTS.find(c => {
+        D = makeDoc({ ...keep.issue, paper: { ...keep.issue.paper, pages: c } });
+        if (D.inbox.ads.length || D.inbox.stories.some(id => story(id).status === "Ready")) return false;
+        // Words that don't fit may run on into the empty space of the other pages ("Continue on next pages")
+        const over = D.issue.stories.filter(s => framesOf(s.id).length).map(s => fitStory(s.id)).filter(f => f.fit === "over");
+        return over.every(f => nextPages(f).some(p => firstFree(p)));
+      }) || null;
+    } finally { D = keep; uid = ids; useGrid(grid); }
+    need = { key, n };
+    return n;
+  }
+  /** Too many pages for the content, or too few: says so above the page list, with one button to set it right. */
+  function pagesNote() {
+    const n = pagesNeeded(), now = D.pages.length;
+    if (!n || n === now) return "";
+    const empty = D.pages.filter(p => emptyPct(p) >= EMPTY_MAX).length;
+    if (n < now ? !empty : !D.inbox.stories.length && !D.inbox.ads.length) return "";
+    return `<div class="ed-need"><p>${n < now ? `<b>${empty} of ${now} pages ${empty === 1 ? "is" : "are"} mostly empty.</b> Your articles and ads fit in ${n} pages.` : `<b>Not everything fits in ${now} pages.</b> Your articles and ads need ${n}.`}</p>
+      <button class="mini primary" data-a="setpages" data-id="${n}">Use ${n} pages</button></div>`;
+  }
+  function resizeWindow() {
+    return `<div class="ex-back"><div class="ex" role="dialog" aria-modal="true" aria-label="Use ${resizing} pages"><h3>Use ${resizing} pages?</h3>
+      <p>The articles and ads are laid out again on ${resizing} pages. What you moved, added or approved on the present pages is not carried over.</p>
+      <div class="ex-act"><button class="mini" data-a="setpagesno">Cancel</button><button class="mini primary" data-a="setpagesok">Use ${resizing} pages</button></div></div></div>`;
+  }
+
   function leftPanel() {
     const tabs = `<div class="ed-tabs"><button data-tab="pages" ${leftTab === "pages" ? 'aria-selected="true"' : ""}>Pages</button><button data-tab="inbox" ${leftTab === "inbox" ? 'aria-selected="true"' : ""}>Inbox <b>${D.inbox.stories.length + D.inbox.ads.length}</b></button></div>`;
     if (leftTab === "pages") {
@@ -629,7 +666,7 @@ window.BOEditor = (() => {
       const spreads = [`<div class="spread single">${list[0]}</div>`];
       for (let k = 1; k < list.length - 1; k += 2) spreads.push(`<div class="spread">${list[k]}${list[k + 1] || ""}</div>`);
       if (D.pages.length % 2 === 0) spreads.push(`<div class="spread single">${list[list.length - 1]}</div>`);
-      return `${tabs}<div class="ed-pages">${spreads.join("")}</div>`;
+      return `${tabs}<div class="ed-pages">${pagesNote()}${spreads.join("")}</div>`;
     }
     const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" role="button" tabindex="0" draggable="true" data-drag="s:${id}" data-a="placestory" data-id="${esc(id)}" title="Click to place it on this page, or drag it"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || (D.issue.stories.length ? `<p class="empty">Every story is on a page.</p>` : `<p class="empty">No stories in this edition yet.</p>`);
     const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : `role="button" tabindex="0" draggable="true" data-a="placewaitingad" data-id="${esc(id)}" title="Click to place it on this page, or drag it"`} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}${soldPage(a) ? ` · <b>${pageName(soldPage(a)).replace(/^the /, "")}</b>` : ""}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || (D.issue.ads.length ? `<p class="empty">All booked ads are on a page.</p>`
@@ -936,7 +973,7 @@ window.BOEditor = (() => {
     if (!RO()) autoFitPage(page());
     return `<div class="ed${RO() ? " ro" : ""}" id="ed">${topbar()}<div class="ed-body"><aside class="ed-left">${leftPanel()}</aside>
       <div class="ed-canvas" id="ed-canvas"><div class="ed-stage" id="ed-stage">${pageHTML(page())}</div></div>
-      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}${exporting ? exportWindow() : ""}${clearing ? clearWindow() : ""}</div>`;
+      <aside class="ed-right" id="t-inspector">${inspector()}</aside></div>${statusbar()}${exporting ? exportWindow() : ""}${clearing ? clearWindow() : ""}${resizing ? resizeWindow() : ""}</div>`;
   }
   /** A story just placed (automatic layout, template, Add to this page) gets a frame as tall as its text, when the text
       is shorter than the space it was given; the next frames of a story are left as they are. */
@@ -1455,6 +1492,10 @@ window.BOEditor = (() => {
       case "stysave": R().saveStyles(R().styles).then(ok => { if (ok) { stylesOpen = false; window.BOToast("Paper styles saved: every page of this paper uses them."); } window.BOType.reset(); rerender(); }); return;
       case "pdf": { const c = exportCheck(); if (!c.empty.length && !c.over.length && !c.boxes.length && !c.waiting) return exportPDF(); exporting = true; break; }
       case "pdfall": exportPDF(); exporting = false; break;
+      // Nothing changed or saved yet: straight away. Otherwise the window says what is lost.
+      case "setpages": if (R().rev || R().dirty) resizing = +val; else return void R().setPages(+val); break;
+      case "setpagesno": resizing = 0; break;
+      case "setpagesok": { const n = resizing; resizing = 0; R().setPages(n); break; }
       case "pdffilled": exportPDF(exportCheck().filled); exporting = false; break;
       case "clearno": clearing = null; break;
       case "clearok": { const c = clearing; clearing = null; if (c) putFull(c.aid, D.pages[c.n - 1], c.from ? D.pages[c.from - 1] : null, true); break; }
@@ -1691,6 +1732,7 @@ window.BOEditor = (() => {
     if ((e.key === "Enter" || e.key === " ") && document.activeElement.matches(".ib[role=button]")) { e.preventDefault(); return act(document.activeElement.dataset.a, document.activeElement.dataset.id); }
     if (!document.getElementById("ed") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
     if (clearing) { if (e.key === "Escape") { clearing = null; rerender(); } return; }
+    if (resizing) { if (e.key === "Escape") { resizing = 0; rerender(); } return; }
     if (exporting) { if (e.key === "Escape") { exporting = false; rerender(); } return; } // the export window is open
     useGrid(page());
     if (document.querySelector(".tour.on")) return;

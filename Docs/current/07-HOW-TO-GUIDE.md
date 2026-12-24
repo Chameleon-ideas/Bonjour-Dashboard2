@@ -88,6 +88,9 @@ The page editor works like a simple InDesign. Everything on a page can be select
   - When pages are empty, words don't fit or an article is on no page, a window says so first: **All pages** (what the
     printer needs), **Only pages with content** (a proof), or **Continue on next pages** for words that don't fit.
   - An edition has 4, 8, 12… pages (a folded sheet makes 4): single pages cannot be removed.
+  - Too many or too few pages for the content: a note above the page list says so, for example "6 of 8 pages are mostly empty. Your
+    articles and ads fit in 4 pages", with a **Use 4 pages** button. The pages are then laid out again. If pages were already
+    saved or changed, it asks first, because moves, boxes and approvals are not carried over.
 - **Approve page** marks a page as finished.
 
 **A story (article) on the page**

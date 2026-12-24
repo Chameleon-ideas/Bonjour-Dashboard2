@@ -152,7 +152,7 @@ window.BOProd = (() => {
   /** Page templates for a real issue (printlive.js), or null: then the automatic layout invents the pages. */
   function templatesFor(issue) {
     const R = window.BOReal;
-    if (!R || issue !== R.data || !R.templates || !R.templates.length) return null;
+    if (!R || !R.data || issue.stories !== R.data.stories || !R.templates || !R.templates.length) return null;
     return R.templates.filter(t => Array.isArray(t.slots) && t.slots.length);
   }
 
