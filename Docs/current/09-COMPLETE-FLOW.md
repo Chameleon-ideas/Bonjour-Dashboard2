@@ -26,7 +26,13 @@ does that part.
 ## What an edition is
 One newspaper on one date: "Le Métropolitain, Thursday December 31". Its page (Print → Editions) holds that day's articles, ads,
 number of pages, deadlines and progress.
-- An editor creates it: **New edition**, the newspaper, one of its coming dates.
+- Each newspaper numbers its own editions: "Le Métropolitain · Edition 3". The number is counted from the one the Admin gives in
+  **Publishing rules** (**Number of that edition**); a skipped date is not counted, an added one is. A special day outside the
+  rules has no number.
+- An editor creates it: **New edition**, the newspaper, one of its coming editions. **Create all** makes one edition per
+  newspaper and puts the waiting articles in.
+- A shared article is written once, but each newspaper has its own pages, ads and PDF. **Editions** groups them by date, with
+  "1 of 4 sent to the printer" and the next thing to do for each.
 - Articles join it by themselves once it exists: **Which edition?** + **Printed newspaper** on the article.
   ✓ ready · ○ the edition is still to create, the article waits · ✕ already at the printer, click the next date offered.
 - For several newspapers, each prints it in its own next edition on or after the date chosen.

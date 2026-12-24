@@ -7,7 +7,7 @@ import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls, Spinner } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, shiftDate, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
-import { deadlinesOf, DEFAULT_RULES, isEditionDay, ruleOf, sharedEditions } from "@/lib/rules";
+import { deadlinesOf, DEFAULT_RULES, editionName, isEditionDay, numberOf, ruleOf, sharedEditions } from "@/lib/rules";
 import { api } from "@/lib/store";
 import { useRules } from "@/lib/useRules";
 
@@ -235,7 +235,7 @@ export default function PrintAds() {
                       </option>
                       {[...new Set([...datesFor(form.papers), d])].filter(Boolean).sort().map((x) => (
                         <option key={x} value={x} disabled={x !== d && (sentOut(form.papers, x) || form.dates.includes(x))}>
-                          {longDay(x, lang)}
+                          {[form.papers.length === 1 && editionName(numberOf(ruleOf(rules, form.papers[0]), x), lang), longDay(x, lang)].filter(Boolean).join(" · ")}
                           {sentOut(form.papers, x) ? ` · ${t.dateSent}` : x >= now && isLate(form.papers, x) ? ` · ${t.dateLate}` : ""}
                         </option>
                       ))}

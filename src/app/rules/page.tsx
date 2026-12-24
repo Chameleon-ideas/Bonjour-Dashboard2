@@ -6,7 +6,7 @@ import { longDay, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { PAGE_COUNTS, PRINT_PAPERS, shiftDate } from "@/lib/print";
-import { clock, editionFrom, isRegular, ruleOf, type PaperRule, type Rules } from "@/lib/rules";
+import { clock, editionFrom, editionName, isRegular, numberOf, ruleOf, type PaperRule, type Rules } from "@/lib/rules";
 import { api } from "@/lib/store";
 
 // The admin's publishing rules: when each newspaper comes out, and when articles go online. Every screen that
@@ -19,21 +19,21 @@ const T = {
     title: "Règles de parution", intro: "Quand chaque journal paraît, et à quelle heure les articles vont en ligne. Le Hub propose seulement ces dates.",
     web: "Articles en ligne", webTime: "Heure de publication", webHint: (c: string) => `Un article daté va en ligne à ${c} le jour choisi. Les articles déjà programmés gardent leur heure.`,
     comesOut: "Paraît", every: ["", "chaque semaine", "toutes les 2 semaines", "toutes les 3 semaines", "toutes les 4 semaines"],
-    start: "Une date de parution", startHint: (d: string) => `Paraît le ${d}.`, pages: "Pages", arts: "Articles à remettre", ads: "Annonces à remettre", printer: "Fichier à l'imprimeur", before: "jours avant, fin de journée",
+    start: "Une date de parution", startHint: (d: string) => `Paraît le ${d}.`, number: "Numéro de cette édition", numberHint: "Les autres sont comptées à partir d'elle.", pages: "Pages", arts: "Articles à remettre", ads: "Annonces à remettre", printer: "Fichier à l'imprimeur", before: "jours avant, fin de journée",
     next: "Prochaines parutions", skip: "Pas de journal", put: "Remettre", none: "Pas de journal", extra: "date ajoutée", remove: "Retirer", add: "Ajouter une date", addBtn: "Ajouter", more: "Voir plus de dates",
     edition: "édition déjà créée", booked: (n: number) => `${n} annonce${n > 1 ? "s" : ""} réservée${n > 1 ? "s" : ""}`, warn: "Déplacez-les : elles restent à cette date.",
     save: "Enregistrer les règles", saved: "Règles enregistrées.", unsaved: "Modifications non enregistrées", loading: "Chargement…",
-    err: { conflict: "Quelqu'un d'autre a changé les règles. Rechargez la page.", order: "Les articles et les annonces doivent arriver avant l'envoi du fichier à l'imprimeur.", start: "Choisissez une date de parution pour chaque journal.", webTime: "Choisissez une heure.", deadline: "Les délais vont de 0 à 30 jours.", forbidden: "Vous n'avez pas accès à cette action." } as Record<string, string>, server: "Une erreur est survenue.",
+    err: { conflict: "Quelqu'un d'autre a changé les règles. Rechargez la page.", order: "Les articles et les annonces doivent arriver avant l'envoi du fichier à l'imprimeur.", start: "Choisissez une date de parution pour chaque journal.", webTime: "Choisissez une heure.", number: "Le numéro d'édition va de 1 à 99999.", deadline: "Les délais vont de 0 à 30 jours.", forbidden: "Vous n'avez pas accès à cette action." } as Record<string, string>, server: "Une erreur est survenue.",
   },
   en: {
     title: "Publishing rules", intro: "When each newspaper comes out, and what time articles go online. The Hub only offers these dates.",
     web: "Articles online", webTime: "Publishing time", webHint: (c: string) => `A dated article goes online at ${c} on its day. Articles already scheduled keep their time.`,
     comesOut: "Comes out", every: ["", "every week", "every 2 weeks", "every 3 weeks", "every 4 weeks"],
-    start: "One publication date", startHint: (d: string) => `Comes out on ${d}.`, pages: "Pages", arts: "Articles due", ads: "Ads due", printer: "File to the printer", before: "days before, end of day",
+    start: "One publication date", startHint: (d: string) => `Comes out on ${d}.`, number: "Number of that edition", numberHint: "The others are counted from it.", pages: "Pages", arts: "Articles due", ads: "Ads due", printer: "File to the printer", before: "days before, end of day",
     next: "Next editions", skip: "No paper", put: "Put back", none: "No paper", extra: "added date", remove: "Remove", add: "Add a date", addBtn: "Add", more: "Show more dates",
     edition: "edition already created", booked: (n: number) => `${n} ad${n > 1 ? "s" : ""} booked`, warn: "Move them: they stay on this date.",
     save: "Save the rules", saved: "Rules saved.", unsaved: "Unsaved changes", loading: "Loading…",
-    err: { conflict: "Someone else changed the rules. Reload the page.", order: "Articles and ads must be due before the file goes to the printer.", start: "Choose a publication date for each paper.", webTime: "Choose a time.", deadline: "Deadlines go from 0 to 30 days.", forbidden: "You don't have access to this action." } as Record<string, string>, server: "Something went wrong.",
+    err: { conflict: "Someone else changed the rules. Reload the page.", order: "Articles and ads must be due before the file goes to the printer.", start: "Choose a publication date for each paper.", webTime: "Choose a time.", number: "The edition number goes from 1 to 99999.", deadline: "Deadlines go from 0 to 30 days.", forbidden: "You don't have access to this action." } as Record<string, string>, server: "Something went wrong.",
   },
 };
 
@@ -142,8 +142,13 @@ function Paper({ id, name, rule: r, used, t, lang, onChange }: { id: string; nam
         </label>
         <label className="grid content-start gap-1">
           {t.start}
-          <input type="date" className={inputCls} value={r.start} onChange={(e) => onChange({ ...r, start: e.target.value })} />
+          <input type="date" className={inputCls} value={r.start} onChange={(e) => onChange({ ...r, start: e.target.value, number: (e.target.value && numberOf(r, e.target.value)) || r.number })} />
           {weekday && <span className="text-xs text-secondary">{t.startHint(weekday)}</span>}
+        </label>
+        <label className="grid content-start gap-1">
+          {t.number}
+          <input id={`${id}-number`} type="number" min={1} max={99999} className={inputCls} value={r.number || ""} onChange={(e) => onChange({ ...r, number: Math.round(Number(e.target.value)) })} />
+          <span className="text-xs text-secondary">{t.numberHint}</span>
         </label>
         <Days label={t.arts} unit={t.before} value={r.articleDays} onChange={(v) => onChange({ ...r, articleDays: num(v) })} />
         <Days label={t.ads} unit={t.before} value={r.adDays} onChange={(v) => onChange({ ...r, adDays: num(v) })} />
@@ -165,6 +170,7 @@ function Paper({ id, name, rule: r, used, t, lang, onChange }: { id: string; nam
             <li key={d} data-date={d} className="flex flex-wrap items-center justify-between gap-x-3 py-2">
               <span>
                 <span className={off ? "text-secondary line-through" : "font-medium"}>{longDay(d, lang)}</span>
+                {!off && numberOf(r, d) && <span className="ml-2 text-secondary">{editionName(numberOf(r, d), lang)}</span>}
                 {off && <span className="ml-2 text-warn">{t.none}</span>}
                 {extra && <span className="ml-2 text-secondary">({t.extra})</span>}
                 {at && (
@@ -208,7 +214,7 @@ function Paper({ id, name, rule: r, used, t, lang, onChange }: { id: string; nam
 
 function Days({ label, unit, value, onChange }: { label: string; unit: string; value: number; onChange: (v: string) => void }) {
   return (
-    <label className="grid gap-1">
+    <label className="grid content-start gap-1">
       {label}
       <span className="flex items-center gap-2">
         <input type="number" min={0} max={30} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} w-20!`} /> {unit}

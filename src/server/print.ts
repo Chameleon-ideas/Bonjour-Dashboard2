@@ -26,7 +26,7 @@ import {
   type PrintAd,
   type PrintAdFile,
 } from "@/lib/print";
-import { articlesDue, deadlinesOf, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
+import { articlesDue, deadlinesOf, editionFrom, inEditionOf, numberOf, ruleOf, type Rules } from "@/lib/rules";
 import { db, readFile, saveFile } from "./db";
 import { InputError } from "./repo";
 import { getRules } from "./rules";
@@ -81,10 +81,17 @@ export async function listIssues() {
   const articles = arts.docs.map((d) => toArticle(d.id, d.data()));
   const ads = booked.docs.map((d) => d.data() as PrintAd).filter((a) => !a.deletedAt);
   // What each edition holds, shown in the list: nobody has to open every edition to find out.
+  // How far the coming ones are, for the list: pages approved, ad files missing.
+  const coming = issues.filter((i) => i.date >= today);
+  const layouts = await Promise.all(coming.map(async (i) => (await col("printLayouts")).doc(i.id).get()));
+  const done = new Map(coming.map((i, k) => [i.id, pagesDone(layouts[k].get("doc") as string | undefined, i.pages)]));
   const contents = Object.fromEntries(
     issues.map((i) => [
       i.id,
       {
+        no: numberOf(ruleOf(rules, i.paper), i.date),
+        pages: done.get(i.id) ?? null,
+        noFile: ads.filter((a) => a.paper === i.paper && a.dates.includes(i.date) && !a.file).length,
         articles: articles.filter((a) => inEdition(i, a, rules, datesOf(i.paper))).map((a) => ({ title: a.title || "", ready: a.stage === "approved" })).sort((x, y) => Number(y.ready) - Number(x.ready)),
         ads: ads.filter((a) => a.paper === i.paper && a.dates.includes(i.date)).map((a) => a.advertiser),
       },
@@ -248,6 +255,7 @@ export async function getIssue(id: string) {
     issue,
     canPlan: PLANNERS.includes(me.role),
     canOpen: PAGE_VIEWERS.includes(me.role),
+    no: numberOf(ruleOf(rules, issue.paper), issue.date),
     articlesDue: articlesDue(ruleOf(rules, issue.paper), issue.date),
     pagesDone: pagesDone(layout.get("doc") as string | undefined, issue.pages),
     articles,

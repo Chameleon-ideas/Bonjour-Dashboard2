@@ -9,6 +9,8 @@ export interface PaperRule {
   every: number;
   /** A date an edition comes out: it sets the weekday, and which weeks when it is not every week. */
   start: string;
+  /** The number of the edition that comes out on `start`: the others count from it. */
+  number: number;
   /** Regular dates without an edition (holidays). */
   skip: string[];
   /** Editions on other dates. */
@@ -27,7 +29,7 @@ export interface Rules {
   papers: RulePapers;
 }
 
-const base = { start: "2026-12-17", skip: [], extra: [], articleDays: 2, adDays: 6, printerDays: 1 };
+const base = { start: "2026-12-17", number: 1, skip: [], extra: [], articleDays: 2, adDays: 6, printerDays: 1 };
 /** As seen on the papers' websites, 2026-12-24 (Docs/current/08): to confirm with the client. */
 export const DEFAULT_RULES: Rules = {
   rev: 0,
@@ -49,6 +51,24 @@ export const isRegular = (r: PaperRule, date: string) => {
   return ((days % step) + step) % step === 0;
 };
 export const isEditionDay = (r: PaperRule, date: string) => r.extra.includes(date) || (isRegular(r, date) && !r.skip.includes(date));
+
+/** An edition's number, counted from the one on `start`. Skipped dates are not counted, added ones are. Null for a date
+    that is not in the rules, or before edition 1. */
+export function numberOf(r: PaperRule, date: string): number | null {
+  if (!r.start || !isEditionDay(r, date)) return null;
+  const step = 7 * r.every, back = date < r.start;
+  const [from, to] = back ? [date, r.start] : [r.start, date]; // editions counted from `from`, up to but not including `to`
+  const days = Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86_400_000);
+  const inside = (d: string) => d >= from && d < to;
+  const n =
+    (back ? Math.floor(days / step) : Math.ceil(days / step)) -
+    r.skip.filter((d) => inside(d) && isRegular(r, d) && !r.extra.includes(d)).length +
+    r.extra.filter((d) => inside(d) && !isRegular(r, d)).length;
+  const no = back ? r.number - n : r.number + n;
+  return no >= 1 ? no : null;
+}
+/** "Edition 12", or "" without a number. */
+export const editionName = (no: number | null | undefined, lang: "fr" | "en") => (no ? `${lang === "fr" ? "Édition" : "Edition"} ${no}` : "");
 
 const FAR = 1500; // days looked through: more than the skipped dates allowed could cover
 const seek = (r: PaperRule, from: string, step: 1 | -1) => {

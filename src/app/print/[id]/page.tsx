@@ -11,6 +11,7 @@ import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { PAGE_COUNTS, printPaper, type Issue, type PagesDone, type PrintAdFile, type AdPosition } from "@/lib/print";
 import { buildPackage, type PackageData } from "@/lib/printPackage";
+import { editionName } from "@/lib/rules";
 import { api } from "@/lib/store";
 
 interface Plan {
@@ -19,6 +20,8 @@ interface Plan {
   /** May open the pages (and the package). */
   canOpen: boolean;
   pagesDone: PagesDone;
+  /** Its number, from the publishing rules. */
+  no: number | null;
   articlesDue: string;
   articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; added: boolean; ready: boolean; stage?: string; area: number }[];
   ads: { id: string; advertiser: string; size: string; colour: boolean; position?: AdPosition; file: PrintAdFile | null; area: number }[];
@@ -142,7 +145,7 @@ export default function IssuePlan() {
       </Link>
       <div className="mb-5 mt-2 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl">
-          {printPaper(issue.paper)?.name} · {longDay(issue.date, lang)}
+          {printPaper(issue.paper)?.name} · {plan.no ? `${editionName(plan.no, lang)} · ` : ""}{longDay(issue.date, lang)}
         </h1>
         {plan.canOpen && (
           <div className="flex flex-wrap items-center gap-2">

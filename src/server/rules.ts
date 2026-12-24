@@ -39,10 +39,11 @@ const whole = (v: unknown, min: number, max: number, code: string) => {
   if (!Number.isInteger(n) || n < min || n > max) throw new InputError(code);
   return n;
 };
-const dates = (v: unknown) => {
+const dates = (v: unknown, start: string) => {
   if (!Array.isArray(v) || v.length > 150 || !v.every(isIsoDate)) throw new InputError("date");
-  // Long past ones no longer matter
-  const since = shiftDate(ontarioToday(), -120);
+  // Long past ones no longer matter, unless the edition numbers are counted over them
+  const old = shiftDate(ontarioToday(), -120);
+  const since = start < old ? start : old;
   return [...new Set(v as string[])].filter((d) => d >= since).sort();
 };
 
@@ -57,8 +58,9 @@ export async function saveRules(i: Record<string, unknown>) {
     const r: PaperRule = {
       every: whole(g.every, 1, 4, "every"),
       start: g.start,
-      skip: dates(g.skip),
-      extra: dates(g.extra),
+      number: whole(g.number ?? 1, 1, 99999, "number"),
+      skip: dates(g.skip, g.start),
+      extra: dates(g.extra, g.start),
       pages: whole(g.pages, 1, 99, "pages"),
       articleDays: whole(g.articleDays ?? 2, 0, 30, "deadline"),
       adDays: whole(g.adDays, 0, 30, "deadline"),

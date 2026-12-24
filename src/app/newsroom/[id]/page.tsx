@@ -11,7 +11,7 @@ import { surface, SURFACES, type PaperId } from "@/lib/data";
 import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
 import { printPaper, type Issue, shiftDate } from "@/lib/print";
-import { articlesDue, clock, DEFAULT_RULES, editionFrom, inEditionOf, ruleOf, soonestEdition, type Rules } from "@/lib/rules";
+import { articlesDue, clock, DEFAULT_RULES, editionFrom, editionName, inEditionOf, isEditionDay, numberOf, ruleOf, soonestEdition, type Rules } from "@/lib/rules";
 import { useRules } from "@/lib/useRules";
 import { api } from "@/lib/store";
 
@@ -820,7 +820,7 @@ const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
   return { channels, webDate: "", ...(a.channels.includes("print") && !print && web ? { planned: onlineDate(a) } : {}) };
 };
 
-/** "Which edition?": the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
+/** "Which edition?": the next editions from the publishing rules, by number, then a list of the later ones, and one short line saying where that leads for the article's papers. */
 function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; print: boolean; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
@@ -837,14 +837,30 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
   const coming = (p: string, from: string) => editionFrom(ruleOf(rules, p), from);
   /** The first date on or after this one when at least one of the article's papers comes out. */
   const soonest = (from: string) => soonestEdition(rules, pool, from);
-  // Website only: any day will do
-  const chosen = planned && (print ? soonest(planned) : planned);
+  // Website only: any day will do. An edition created on a day of its own counts too.
+  const special = (d: string) => (issues ?? []).some((i) => i.date === d && printed.includes(i.paper as PaperId));
+  const chosen = planned && (print && !special(planned) ? soonest(planned) : planned);
   const due = chosen && pool.map((p) => articlesDue(ruleOf(rules, p), chosen)).sort()[0];
   // The next dates, for as long as each of its papers has come out at least once (at least three)
   const days: string[] = [];
   for (let d = soonest(today()); days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
   if (chosen && !days.includes(chosen)) days.push(chosen);
   days.sort();
+  // The later editions, about six months of them: real dates only, so nobody guesses in a calendar
+  const later: string[] = [];
+  if (print) {
+    const end = shiftDate(today(), 190);
+    for (let d = soonest(today()); d <= end; d = soonest(shiftDate(d, 1))) later.push(d);
+    for (const i of issues ?? []) if (i.date >= today() && printed.includes(i.paper as PaperId) && !later.includes(i.date)) later.push(i.date);
+    later.sort();
+  }
+  const no = (p: string, d: string) => editionName(numberOf(ruleOf(rules, p), d), lang);
+  /** What a date is: the edition's number for one newspaper, or which of the article's newspapers come out that day. */
+  const about = (d: string) => {
+    if (withPaper.length === 1) return no(withPaper[0], d);
+    const out = withPaper.filter((p) => isEditionDay(ruleOf(rules, p), d) || (issues ?? []).some((i) => i.paper === p && i.date === d));
+    return out.length === withPaper.length && out.length ? (fr ? `les ${out.length} journaux` : `all ${out.length} newspapers`) : out.map((p) => printPaper(p)!.name).join(", ");
+  };
   const where = (p: PaperId, date: string) => {
     const own = (issues ?? []).filter((i) => i.paper === p);
     const fits = own.filter((i) => inEditionOf(date, i.date, ruleOf(rules, p), own.map((x) => x.date))).sort((x, y) => x.date.localeCompare(y.date));
@@ -852,7 +868,10 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
   };
   const dateOf = (p: PaperId) => where(p, planned)?.date ?? coming(p, planned);
   // A paper that comes out on another day than the one chosen is said, not hidden
-  const name = (p: PaperId) => printPaper(p)!.name + (dateOf(p) !== chosen ? ` (${longDay(dateOf(p), lang)})` : "");
+  const name = (p: PaperId) => {
+    const extra = [no(p, dateOf(p)), dateOf(p) !== chosen || withPaper.length > 1 ? longDay(dateOf(p), lang) : ""].filter(Boolean).join(" · ");
+    return printPaper(p)!.name + (extra ? ` · ${extra}` : "");
+  };
   const list = (ps: PaperId[]) => ps.map(name).join(", ");
   const late = planned ? printed.filter((p) => where(p, planned)?.released) : [];
   const none = planned ? printed.filter((p) => !where(p, planned)) : [];
@@ -867,19 +886,35 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
     <div className="space-y-2">
       <p className="font-medium">{fr ? "Quelle édition ?" : "Which edition?"}</p>
       <div className="flex flex-wrap gap-1.5">
-        {days.map((d) => (
-          <Chip key={d} disabled={disabled} on={d === chosen} onClick={() => (setOther(false), onDate(d))}>
-            {longDay(d, lang)}
-          </Chip>
-        ))}
+        {days.map((d) => {
+          const what = about(d), [top, under] = withPaper.length === 1 && what ? [what, longDay(d, lang)] : [longDay(d, lang), what];
+          return (
+            <button key={d} type="button" data-date={d} disabled={disabled} aria-pressed={d === chosen} onClick={() => (setOther(false), onDate(d))} className={`rounded-xl border px-3.5 py-1.5 text-left text-sm disabled:cursor-not-allowed ${d === chosen ? "border-ink bg-ink text-paper" : "border-chip bg-paper text-ink hover:border-secondary disabled:opacity-40"}`}>
+              <span className="block font-semibold">{top}</span>
+              {under && <span className="block text-xs opacity-80">{under}</span>}
+            </button>
+          );
+        })}
         {!disabled && !print && !days.includes(today()) && <Chip on={false} onClick={() => (setOther(false), onDate(today()))}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
-        {!disabled && !other && (
+        {!disabled && !print && !other && (
           <button type="button" onClick={() => setOther(true)} className="px-1 text-xs font-semibold underline">
             {fr ? "Autre date…" : "Another date…"}
           </button>
         )}
       </div>
-      {other && !disabled && <input type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
+      {print && !disabled && later.some((d) => !days.includes(d)) && (
+        <select aria-label={fr ? "Autres éditions" : "More editions"} value="" onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`}>
+          <option value="" disabled>
+            {fr ? "Autres éditions…" : "More editions…"}
+          </option>
+          {later.filter((d) => !days.includes(d)).map((d) => (
+            <option key={d} value={d}>
+              {[about(d), longDay(d, lang)].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+        </select>
+      )}
+      {other && !print && !disabled && <input type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
       {print && due && chosen >= today() && (
         <p className={`text-xs ${due < today() ? "text-warn" : "text-secondary"}`}>
           {fr ? "Articles à remettre" : "Articles due"} {longDay(due, lang)}{fr ? ", fin de journée" : ", end of day"}
@@ -892,16 +927,18 @@ function EditionPicker({ rules, planned, papers, print, lang, disabled, onDate }
       )}
       {issues && planned && printed.length > 0 && (
         <div className="space-y-1 text-xs">
-          {ready.length > 0 && (
-            <p className="text-good">
-              ✓ {ready.length === printed.length && ready.length > 1 && !ready.some((p) => dateOf(p) !== chosen) ? (fr ? `Prêt pour les ${ready.length} journaux` : `Ready for all ${ready.length} papers`) : `${fr ? "Prêt pour" : "Ready for"} ${list(ready)}`}
+          {/* One line per newspaper: its edition, and whether it exists */}
+          {ready.map((p) => (
+            <p key={p} className="text-good">
+              ✓ {name(p)}
             </p>
-          )}
-          {none.length > 0 && (
-            <p className="text-secondary">
-              ○ {list(none)} : {fr ? "édition à créer dans la page Éditions" : "create this edition on the Editions page"}
+          ))}
+          {none.map((p) => (
+            <p key={p} className="text-secondary">
+              ○ {name(p)}
             </p>
-          )}
+          ))}
+          {none.length > 0 && <p className="text-secondary">{fr ? "○ = édition à créer, dans la page Éditions." : "○ = edition still to create, on the Editions page."}</p>}
           {late.length > 0 && (
             <p className="text-warn">
               ✕ {list(late)} : {fr ? "trop tard, déjà envoyé à l'imprimeur" : "too late, already sent to the printer"}
