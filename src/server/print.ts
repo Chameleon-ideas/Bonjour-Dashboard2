@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import type { Article, Person } from "@/lib/newsroom";
+import { AT_DESK_STORED, stageOf, type Article, type Person } from "@/lib/newsroom";
 import {
   AD_POSITIONS,
   AD_SIZE_NAMES,
@@ -12,15 +12,12 @@ import {
   PLANNERS,
   PRINT_PAPERS,
   adArea,
-  defaultDeadlines,
-  inIssueWeek,
   isIsoDate,
   pageArea,
   printPaper,
   missedEdition,
   ontarioToday,
   shiftDate,
-  thursdayFrom,
   storyArea,
   type AdPlace,
   type AdPosition,
@@ -28,8 +25,10 @@ import {
   type PrintAd,
   type PrintAdFile,
 } from "@/lib/print";
+import { deadlinesOf, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
 import { db, readFile, saveFile } from "./db";
 import { InputError } from "./repo";
+import { getRules } from "./rules";
 import { requireArea } from "./staff";
 
 // Print issues (printIssues/{paper-date}) and print ads (printAds/{id}). Step 1 of print production:
@@ -50,18 +49,20 @@ const may = (me: Person, roles: readonly string[]) => {
 
 // ---------- Issues ----------
 
+const toArticle = (id: string, d: FirebaseFirestore.DocumentData) => ({ ...d, id, stage: stageOf(d.stage) }) as Article;
+
 /** When the article was last approved ("" if the history does not say). */
 const approvedAt = (a: Article) => [...(a.history ?? [])].reverse().find((h) => h.move.startsWith("approve"))?.at ?? "";
 
 /** Whether the edition holds this article. Added by hand: whatever its date, once approved or at the desk.
-    Otherwise by paper and date: at the desk it may still be marked for print; approved, only if print was chosen. */
-const inEdition = (issue: Issue, a: Article) =>
+    Otherwise by paper and date (`dates`: that paper's editions): at the desk it may still be marked for print; approved, only if print was chosen. */
+const inEdition = (issue: Issue, a: Article, rules: Rules, dates: string[]) =>
   !a.deletedAt &&
   ((issue.added ?? []).includes(a.id)
-    ? ["approved", "selected", "checked"].includes(a.stage)
+    ? a.stage === "approved" || a.stage === "submitted"
     : a.papers.includes(issue.paper) &&
-      inIssueWeek(a.planned, issue.date) &&
-      (a.stage === "approved" ? a.channels.includes("print") && !missedEdition(issue, approvedAt(a)) : ["selected", "checked"].includes(a.stage)));
+      inEditionOf(a.planned, issue.date, ruleOf(rules, issue.paper), dates) &&
+      (a.stage === "approved" ? a.channels.includes("print") && !missedEdition(issue, approvedAt(a)) : a.stage === "submitted" && (!a.channels.length || a.channels.includes("print"))));
 
 export async function listIssues() {
   await requireArea("print");
@@ -70,18 +71,20 @@ export async function listIssues() {
   // printer. Each comes with the open edition that can take it (`into`) and the one to create (`issueDate`), so the
   // Editions page offers both in one click instead of leaving the article nowhere.
   const today = ontarioToday();
-  const [arts, booked] = await Promise.all([
-    (await col("articles")).where("stage", "in", ["approved", "selected", "checked"]).get(),
+  const datesOf = (p: string) => issues.filter((i) => i.paper === p).map((i) => i.date);
+  const [rules, arts, booked] = await Promise.all([
+    getRules(),
+    (await col("articles")).where("stage", "in", ["approved", ...AT_DESK_STORED]).get(),
     (await col("printAds")).get(),
   ]);
-  const articles = arts.docs.map((d) => ({ ...d.data(), id: d.id }) as Article);
+  const articles = arts.docs.map((d) => toArticle(d.id, d.data()));
   const ads = booked.docs.map((d) => d.data() as PrintAd).filter((a) => !a.deletedAt);
   // What each edition holds, shown in the list: nobody has to open every edition to find out.
   const contents = Object.fromEntries(
     issues.map((i) => [
       i.id,
       {
-        articles: articles.filter((a) => inEdition(i, a)).map((a) => ({ title: a.title || "", ready: a.stage === "approved" })).sort((x, y) => Number(y.ready) - Number(x.ready)),
+        articles: articles.filter((a) => inEdition(i, a, rules, datesOf(i.paper))).map((a) => ({ title: a.title || "", ready: a.stage === "approved" })).sort((x, y) => Number(y.ready) - Number(x.ready)),
         ads: ads.filter((a) => a.paper === i.paper && a.dates.includes(i.date)).map((a) => a.advertiser),
       },
     ]),
@@ -91,11 +94,11 @@ export async function listIssues() {
     .flatMap((a) =>
       a.papers.filter((p) => printPaper(p)).flatMap((p) => {
         const mine = issues.filter((i) => i.paper === p);
-        if (mine.some((i) => (i.added ?? []).includes(a.id) || (inIssueWeek(a.planned, i.date) && !missedEdition(i, approvedAt(a))))) return [];
+        if (mine.some((i) => (i.added ?? []).includes(a.id) || (inEditionOf(a.planned, i.date, ruleOf(rules, p), datesOf(p)) && !missedEdition(i, approvedAt(a))))) return [];
         const from = a.planned && a.planned > today ? a.planned : today;
         const open = mine.filter((i) => !i.released && i.date >= from).sort((x, y) => x.date.localeCompare(y.date))[0];
-        let issueDate = thursdayFrom(from);
-        while (mine.some((i) => i.date === issueDate && i.released)) issueDate = shiftDate(issueDate, 7);
+        let issueDate = editionFrom(ruleOf(rules, p), from);
+        while (mine.some((i) => i.date === issueDate && i.released)) issueDate = editionFrom(ruleOf(rules, p), shiftDate(issueDate, 1));
         return [{
           id: a.id, title: a.title || "", author: a.authorName, planned: a.planned, paper: p, issueDate,
           exists: mine.some((i) => i.date === issueDate),
@@ -114,11 +117,12 @@ export async function createIssue(i: Record<string, unknown>) {
   const paper = printPaper(String(i.paper));
   if (!paper) throw new InputError("paper");
   if (!isIsoDate(i.date)) throw new InputError("date");
-  const pages = i.pages === undefined ? paper.pages : Number(i.pages);
+  const rule = ruleOf(await getRules(), paper.id);
+  const pages = i.pages === undefined ? rule.pages : Number(i.pages);
   if (!PAGE_COUNTS.includes(pages as never)) throw new InputError("pages");
   const id = `${paper.id}-${i.date}`;
   const at = now();
-  const issue: Omit<Issue, "id"> = { rev: 1, paper: paper.id, date: i.date, pages, ...defaultDeadlines(i.date), notes: "", createdBy: me.name, createdAt: at, updatedAt: at };
+  const issue: Omit<Issue, "id"> = { rev: 1, paper: paper.id, date: i.date, pages, ...deadlinesOf(rule, i.date), notes: "", createdBy: me.name, createdAt: at, updatedAt: at };
   try {
     await (await col("printIssues")).doc(id).create(issue);
   } catch (e) {
@@ -203,12 +207,14 @@ export async function getIssue(id: string) {
   if (!s.exists) throw new InputError("notFound");
   const issue = { ...s.data(), id } as Issue;
 
-  const ofPaper = (await (await col("articles")).where("papers", "array-contains", issue.paper).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as Article);
+  const [rules, own] = await Promise.all([getRules(), (await col("printIssues")).where("paper", "==", issue.paper).get()]);
+  const dates = own.docs.map((d) => (d.data() as Issue).date);
+  const ofPaper = (await (await col("articles")).where("papers", "array-contains", issue.paper).get()).docs.map((d) => toArticle(d.id, d.data()));
   // Added by hand from another paper: read one by one.
   const others = (issue.added ?? []).filter((x) => !ofPaper.some((a) => a.id === x));
-  const extra = others.length ? (await Promise.all(others.map(async (x) => (await col("articles")).doc(x).get()))).filter((d) => d.exists).map((d) => ({ ...d.data(), id: d.id }) as Article) : [];
+  const extra = others.length ? (await Promise.all(others.map(async (x) => (await col("articles")).doc(x).get()))).filter((d) => d.exists).map((d) => toArticle(d.id, d.data()!)) : [];
   const articles = [...ofPaper, ...extra]
-    .filter((a) => inEdition(issue, a))
+    .filter((a) => inEdition(issue, a, rules, dates))
     .sort((a, b) => (a.stage === b.stage ? a.planned.localeCompare(b.planned) : a.stage === "approved" ? -1 : 1))
     .map((a) => ({
       id: a.id,

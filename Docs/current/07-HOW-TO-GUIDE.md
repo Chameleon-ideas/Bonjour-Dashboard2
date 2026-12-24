@@ -7,46 +7,51 @@ Plain notes for the team (and for showing the client). Written 22 Dec 2026; upda
 | Role | Does |
 |---|---|
 | **Writer** | Writes articles, adds photos with caption and credit, submits them to the desk. |
-| **Editor** | Selects, edits, proofreads, checks facts; sends back to the writer, **rejects**, or **approves**. Plans print editions and can lay out pages. |
-| **Designer** | Lays out the print pages only: stories, photos, boxes, ads on the page, paper styles, templates, grid, PDF. No newsroom, no ad sales, no publishing. |
-| **Distributor** | Publishes approved articles to the **website** and the **app**, takes them off; sends finished print editions **to the printer**. Sees the pages view-only and can export the PDF. |
+| **Editor** | Reviews and edits articles; sends back to the writer, **rejects**, or **approves and publishes**. Takes articles off the web. Plans and lays out print editions, exports the PDF, marks editions as sent to the printer. |
 | **Ad sales** | Campaigns, advertisers, print ad bookings. |
-| **Admin** | Everything, and manages the team (Team page: add people, choose their role). Can also write articles, and check and approve their own (recorded in the history). |
+| **Admin** | Everything, and sets the **Publishing rules**. For now one Admin account can run the whole flow; the Team page is out of the menu (still at `/newsroom/team`). Only the Admin can reopen an approved article. |
+
+Four roles since 24 Dec 2026. Earlier Designer and Distributor accounts work as Editors.
 
 Everyone starts on **Home**, which shows what is waiting for them.
+
+## Publishing rules (Admin)
+
+Menu → **Publishing rules**. Every screen that offers a date follows them.
+- **Comes out**: every 1 to 4 weeks, counted from **One publication date** (it also sets the weekday).
+- **Next editions**: **No paper** for a holiday week, **Put back** to undo, **Add a date** for an edition on another day.
+  To move an edition: **No paper** on the old date, then add the new one. Ads and editions already there stay on the old
+  date: the page says so.
+- **Ads due**, **File to the printer**, **Pages**: used for new editions. Editions already created keep theirs.
+- **Publishing time**: when a dated article goes online (5 a.m., like the client today). Articles already scheduled keep theirs.
+- An article dated between two editions goes in the next one.
 
 ## An article from start to finish
 
 1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos. **Submit to the desk**.
-   Before an editor picks it up, the writer can withdraw it to change it.
-2. **Editor**: picks the publication date, chooses where it goes (printed paper, website, app), proofreads and
-   checks the facts, then one of:
+   Before an editor gives it a date, the writer can withdraw it to change it.
+2. **Editor**: opens it from **Waiting for you**, corrects it, chooses where to publish and the date, ticks **Proofread, and
+   facts checked**, then one of:
+   - **Approve and publish**: a window says what goes online and when; confirm. It goes to the chosen websites and app right
+     away, or at the publishing time (5 a.m.) on its date if that is later. For print only, the button reads **Approve**.
    - **Send back to the author**: write what to change; the writer fixes it and submits again.
-   - **Reject the article**: write why; the writer sees the reason. It will never be published. An editor can
-     bring it back with **Back to the desk** if it was a mistake.
-   - **Approve**: the article is ready. Approving does **not** publish it.
-   Writers and editors never check or approve their own article. The **Admin** may do both; the history then reads
-   "Approved by its writer (Admin)".
-   **Second approver:** whoever clicked **Mark as checked** does not approve it too: another editor does. They see
-   "You checked it: another editor approves it". An Admin may still approve what they checked (days with one editor);
-   the history then reads "Approved by the person who checked it (Admin)". Changing the words or photos after the
-   check sends the article back to Selected, to be checked again.
-3. **Distributor**: Publishing → **To publish**. Each approved article shows what the desk asked for; tick
-   **Website** and/or **App** (the app needs the website) and press **Publish**. Under **Online or scheduled**: change the
-   choice and **Update**, or **Take off the web and the app**.
-4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for the week of
-   its publication date (Print → Editions). The designer or editor places it on the pages.
+   - **Reject the article**: write why; the writer sees the reason. **Back to the desk** undoes it.
+   One editor is enough. An Admin or editor approves their own article straight from the draft; the history then reads "Approved by its writer".
+3. **After publishing**: Publishing → **Online and printer** shows what is online and what is not. Change where an article is
+   and **Update**, **Try again**, or **Take off the web and the app**.
+4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for
+   its publication date (Print → Editions). An editor places it on the pages.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
-     its text and photos (designer and distributor too).
-   - For a printed article, pick the newspaper under **Which newspaper?** (the next Thursdays). ✓ ready, ○ the edition must
+     its text and photos.
+   - For a printed article, pick the newspaper under **Which newspaper?** (the next dates from the publishing rules). ✓ ready, ○ the edition must
      be created on the Editions page, ✕ too late: click the date offered. If it also goes online, **Goes online on** can be
      another day; otherwise it goes online the day of the newspaper.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
    - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.
-5. **Distributor**: when the pages are done, export the PDF, send it to the printing company, then Publishing →
+5. **Editor**: when the pages are done, export the PDF, send it to the printing company, then Publishing →
    Print editions → **Mark as sent to the printer** (the Hub does not send the file; it warns if pages are not approved). The pages are then
-   locked (nobody can save changes) until the distributor presses **Reopen**.
+   locked (nobody can save changes) until an editor presses **Reopen**.
 
 **Writing an article (writers)**
 - Changes save on their own a few seconds after you stop typing ("Saved at …" in the bar at the bottom). Leaving by a
@@ -152,12 +157,12 @@ The page editor works like a simple InDesign. Everything on a page can be select
 - **Templates**: apply a saved page arrangement, or save the current page as a template for the team.
 
 **View only**
-- The distributor sees the pages with a **View only** badge: they can look, zoom and export the PDF.
+- An edition marked as sent shows a **View only** badge: you can look, zoom and export the PDF.
 - After **Mark as sent to the printer**, everyone sees **Sent to the printer · locked** until it is reopened.
 
 ## Test accounts (local emulator only)
 
-`writer`, `editor`, `designer`, `distributor`, `sales`, `owner` @test.example, password `journal-test`. They exist only
+`writer`, `editor`, `sales`, `owner` @test.example, password `journal-test`. They exist only
 on the local test database, never on the live site. Live accounts are created by the admin on the Team page.
 
 ## Selling a premium place in print (front strip, page 3, back page)
@@ -170,7 +175,7 @@ on the local test database, never on the live site. Live accounts are created by
    cannot be approved until it is back.
 4. **Print ads** shows where each ad stands for each date: waiting for its edition, not on a page yet, on page N, sent to
    the printer, or the edition was sent without it. It follows the last **saved** pages.
-5. Designers can upload or replace the ad's file from the Print ads list; only ad sales and admins book, edit or cancel.
+5. Editors can upload or replace the ad's file from the Print ads list; only ad sales and admins book, edit or cancel.
 
 ## Importing an article from Word
 1. Open the article (Articles → the article, or + New article).

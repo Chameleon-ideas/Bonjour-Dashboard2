@@ -6,8 +6,8 @@ import { db, validId } from "./db";
 import { InputError } from "./repo";
 import { requireArea } from "./staff";
 
-// The distributor's desk: approved articles go out to the websites and the app from here, and finished print issues
-// are released to the printer. Editors approve; publishing is a separate step (since 2026-12-22).
+// What is online, and finished print issues to mark as sent to the printer. Approving an article publishes it
+// (since 2026-12-24); from here the desk changes where it is, tries again, or takes it off.
 
 const now = () => new Date().toISOString();
 
@@ -72,7 +72,7 @@ export async function listPublishing() {
   };
 }
 
-/** Publishes an approved article where the distributor chooses (website, app), or takes it off (none). */
+/** Publishes an approved article where the desk chooses (website, app), or takes it off (none). */
 export async function publishArticle(id: string, i: Record<string, unknown>) {
   const me = await requireArea("publish");
   if (!PUBLISHERS.includes(me.role)) throw new InputError("forbidden");

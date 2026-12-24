@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { btnPrimary, Card, inputCls } from "@/components/ui";
-import { canManagePerson, rolesToGive, type Person, canManageStaff } from "@/lib/newsroom";
+import { canManagePerson, rolesToGive, type Person, type Role, canManageStaff } from "@/lib/newsroom";
 import { api } from "@/lib/store";
 
 const BLANK = { name: "", email: "", role: "writer", password: "" };
@@ -134,6 +134,7 @@ export default function Team() {
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-xs text-secondary">{t.roleDoes[f.role as Role]}</span>
           </label>
           <label>
             {t.tempPassword}

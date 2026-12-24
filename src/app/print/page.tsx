@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
-import { inIssueWeek, PAGE_COUNTS, PLANNERS, PRINT_PAPERS, printPaper, thursdayFrom, type Issue } from "@/lib/print";
+import { PAGE_COUNTS, PLANNERS, PRINT_PAPERS, printPaper, type Issue } from "@/lib/print";
+import { editionsFrom, inEditionOf, ruleOf, DEFAULT_RULES } from "@/lib/rules";
+import { useRules } from "@/lib/useRules";
 import { api } from "@/lib/store";
 
 type Waiting = { id: string; title: string; author: string; planned: string; paper: string; issueDate: string; exists: boolean; into: { id: string; date: string } | null };
@@ -21,7 +23,10 @@ export default function Issues() {
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [contents, setContents] = useState<Contents>({});
   const [error, setError] = useState("");
-  const [f, setF] = useState({ paper: PRINT_PAPERS[0].id as string, date: thursdayFrom(today()), pages: PRINT_PAPERS[0].pages });
+  const rules = useRules() ?? DEFAULT_RULES;
+  // Date and pages: empty until chosen by hand, then the paper's next free date and its usual pages (publishing rules)
+  const [f, setF] = useState({ paper: PRINT_PAPERS[0].id as string, date: "", pages: 0 });
+  const [otherDay, setOtherDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const canPlan = PLANNERS.includes(me.role);
 
@@ -41,12 +46,12 @@ export default function Issues() {
 
   const putIn = (w: Waiting, issue: string) => api("POST", `/api/print/issues/${encodeURIComponent(issue)}/articles`, { article: w.id, add: true });
 
-  /** Creates the edition for this article (its paper, the Thursday of its publication date) with the article in it.
+  /** Creates the edition for this article (its paper, the date its rules give) with the article in it.
       Returns an error code, or "". An article dated outside that edition's week is added by name. */
   async function createWith(w: Waiting) {
-    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate, pages: printPaper(w.paper)!.pages });
+    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: w.paper, date: w.issueDate });
     if (r.error && r.error !== "issueExists") return r.error;
-    if (inIssueWeek(w.planned, w.issueDate)) return "";
+    if (inEditionOf(w.planned, w.issueDate, ruleOf(rules, w.paper), (issues ?? []).filter((i) => i.paper === w.paper).map((i) => i.date))) return "";
     return (await putIn(w, `${w.paper}-${w.issueDate}`)).error ?? "";
   }
 
@@ -81,10 +86,16 @@ export default function Issues() {
     await load();
   }
 
+  const rule = ruleOf(rules, f.paper);
+  const taken = (d: string) => (issues ?? []).some((i) => i.paper === f.paper && i.date === d);
+  const dates = editionsFrom(rule, today(), 12);
+  const date = f.date || (otherDay ? "" : (dates.find((d) => !taken(d)) ?? ""));
+  const pages = f.pages || rule.pages;
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const r = await api<{ id: string }>("POST", "/api/print/issues", f);
+    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: f.paper, date, pages });
     setBusy(false);
     setError(r.error ?? "");
     if (!r.error) window.location.assign(`/print/${r.id}`);
@@ -158,7 +169,7 @@ export default function Issues() {
             <h2 className="w-full font-semibold">{t.newIssue}</h2>
             <label className="grid gap-1">
               {t.paper}
-              <select className={inputCls} value={f.paper} onChange={(e) => setF({ ...f, paper: e.target.value, pages: printPaper(e.target.value)!.pages })}>
+              <select className={inputCls} value={f.paper} onChange={(e) => (setOtherDay(false), setF({ paper: e.target.value, date: "", pages: 0 }))}>
                 {PRINT_PAPERS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -168,11 +179,23 @@ export default function Issues() {
             </label>
             <label className="grid gap-1">
               {t.date}
-              <input type="date" className={inputCls} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required />
+              {otherDay ? (
+                <input type="date" className={inputCls} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required />
+              ) : (
+                <select className={inputCls} value={date} onChange={(e) => (e.target.value === "other" ? (setOtherDay(true), setF({ ...f, date: "" })) : setF({ ...f, date: e.target.value }))} required>
+                  {dates.map((d) => (
+                    <option key={d} value={d} disabled={taken(d)}>
+                      {longDay(d, lang)}
+                      {taken(d) ? ` · ${t.already}` : ""}
+                    </option>
+                  ))}
+                  <option value="other">{t.otherDay}</option>
+                </select>
+              )}
             </label>
             <label className="grid gap-1">
               {t.pages}
-              <select className={inputCls} value={f.pages} onChange={(e) => setF({ ...f, pages: Number(e.target.value) })}>
+              <select className={inputCls} value={pages} onChange={(e) => setF({ ...f, pages: Number(e.target.value) })}>
                 {PAGE_COUNTS.map((n) => (
                   <option key={n}>{n}</option>
                 ))}

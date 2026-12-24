@@ -1,4 +1,4 @@
-import { canManageStaff, canUse, type Person } from "./newsroom";
+import { canManageStaff, canUse, SHOW_TEAM, type Person } from "./newsroom";
 
 // The Hub's one menu, the same on every screen and for every role: each person sees only the parts their role may
 // open (AREAS in ./newsroom.ts), always in this order. The static figures page (public/live.js) draws the same menu
@@ -22,12 +22,12 @@ const L = {
   fr: {
     home: "Accueil", articles: "Articles", schedule: "Calendrier", print: "Impression", issues: "Éditions", printAds: "Annonces imprimées",
     ads: "Publicité", campaigns: "Campagnes", place: "Placer une annonce", advertisers: "Annonceurs", inventory: "Inventaire",
-    placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", newsroom: "Rédaction", publish: "Diffusion", toPublish: "À publier",
+    placements: "Emplacements", reports: "Rapports", outbox: "Courriels", figures: "Chiffres", team: "Équipe", rules: "Règles de parution", newsroom: "Rédaction", publish: "Diffusion", toPublish: "En ligne et imprimeur",
   },
   en: {
     home: "Home", articles: "Articles", schedule: "Schedule", print: "Print", issues: "Editions", printAds: "Print ads",
     ads: "Advertising", campaigns: "Campaigns", place: "Place an ad", advertisers: "Advertisers", inventory: "Inventory",
-    placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", newsroom: "Newsroom", publish: "Publishing", toPublish: "To publish",
+    placements: "Placements", reports: "Reports", outbox: "Emails", figures: "Figures", team: "Team", rules: "Publishing rules", newsroom: "Newsroom", publish: "Publishing", toPublish: "Online and printer",
   },
 };
 
@@ -47,9 +47,7 @@ export function navFor(me: Pick<Person, "id" | "role">, lang: NavLang): NavSecti
     out.push({ title: t.publish, items: [{ href: "/publish", label: t.toPublish }] });
   }
   if (canUse(me, "print")) {
-    // Print ads: booked by ad sales; their files handled by the desk and the designer. The distributor only releases.
-    const ads = ["sales", "editor", "owner", "designer"].includes(me.role);
-    out.push({ title: t.print, items: [{ href: "/print", label: t.issues }, ...(ads ? [{ href: "/print/ads", label: t.printAds }] : [])] });
+    out.push({ title: t.print, items: [{ href: "/print", label: t.issues }, { href: "/print/ads", label: t.printAds }] });
   }
   if (canUse(me, "ads")) {
     out.push({
@@ -66,7 +64,8 @@ export function navFor(me: Pick<Person, "id" | "role">, lang: NavLang): NavSecti
   }
   const more: NavItem[] = [];
   if (canUse(me, "dashboard")) more.push({ href: "/", label: t.figures, external: true });
-  if (canManageStaff(me)) more.push({ href: "/newsroom/team", label: t.team });
+  if (canUse(me, "settings")) more.push({ href: "/rules", label: t.rules });
+  if (SHOW_TEAM && canManageStaff(me)) more.push({ href: "/newsroom/team", label: t.team });
   if (more.length) out.push({ items: more });
   return out;
 }

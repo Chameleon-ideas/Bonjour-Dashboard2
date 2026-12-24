@@ -7,7 +7,7 @@ import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
 import { alertArticle } from "./email";
 import { after } from "next/server";
-import { canDiscard, canEdit, checkedByMe, mayCheckOwn, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, stageOf, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -19,12 +19,13 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 const articles = async () => (await db()).collection("articles");
 const now = () => new Date().toISOString();
+const read = (id: string, d: FirebaseFirestore.DocumentData) => ({ ...d, id, stage: stageOf(d.stage) }) as Article;
 const text = (v: unknown, max: number) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 
 export async function listArticles(): Promise<ArticleRow[]> {
   const me = await requireArea("newsroom");
   return (await (await articles()).get()).docs
-    .map((d) => ({ ...d.data(), id: d.id }) as Article)
+    .map((d) => read(d.id, d.data()))
     .filter((a) => !a.deletedAt && canSee(me, a))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((a) => {
@@ -40,7 +41,7 @@ export async function listArticles(): Promise<ArticleRow[]> {
 export async function getArticle(id: string): Promise<Article> {
   const me = await requireArea("newsroom");
   const s = validId(id) ? await (await articles()).doc(id).get() : null;
-  const a = s?.exists ? ({ ...s.data(), id } as Article) : null;
+  const a = s?.exists ? read(id, s.data()!) : null;
   if (!a || a.deletedAt || !canSee(me, a)) throw new InputError("notFound");
   return a;
 }
@@ -65,7 +66,7 @@ async function edit(id: string, rev: unknown, change: (a: Article, me: Person) =
   const ref = fs.collection("articles").doc(id);
   return fs.runTransaction(async (t) => {
     const s = await t.get(ref);
-    const a = { ...s.data(), id } as Article;
+    const a = read(id, s.data() ?? {});
     if (!s.exists || a.deletedAt || !canSee(me, a)) throw new InputError("notFound");
     if (rev !== undefined && rev !== a.rev) throw new InputError("conflict");
     const patch = { ...change(a, me), rev: a.rev + 1, updatedAt: now() };
@@ -117,15 +118,8 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
         // The app reads its articles from the websites.
         if (p.channels.includes("app") && !p.channels.includes("web")) throw new InputError("appNeedsWeb");
       }
-      // Ticks are the checker's word, so not on one's own article (an Admin may).
-      if (a.authorId !== me.id || mayCheckOwn(me)) {
-        if (i.proofread !== undefined) p.proofread = i.proofread === true;
-        if (i.factChecked !== undefined) p.factChecked = i.factChecked === true;
-      }
-    }
-    // Words changed after they were checked are unchecked words.
-    if (changed && a.stage === "checked") {
-      return { ...p, proofread: false, factChecked: false, checkedBy: null, stage: "selected", history: log(a, me, "changedAfterCheck") };
+      if (i.proofread !== undefined) p.proofread = i.proofread === true;
+      if (i.factChecked !== undefined) p.factChecked = i.factChecked === true;
     }
     // The writer sees in the history that the desk changed their words (once per run of edits).
     const last = a.history[a.history.length - 1];
@@ -145,15 +139,15 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
     const lacks = missing(move, a);
     if (lacks) throw new InputError(lacks);
     if ((move === "return" || move === "reject") && !note) throw new InputError("note");
-    const back = move === "return" || move === "reopen" || move === "restore";
+    // Back in the writer's hands, or taken up again: it is read over anew before it is approved
+    const back = move !== "submit" && move !== "approve" && move !== "reject";
     return {
       stage: target(move),
-      // An Admin approving what they wrote or checked themselves: allowed, and named as such in the history
-      history: log(a, me, move !== "approve" ? move : a.authorId === me.id ? "approveOwn" : checkedByMe(me, a) ? "approveOwnCheck" : move),
-      ...(move === "check" ? { checkedBy: { id: me.id, name: me.name, at: now() } } : {}),
-      ...(back ? { proofread: false, factChecked: false, checkedBy: null } : {}),
-      // Approving makes it ready: the distributor then publishes it (website, app); print takes it into its issue.
-      ...(move === "approve" ? { heldBack: false, distributed: [] } : {}),
+      // Approving what one wrote oneself: allowed, and named as such in the history
+      history: log(a, me, move === "approve" && a.authorId === me.id ? "approveOwn" : move),
+      ...(back ? { proofread: false, factChecked: false } : {}),
+      // Approving publishes it where it was chosen (website, app); print takes it into its issue.
+      ...(move === "approve" ? { heldBack: false, distributed: a.channels.filter((c) => c !== "print") } : {}),
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
       ...(move === "return" ? { lastReturn: { by: me.name, at: now(), text: note } } : {}),
       ...(move === "reject" ? { rejection: { by: me.name, at: now(), text: note } } : {}),
@@ -161,11 +155,11 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
       ...(move === "submit" ? { submitted: { title: a.title, summary: a.summary, body: a.body, at: now(), by: me.name } } : {}),
     };
   });
-  // Approval no longer publishes: the distributor does. Reopening leaves what is online as it is.
   // The writer hears about it by email (kept in the outbox unless live sending is on), after the answer is sent.
   const actor = by as Person | null;
   if (actor) after(() => alertArticle(a, move, actor, note));
-  return a;
+  // Reopening leaves what is online as it is, until it is approved again.
+  return move === "approve" ? releaseArticle(a) : a;
 }
 
 /** Hides a draft its writer no longer wants. It stays in the database, marked `deletedAt`. */
@@ -215,13 +209,12 @@ export async function addPhoto(id: string, rev: number, bytes: Buffer) {
   return edit(id, rev, (a, who) => {
     if (!canEdit(who, a)) throw new InputError("forbidden");
     if (a.media.length >= MAX_MEDIA) throw new InputError("tooMany");
-    const media = [...a.media, { file, caption: "", credit: "" }];
-    return a.stage === "checked" ? { media, proofread: false, factChecked: false, checkedBy: null, stage: "selected", history: log(a, who, "changedAfterCheck") } : { media };
+    return { media: [...a.media, { file, caption: "", credit: "" }] };
   });
 }
 
 export async function readPhoto(file: string) {
-  // Article photos are also shown on the print pages (designers) and on the publishing page (distributor).
+  // Article photos are also shown on the print pages and on the publishing page.
   const me = await requireStaff();
   if (!(["newsroom", "print", "publish"] as const).some((x) => canUse(me, x))) throw new InputError("forbidden");
   const m = file.match(/^[a-f0-9]{24}\.(jpg|png|webp)$/);

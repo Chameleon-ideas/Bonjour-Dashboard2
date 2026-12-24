@@ -6,8 +6,10 @@ import { useNews } from "@/components/Newsroom";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls, Spinner } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, defaultDeadlines, shiftDate, thursdayFrom, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
+import { AD_SIZES, AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, shiftDate, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
+import { deadlinesOf, DEFAULT_RULES, isEditionDay, ruleOf, sharedEditions } from "@/lib/rules";
 import { api } from "@/lib/store";
+import { useRules } from "@/lib/useRules";
 
 type Ad = PrintAd & { places: Record<string, AdPlace> };
 const PLACE_CLS: Record<AdPlace["state"], string> = {
@@ -34,6 +36,8 @@ export default function PrintAds() {
   const [picture, setPicture] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(""); // the booking whose file is on its way, or "form"
+
+  const rules = useRules() ?? DEFAULT_RULES;
 
   const load = useCallback(async () => {
     const [a, i] = await Promise.all([
@@ -64,26 +68,26 @@ export default function PrintAds() {
     }
   }, [rights.canBook]);
 
-  // One line per edition the ad runs in: the coming Thursdays, whether or not the edition exists yet
+  // One line per edition the ad runs in: the coming dates from the publishing rules, whether or not the edition exists yet
   const now = today();
-  const thursdays = Array.from({ length: 26 }, (_, k) => shiftDate(thursdayFrom(now), 7 * k));
+  const datesFor = (ps: string[]) => sharedEditions(rules, ps, now);
+  const regular = (ps: string[], d: string) => ps.every((p) => isEditionDay(ruleOf(rules, p), d));
   const issueOf = (p: string, d: string) => issues.find((i) => i.paper === p && i.date === d);
   // For an ad in several papers: true as soon as one of them is concerned
   const sentOut = (ps: string[], d: string) => ps.some((p) => issueOf(p, d)?.released);
-  const isLate = (ps: string[], d: string) => (ps.length ? ps : [""]).some((p) => (issueOf(p, d)?.adDeadline ?? defaultDeadlines(d).adDeadline) < now);
-  /** The first Thursday still open for ads. */
-  const firstOpen = (ps: string[]) => thursdays.find((d) => !sentOut(ps, d) && !isLate(ps, d)) ?? thursdays[1];
-  /** The week after the last one chosen. */
+  const isLate = (ps: string[], d: string) => (ps.length ? ps : [""]).some((p) => (issueOf(p, d)?.adDeadline ?? deadlinesOf(ruleOf(rules, p), d).adDeadline) < now);
+  /** The first date still open for ads. */
+  const firstOpen = (ps: string[]) => datesFor(ps).find((d) => !sentOut(ps, d) && !isLate(ps, d)) ?? "";
+  /** The date after the last one chosen. */
   const nextFree = (ps: string[], dates: string[]) => {
     const last = [...dates].sort().at(-1) ?? "";
-    let d = thursdayFrom(shiftDate(last > now ? last : now, 1));
-    while (sentOut(ps, d)) d = shiftDate(d, 7);
-    return d;
+    return sharedEditions(rules, ps, shiftDate(last > now ? last : now, 1)).find((d) => !sentOut(ps, d)) ?? "";
   };
-  /** The papers chosen: the dates stay, except those already at the printer for one of them. */
+  /** The papers chosen: the dates stay, except those already at the printer for one of them, or when one of
+      them does not come out (a day typed by hand stays). */
   function setPapers(papers: string[], prices = form?.prices ?? {}) {
     if (!form) return;
-    const dates = form.dates.filter((d) => !sentOut(papers, d));
+    const dates = form.dates.filter((d) => !sentOut(papers, d) && (regular(papers, d) || !regular(form.papers.length ? form.papers : ["metropolitain"], d)));
     if (dates.length !== form.dates.length) setOther(null);
     // A price typed before any paper was ticked goes to the first one
     if (prices[""] && papers.length) prices = { [papers[0]]: prices[""] };
@@ -126,7 +130,7 @@ export default function PrintAds() {
   /** Creates the missing edition, then opens it (its number of pages can be changed there). */
   async function createEdition(p: string, date: string) {
     setBusy(true);
-    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: p, date, pages: printPaper(p)!.pages });
+    const r = await api<{ id: string }>("POST", "/api/print/issues", { paper: p, date });
     setBusy(false);
     if (r.error) {
       setError(r.error);
@@ -226,7 +230,7 @@ export default function PrintAds() {
                       <option value="" disabled>
                         {t.pickDate}
                       </option>
-                      {[...new Set([...thursdays, d])].filter(Boolean).sort().map((x) => (
+                      {[...new Set([...datesFor(form.papers), d])].filter(Boolean).sort().map((x) => (
                         <option key={x} value={x} disabled={x !== d && (sentOut(form.papers, x) || form.dates.includes(x))}>
                           {longDay(x, lang)}
                           {sentOut(form.papers, x) ? ` · ${t.dateSent}` : x >= now && isLate(form.papers, x) ? ` · ${t.dateLate}` : ""}
@@ -240,8 +244,10 @@ export default function PrintAds() {
                       {t.removeDate}
                     </button>
                   )}
+                  {d && form.papers.some((p) => !regular([p], d)) && <span className="text-xs text-warn">{t.notRegular(form.papers.filter((p) => !regular([p], d)).map((p) => printPaper(p)?.name).join(", "))}</span>}
                 </div>
               ))}
+              {form.papers.length > 1 && <span className="text-xs text-secondary">{t.sharedOnly}</span>}
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={form.dates.length >= 60 || form.dates.includes("")} onClick={() => (setOther(null), setForm({ ...form, dates: [...form.dates, nextFree(form.papers, form.dates)] }))}>
                   {t.addWeek}

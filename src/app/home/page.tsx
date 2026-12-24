@@ -14,14 +14,14 @@ import { api } from "@/lib/store";
 
 const T = {
   fr: {
-    hello: "Bonjour", intro: "Voici ce qui vous attend.", nothing: "Rien en attente.", toPublish: "À publier", toPublishHint: "Approuvés par la rédaction : choisissez site web et app.", publish: "Publier", seePages: "Voir les pages", sent: "envoyé à l'imprimeur",
+    hello: "Bonjour", intro: "Voici ce qui vous attend.", nothing: "Rien en attente.", toPublish: "À publier", toPublishHint: "Approuvés, mais pas encore publiés en ligne.", seePages: "Voir les pages", sent: "envoyé à l'imprimeur",
     writeFailed: "L'article n'a pas pu être créé. Vérifiez votre connexion et réessayez.",
     write: "Écrire un article", plan: "Planifier une édition", place: "Placer une annonce",
     toFix: "À corriger", toFixHint: "Renvoyés par la rédaction, avec la raison en haut de l'article.",
     drafts: "Vos brouillons", submitted: "Envoyés, en attente de la rédaction",
     mine: "Vos articles", withDesk: "Chez la rédaction", approved: "Approuvés (14 derniers jours)", rejected: "Refusés (14 derniers jours)",
     coming: "À venir", comingHint: "Dates de parution choisies par la rédaction, dans les deux prochaines semaines.",
-    desk: "À traiter par vous", moves: { select: "À sélectionner", check: "À vérifier", approve: "À approuver" } as Record<string, string>,
+    desk: "À traiter par vous", moves: { approve: "À réviser et approuver" } as Record<string, string>,
     issues: "Prochaines éditions", printer: "imprimeur", layout: "Mettre en page", plan2: "Voir le plan",
     noIssue: "Aucune édition planifiée dans les trois prochaines semaines.",
     missing: "Annonces imprimées sans fichier", missingHint: "L'espace est réservé, le fichier manque.",
@@ -30,13 +30,13 @@ const T = {
     noIssueYet: "Approuvés pour l'impression, sans édition", noIssueYetHint: "Créez leur édition d'un clic dans Impression → Numéros.",
   },
   en: {
-    hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.", toPublish: "To publish", toPublishHint: "Approved by the desk: choose website and app.", publish: "Publish", seePages: "See the pages", sent: "sent to the printer",
+    hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.", toPublish: "To publish", toPublishHint: "Approved, but not published online yet.", seePages: "See the pages", sent: "sent to the printer",
     writeFailed: "The article could not be created. Check your connection and try again.", write: "Write an article", plan: "Plan an edition", place: "Place an ad",
     toFix: "To correct", toFixHint: "Sent back by the desk, with the reason at the top of the article.",
     drafts: "Your drafts", submitted: "Submitted, waiting for the desk",
     mine: "Your articles", withDesk: "With the desk", approved: "Approved (last 14 days)", rejected: "Rejected (last 14 days)",
     coming: "Coming up", comingHint: "Publication dates set by the desk, in the next two weeks.",
-    desk: "Waiting for you", moves: { select: "To select", check: "To check", approve: "To approve" } as Record<string, string>,
+    desk: "Waiting for you", moves: { approve: "To review and approve" } as Record<string, string>,
     issues: "Next editions", printer: "printer", layout: "Lay out pages", plan2: "See the plan",
     noIssue: "No edition planned in the next three weeks.",
     missing: "Print ads without their file", missingHint: "The space is held; the file is missing.",
@@ -119,7 +119,7 @@ export default function Home() {
   const mine = (articles ?? []).filter((a) => a.authorId === me.id);
   const toFix = mine.filter((a) => a.stage === "returned");
   const drafts = mine.filter((a) => a.stage === "draft");
-  const sent = mine.filter((a) => a.stage === "submitted" || a.stage === "selected" || a.stage === "checked");
+  const sent = mine.filter((a) => a.stage === "submitted");
   const recent = (a: ArticleRow) => a.updatedAt.slice(0, 10) >= addDays(today, -14);
   const approved = mine.filter((a) => a.stage === "approved" && recent(a));
   const rejected = mine.filter((a) => a.stage === "rejected" && recent(a));
@@ -160,14 +160,9 @@ export default function Home() {
               + {t.write}
             </button>
           )}
-          {publishes && (
-            <Link href="/publish" className={me.role === "distributor" ? btnPrimary : btnGhost}>
-              {t.publish}
-            </Link>
-          )}
           {print && LAYOUT.includes(me.role) && (
-            <Link href="/print" className={me.role === "designer" ? btnPrimary : btnGhost}>
-              {PLANNERS.includes(me.role) ? t.plan : t.issues}
+            <Link href="/print" className={btnGhost}>
+              {t.plan}
             </Link>
           )}
           {sell && (
@@ -179,11 +174,6 @@ export default function Home() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {publishes && (
-          <Box title={`${t.toPublish}${pub ? ` · ${pub.length}` : ""}`} hint={t.toPublishHint} more="/publish" moreLabel={t.all}>
-            {!pub ? loading : pub.length ? <List items={pub.slice(0, 6).map((a) => ({ key: a.id, href: "/publish", title: a.title || "—", sub: a.author }))} /> : empty}
-          </Box>
-        )}
         {news && toFix.length > 0 && (
           <Box title={`${t.toFix} · ${toFix.length}`} hint={t.toFixHint}>
             <List items={toFix.map((a) => ({ key: a.id, href: `/newsroom/${a.id}`, title: a.title || "—", sub: a.lastReturn ? `${a.lastReturn.by}: ${a.lastReturn.text.slice(0, 160)}` : undefined }))} />
@@ -203,6 +193,11 @@ export default function Home() {
             ) : (
               empty
             )}
+          </Box>
+        )}
+        {publishes && !!pub?.length && (
+          <Box title={`${t.toPublish} · ${pub.length}`} hint={t.toPublishHint} more="/publish" moreLabel={t.all}>
+            <List items={pub.slice(0, 6).map((a) => ({ key: a.id, href: "/publish", title: a.title || "—", sub: a.author }))} />
           </Box>
         )}
         {news && (isWriter || groups.length > 0) && (

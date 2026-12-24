@@ -17,8 +17,6 @@ const PEOPLE = [
   ["owner", "Propriétaire (test)", "owner"],
   ["sales", "Marc Ventes (test)", "sales"],
   ["layout", "Léa Mise-en-page (test)", "editor"],
-  ["designer", "Sami Graphiste (test)", "designer"],
-  ["distributor", "Inès Diffusion (test)", "distributor"],
 ] as const;
 
 const testPerson = ([id, name, role]: (typeof PEOPLE)[number]) => {
@@ -32,8 +30,8 @@ const TEXT =
 const ARTICLES: [string, string, string, string[], Stage][] = [
   ["Un marché d'hiver s'installe au centre-ville", "writer", "Société", ["metropolitain"], "submitted"],
   ["La bibliothèque prolonge ses heures", "writer2", "Culture", ["regional", "bonjour"], "submitted"],
-  ["Le club de hockey vise les séries", "writer", "Sports & Loisirs", ["laction"], "selected"],
-  ["Une nouvelle clinique ouvre ses portes", "writer2", "Santé", ["rempart"], "checked"],
+  ["Le club de hockey vise les séries", "writer", "Sports & Loisirs", ["laction"], "submitted"],
+  ["Une nouvelle clinique ouvre ses portes", "writer2", "Santé", ["rempart"], "submitted"],
   ["Les élèves présentent leurs inventions", "writer", "Éducation", ["metropolitain", "bonjour"], "approved"],
   ["Portrait d'une boulangère matinale", "writer", "Affaires", ["regional"], "draft"],
 ];
@@ -52,7 +50,7 @@ export function seedNewsroom(fs: Firestore): Promise<void> {
 async function run(fs: Firestore) {
   const flag = fs.collection("meta").doc("newsroom_setup");
   if ((await flag.get()).exists) {
-    // Test people added after the first setup (ad sales 2026-12-18; designer and distributor 2026-12-22).
+    // Test people added after the first setup.
     for (const p of PEOPLE) {
       const ref = fs.collection("staff").doc(p[0]);
       if (!(await ref.get()).exists) await ref.set(testPerson(p));
@@ -63,8 +61,8 @@ async function run(fs: Firestore) {
   for (const p of PEOPLE) w.set(fs.collection("staff").doc(p[0]), testPerson(p));
   const at = new Date().toISOString();
   ARTICLES.forEach(([title, authorId, category, papers, stage], i) => {
-    const planned = ["selected", "checked", "approved"].includes(stage) ? addDays(todayIso(), i + 1) : "";
-    const done = stage === "checked" || stage === "approved";
+    const planned = stage === "approved" ? addDays(todayIso(), i + 1) : "";
+    const done = stage === "approved";
     w.set(fs.collection("articles").doc(`test-${i + 1}`), {
       rev: 1, stage, authorId, authorName: PEOPLE.find((p) => p[0] === authorId)![1], title, summary: "Article inventé pour l'essai.", body: TEXT, words: countWords(TEXT),
       category, papers, media: [], channels: stage === "approved" ? ["print", "web", "app"] : [], planned, proofread: done, factChecked: done, notes: [],

@@ -21,6 +21,7 @@ function areaOf(path: string): Area | null {
   if (under(path, ["/api/newsroom/media"])) return null;
   if (under(path, ["/newsroom", "/api/newsroom"])) return "newsroom";
   if (under(path, ["/publish", "/api/publish"])) return "publish";
+  if (under(path, ["/rules"])) return "settings"; // reading them (/api/rules) is for everyone signed in
   if (under(path, ["/print", "/api/print"])) return "print";
   // The figures page ("/") is static, in public/; its scripts are shared with the page editor (/print/<id>/pages).
   if (["/", "/index.html"].includes(path)) return "dashboard";

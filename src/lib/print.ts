@@ -35,14 +35,14 @@ export const AD_SIZE_NAMES = Object.keys(AD_SIZES);
 
 /** Who plans issues, and who books print ads. */
 export const PLANNERS: Role[] = ["editor", "owner"];
-/** Who lays out the pages: the designers, and the editors as a backup. */
-export const LAYOUT: Role[] = ["editor", "owner", "designer"];
-/** Who may open the pages without changing them: also the distributor, who checks them and makes the PDF. */
-export const PAGE_VIEWERS: Role[] = [...LAYOUT, "distributor"];
+/** Who lays out the pages. */
+export const LAYOUT: Role[] = ["editor", "owner"];
+/** Who may open the pages. */
+export const PAGE_VIEWERS: Role[] = LAYOUT;
 export const BOOKERS: Role[] = ["sales", "owner"];
-/** Who may add or replace a print ad's file: those who book it, the desk and the designer (files often arrive
- *  by email, and the designer often makes the ad when the advertiser has none). Booking stays with BOOKERS. */
-export const FILERS: Role[] = ["sales", "editor", "owner", "designer"];
+/** Who may add or replace a print ad's file: those who book it and the desk (files often arrive by email).
+ *  Booking stays with BOOKERS. */
+export const FILERS: Role[] = ["sales", "editor", "owner"];
 
 export interface Issue {
   /** `${paper}-${date}` */
@@ -59,7 +59,7 @@ export interface Issue {
   notes: string;
   /** Articles put in this issue by hand ("Add an article"), whatever their publication date. */
   added?: string[];
-  /** Released to the printer by the distributor: the pages are locked until it is reopened. */
+  /** Marked as sent to the printer: the pages are locked until it is reopened. */
   released?: { by: string; at: string };
   createdBy: string;
   createdAt: string;
@@ -117,15 +117,6 @@ export const shiftDate = (iso: string, days: number) => new Date(Date.parse(iso 
 /** Today in Ontario, where the papers come out, wherever the person or the server is. (UTC is already tomorrow there
  *  from 7 or 8 p.m.) */
 export const ontarioToday = (at = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
-
-/** Usual deadlines for a Thursday paper: ads the Friday before, printer the Wednesday. */
-export const defaultDeadlines = (date: string) => ({ adDeadline: shiftDate(date, -6), printerDeadline: shiftDate(date, -1) });
-
-/** An article planned for any day in the week ending on the issue date goes in that issue. */
-export const inIssueWeek = (planned: string, issueDate: string) => !!planned && planned > shiftDate(issueDate, -7) && planned <= issueDate;
-
-/** The papers come out on Thursdays: the first Thursday on or after the date. */
-export const thursdayFrom = (iso: string) => shiftDate(iso, (4 - new Date(iso + "T12:00:00Z").getUTCDay() + 7) % 7);
 
 /** The article was approved after this edition went to the printer: it is not in it, and needs a later one. */
 export const missedEdition = (issue: Pick<Issue, "released">, approvedAt: string) => !!issue.released && approvedAt > issue.released.at;

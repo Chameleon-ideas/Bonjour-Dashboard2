@@ -17,3 +17,4 @@ Going live:
 Newsroom (approved by Saad, steps 1-2 built locally):
 - `04-NEWSROOM-REQUIREMENTS.md`: writers, editorial review, print and ad inventory in one portal
 - [06-PRINT-PLAN.md](06-PRINT-PLAN.md): print production, roles, steps 1 (issue plan) and 2 (layout, saves, versions), paper designs and page templates built, next steps.
+- [08-CLIENT-PUBLISHING-RHYTHM.md](08-CLIENT-PUBLISHING-RHYTHM.md): when the client's papers and web articles really come out (observed 2026-12-24).

@@ -14,7 +14,7 @@ import { api } from "@/lib/store";
 interface Plan {
   issue: Issue;
   canPlan: boolean;
-  /** May open the pages (and the package): layout, and the distributor who checks them. */
+  /** May open the pages (and the package). */
   canOpen: boolean;
   articles: { id: string; title: string; author: string; category: string; words: number; photos: number; planned: string; ready: boolean; stage?: string; area: number }[];
   ads: { id: string; advertiser: string; size: string; colour: boolean; position?: AdPosition; file: PrintAdFile | null; area: number }[];
@@ -62,7 +62,7 @@ export default function IssuePlan() {
     setPackMsg(r.missing.length ? { text: t.packMissing(r.missing.length), warn: true } : { text: t.packDone(d.articles.length, d.ads.length), warn: false });
   }
 
-  // Reading an article here, for those without the newsroom (designer, distributor): its words come on the first click.
+  // Reading an article here, for those without the newsroom (ad sales): its words come on the first click.
   const [texts, setTexts] = useState<Words[] | null>(null);
   const [reading, setReading] = useState("");
   async function read(article: string) {

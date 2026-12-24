@@ -31,7 +31,7 @@ const BUILT_IN: Record<string, { templates: Omit<Template, "builtIn">[] }> = { m
 const FALLBACK = "metropolitain";
 const MAX_SLOTS = 24;
 
-/** Page templates belong to layout: designers and editors make them; the distributor may only see them. */
+/** Page templates belong to layout: editors make them. */
 const may = async (roles: readonly string[] = LAYOUT) => {
   const me = await requireArea("print");
   if (!roles.includes(me.role)) throw new InputError("forbidden");

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { addDays, advertiserName, bookedAll, slotName, SURFACES, upcomingWeeks } from "@/lib/data";
 import { adArea, pageArea, PRINT_PAPERS, type AdPosition, type Issue, type PrintAd } from "@/lib/print";
+import { DEFAULT_RULES, editionFrom, ruleOf } from "@/lib/rules";
+import { useRules } from "@/lib/useRules";
 import { fmtDate } from "@/lib/i18n";
 import { api, useHub } from "@/lib/store";
 import { Card, PageTitle, useData, SubTabs } from "@/components/ui";
@@ -104,6 +106,7 @@ type Space = { label: string; cells: { key: string; text: string; href: string; 
 function PrintCalendar({ weeks }: { weeks: string[] }) {
   const { t, scope } = useHub();
   const [data, setData] = useState<{ ads: PrintAd[]; issues: Issue[] } | null>(null);
+  const rules = useRules() ?? DEFAULT_RULES;
   useEffect(() => {
     let live = true;
     void Promise.all([api<{ ads: PrintAd[] }>("GET", "/api/print/ads"), api<{ issues: Issue[] }>("GET", "/api/print/issues")]).then(([a, i]) => {
@@ -120,22 +123,23 @@ function PrintCalendar({ weeks }: { weeks: string[] }) {
   const rows = (paper: (typeof PRINT_PAPERS)[number]): Space[] => {
     const per = weeks.map((w) => {
       const issue = data.issues.find((i) => i.paper === paper.id && inWeek(i.date, w));
-      const date = issue?.date ?? addDays(w, 3); // the papers come out on Thursday
+      const planned = editionFrom(ruleOf(rules, paper.id), w);
+      const date = issue?.date ?? (inWeek(planned, w) ? planned : ""); // "": this paper does not come out that week
       const ads = data.ads.filter((a) => a.paper === paper.id && a.dates.some((d) => inWeek(d, w)));
-      const book = `/print/ads?book=${paper.id}~${date}`;
+      const book = date ? `/print/ads?book=${paper.id}~${date}` : "/print";
       return { w, issue, date, ads, book, plan: issue ? `/print/${issue.id}` : "/print/ads" };
     });
     const place = (pos: AdPosition, label: string): Space => ({
       label,
       cells: per.map((x) => {
         const sold = x.ads.filter((a) => a.position === pos);
-        return { key: x.w, booked: sold.length > 0, text: sold.length ? sold.map((a) => a.advertiser).join(" · ") : t.place.open, href: sold.length ? x.plan : x.book };
+        return { key: x.w, booked: sold.length > 0, text: sold.length ? sold.map((a) => a.advertiser).join(" · ") : x.date ? t.place.open : "—", href: sold.length ? x.plan : x.book };
       }),
     });
     return [
       {
         label: T.edition,
-        cells: per.map((x) => ({ key: x.w, booked: false, text: x.issue ? fmtDate(x.date, t) : T.noEdition, href: x.issue ? x.plan : "/print" })),
+        cells: per.map((x) => ({ key: x.w, booked: false, text: x.issue ? fmtDate(x.date, t) : x.date ? T.noEdition : "—", href: x.issue ? x.plan : "/print" })),
       },
       {
         label: T.adSpace,
@@ -143,7 +147,7 @@ function PrintCalendar({ weeks }: { weeks: string[] }) {
           const pct = Math.round((x.ads.reduce((n, a) => n + adArea(a.size), 0) / pageArea(x.issue?.pages ?? paper.pages)) * 100);
           return x.ads.length
             ? { key: x.w, booked: true, text: T.ads(x.ads.length, pct), href: x.plan, title: [T.pctNote(pct), ...x.ads.map((a) => `${a.advertiser} · ${a.size}`)].join("\n") }
-            : { key: x.w, booked: false, text: t.place.open, href: x.book };
+            : { key: x.w, booked: false, text: x.date ? t.place.open : "—", href: x.book };
         }),
       },
       place("back", T.back),

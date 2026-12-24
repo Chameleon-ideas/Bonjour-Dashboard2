@@ -79,7 +79,7 @@ export default function Articles() {
           <h2 className="font-semibold">
             {t.waitingYou} · {waiting.reduce((n, g) => n + g.list.length, 0)}
           </h2>
-          <div className="mt-2 grid gap-4 sm:grid-cols-3">
+          <div className="mt-2 grid gap-4">
             {waiting.map((g) => (
               <div key={g.m}>
                 <p className="text-xs uppercase tracking-[0.06em] text-secondary">

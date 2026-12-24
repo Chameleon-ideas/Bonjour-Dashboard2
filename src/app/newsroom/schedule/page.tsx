@@ -9,6 +9,8 @@ import { DICTS, fmtDate } from "@/lib/i18n";
 import { onlineDate } from "@/lib/newsroom";
 import type { ArticleRow } from "@/lib/newsroom";
 import { api } from "@/lib/store";
+import { clock, DEFAULT_RULES } from "@/lib/rules";
+import { useRules } from "@/lib/useRules";
 
 // What goes out when: pending, scheduled (by day), published, and what needs attention. For the desk.
 
@@ -24,6 +26,7 @@ export default function Schedule() {
   const { t, lang, err } = useNews();
   const [rows, setRows] = useState<ArticleRow[] | null>(null);
   const [error, setError] = useState("");
+  const rules = useRules() ?? DEFAULT_RULES;
   const [paper, setPaper] = useState("");
   const [channel, setChannel] = useState<"" | "web" | "print">("");
 
@@ -49,7 +52,7 @@ export default function Schedule() {
   const scheduled = rest.filter((a) => onlineDate(a) > today || states(a).includes("scheduled")).sort((a, b) => onlineDate(a).localeCompare(onlineDate(b)));
   const published = rest.filter((a) => !scheduled.includes(a)).sort((a, b) => onlineDate(b).localeCompare(onlineDate(a))).slice(0, 40);
   const pending = pool
-    .filter((a) => ["submitted", "selected", "checked"].includes(a.stage))
+    .filter((a) => a.stage === "submitted")
     .sort((a, b) => (a.planned || "9999").localeCompare(b.planned || "9999") || a.updatedAt.localeCompare(b.updatedAt));
   const days = [...new Set(scheduled.map(onlineDate))];
 
@@ -120,7 +123,7 @@ export default function Schedule() {
       {attention.length > 0 && section(t.sAttention, t.sAttentionHint, attention.length, <ul className="divide-y divide-rule">{attention.map((a) => row(a))}</ul>)}
       {section(
         t.sScheduled,
-        t.sScheduledHint,
+        t.sScheduledHint(clock(rules.webTime, lang)),
         scheduled.length,
         days.map((d) => (
           <div key={d} className="border-b border-rule py-2 last:border-0">

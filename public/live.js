@@ -294,7 +294,7 @@ window.BOLive = (() => {
     }
     if (ui.state.page === "articles") ui.render();
   }
-  const STAGE = { submitted: "Submitted, not picked yet", selected: "Selected", checked: "Checked, waiting for approval" };
+  const STAGE = { submitted: "Submitted, waiting for an editor" };
   const RELEASE = {
     published: ["ok", "Published"], scheduled: ["", "Scheduled"], notConnected: ["", "Site not connected"],
     printOnly: ["", "Print only"], offline: ["soon", "Taken offline"], error: ["soon", "Failed"],
@@ -315,10 +315,10 @@ window.BOLive = (() => {
       ${kpi("Approved", fmt(A.approved), change, "span-3")}
       ${kpi("On the websites", fmt(A.published), flat(`${fmt(A.scheduled)} scheduled · ${fmt(A.printOnly)} print only`), "span-3")}
       ${kpi("Submission to approval", hours(A.medianHours), flat("Typical time (median)"), "span-3")}
-      ${kpi("Waiting at the desk", fmt(waitingTotal), flat("Submitted, being edited or checked"), "span-3")}
+      ${kpi("Waiting at the desk", fmt(waitingTotal), flat("Submitted, not approved yet"), "span-3")}
       <div class="card span-5"><h2>Approved by paper</h2><p class="sub">Last ${A.days} days · an article can go to several papers</p>
         ${A.byPaper.some(p => p.approved) ? hbars(A.byPaper.map(p => ({ label: esc(p.name), value: p.approved, color: p.color }))) : `<p class="muted">No article approved in this period.</p>`}</div>
-      <div class="card span-7"><div class="card-head"><div><h2>Waiting at each step</h2><p class="sub">Now, all dates · oldest first in the newsroom</p></div>
+      <div class="card span-7"><div class="card-head"><div><h2>Waiting for the editors</h2><p class="sub">Now, all dates · oldest first in the newsroom</p></div>
         <div class="btns"><a class="mini" href="/newsroom">Open the newsroom</a></div></div>
         <table><thead><tr><th>Step</th><th class="num">Articles</th><th class="num">Oldest waiting</th></tr></thead><tbody>
         ${A.waiting.map(w => `<tr><td>${STAGE[w.stage]}</td><td class="num">${fmt(w.count)}</td><td class="num">${w.oldest ? ago(w.oldest) : "—"}</td></tr>`).join("")}

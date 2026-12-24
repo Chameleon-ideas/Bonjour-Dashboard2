@@ -8,14 +8,16 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, checkedByMe, mayCheckOwn } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
-import { inIssueWeek, printPaper, thursdayFrom, type Issue, shiftDate } from "@/lib/print";
+import { printPaper, type Issue, shiftDate } from "@/lib/print";
+import { clock, DEFAULT_RULES, editionFrom, inEditionOf, ruleOf, type Rules } from "@/lib/rules";
+import { useRules } from "@/lib/useRules";
 import { api } from "@/lib/store";
 
 /** Button order in the action bar: turning down and sending back on the left, the step forward always last, on the
     right, so a new button never lands where the one just clicked was. */
-const RANK: Record<Move, number> = { reject: 0, return: 1, withdraw: 2, restore: 3, reopen: 4, submit: 9, select: 9, check: 9, approve: 9 };
+const RANK: Record<Move, number> = { reject: 0, return: 1, withdraw: 2, restore: 3, reopen: 4, submit: 9, approve: 9 };
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
@@ -40,6 +42,8 @@ export default function ArticlePage() {
   // Sending back or rejecting needs a reason: the comment box below asks for it
   const [returning, setReturning] = useState<false | "return" | "reject">(false);
   const [confirming, setConfirming] = useState(false);
+  // Which papers' websites are connected, asked when approving: the confirmation says what will really go online
+  const [connected, setConnected] = useState<string[] | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState("");
@@ -50,6 +54,7 @@ export default function ArticlePage() {
   const [word, setWord] = useState<WordText | null>(null);
   const [wordErr, setWordErr] = useState("");
   const [showChanges, setShowChanges] = useState(false);
+  const rules = useRules() ?? DEFAULT_RULES;
   const router = useRouter();
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // Latest article and edit count, for saves and checks that run outside a render
@@ -247,7 +252,11 @@ export default function ArticlePage() {
       return noteRef.current?.focus();
     }
     if (m === "approve" && !a?.channels.length) return setError("channels");
-    if (m === "approve" && !confirming) return setConfirming(true);
+    if (m === "approve" && !confirming) {
+      setConfirming(true);
+      if (a?.channels.includes("web")) void api<{ connected: string[] }>("GET", "/api/publish").then((r) => !r.error && setConnected(r.connected));
+      return;
+    }
     setConfirming(false);
     const base = dirty ? await save() : a;
     if (!base) return;
@@ -261,6 +270,15 @@ export default function ArticlePage() {
     if (!done) return;
     setReturning(false);
     if (m === "return") setNote("");
+    if (m === "approve") setNotice(outcome(done.releases ?? {}, done.channels.includes("web")));
+  }
+
+  /** What really happened at approval, never "published" when nothing went out. */
+  function outcome(releases: Partial<Record<PaperId, Release>>, web: boolean) {
+    if (!web) return t.outcome.print;
+    const at = (s: string) => Object.entries(releases).filter(([, r]) => r!.state === s).map(([p]) => surface(p as PaperId).name).join(", ");
+    if (at("error")) return t.outcome.error(at("error"));
+    return at("notConnected") ? t.outcome.notConnected(at("notConnected")) : t.outcome.ok;
   }
 
   const release = (action: "retry" | "offline" | "online") =>
@@ -336,17 +354,17 @@ export default function ArticlePage() {
           <p className="mt-2 text-secondary">{t.checkFixed}</p>
         </div>
       )}
-      {own && (a.stage === "submitted" || a.stage === "selected" || a.stage === "checked") && (
+      {own && a.stage === "submitted" && !plan && (
         <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">
           <span className="font-semibold">
             {t.status[a.stage]}
             {a.planned ? ` ${t.forDate(day(a.planned))}` : ""}.
           </span>{" "}
-          {a.stage === "submitted" ? t.waitingDesk : t.withDesk}
+          {a.planned ? t.withDesk : t.waitingDesk}
         </p>
       )}
       {a.stage === "approved" && a.channels.includes("web") && !(a.distributed ?? a.channels).some((c) => c !== "print") && !a.heldBack && (
-        <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">{t.waitsDistributor}</p>
+        <p className="mb-4 rounded-xl bg-panel px-4 py-3 text-sm">{t.notPublished}</p>
       )}
       {a.stage === "approved" && a.channels.includes("print") && <p className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">{canUse(me, "print") ? t.notLive : t.waitLayout}</p>}
 
@@ -580,7 +598,7 @@ export default function ArticlePage() {
             </div>
           </Card>
 
-          {a.stage !== "draft" && a.stage !== "returned" && (
+          {(plan || (a.stage !== "draft" && a.stage !== "returned")) && (
             <Card className="space-y-3">
               <p className="font-semibold">{t.desk}</p>
               <div id="f-channels">
@@ -596,7 +614,7 @@ export default function ArticlePage() {
               <div id="f-planned" className="space-y-3">
                 {a.channels.includes("print") ? (
                   <>
-                    <WhichPaper planned={a.planned} papers={a.papers} lang={lang} disabled={!plan} onDate={(planned) => set({ planned })} />
+                    <WhichPaper rules={rules} planned={a.planned} papers={a.papers} lang={lang} disabled={!plan} onDate={(planned) => set({ planned })} />
                     {a.channels.includes("web") && a.planned && (
                       <label className="block font-medium">
                         {lang === "fr" ? "En ligne le" : "Goes online on"}
@@ -629,13 +647,10 @@ export default function ArticlePage() {
                 )}
               </div>
               <div id="f-checks" className="space-y-3">
-              {(["proofread", "factChecked"] as const).map((k) => (
-                <label key={k} className="flex items-center gap-2">
-                  <input type="checkbox" disabled={!plan || (own && !mayCheckOwn(me))} checked={a[k]} onChange={(e) => set({ [k]: e.target.checked })} /> {t[k]}
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" disabled={!plan} checked={a.proofread && a.factChecked} onChange={(e) => set({ proofread: e.target.checked, factChecked: e.target.checked })} /> {t.checksDone}
                 </label>
-              ))}
               </div>
-              {plan && own && !mayCheckOwn(me) && <p className="text-xs text-secondary">{t.ownArticle}</p>}
             </Card>
           )}
 
@@ -684,15 +699,22 @@ export default function ArticlePage() {
             </p>
           )}
           {returning && <p className="mb-2 text-xs text-warn">{t.writeReason}</p>}
-          {a.stage === "checked" && checkedByMe(me, a) && me.role !== "owner" && <p className="mb-2 text-xs text-secondary">{t.secondApprover}</p>}
           {confirming ? (
             <div className="space-y-2">
-              <p className="font-semibold">{t.confirmTitle}</p>
+              <p className="font-semibold">{a.channels.includes("web") ? t.confirmWeb : t.confirmTitle}</p>
               <ul className="list-disc space-y-1 pl-4">
-                {a.channels.includes("web") ? <li>{t.willDistribute}</li> : <li>{t.noWeb}</li>}
+                {a.channels.includes("web") ? (
+                  a.papers.map((p) => (
+                    <li key={p}>
+                      {connected && !connected.includes(p) ? t.willNot(surface(p).name) : t.willWeb(surface(p).name, onlineDate(a) > today() ? t.onDate(day(onlineDate(a)), clock(rules.webTime, lang)) : t.now, a.channels.includes("app"))}
+                    </li>
+                  ))
+                ) : (
+                  <li>{t.noWeb}</li>
+                )}
                 {a.channels.includes("print") && <li>{t.willPrint}</li>}
               </ul>
-              {(own || checkedByMe(me, a)) && <p className="text-xs text-warn">{own ? t.ownApproveNote : t.ownCheckNote}</p>}
+              {own && <p className="text-xs text-warn">{t.ownApproveNote}</p>}
               {approveNotes.length > 0 && (
                 <div className="rounded-lg bg-warn-tint px-3 py-2 text-xs text-warn">
                   <p className="font-semibold">{t.approveNotes}</p>
@@ -705,7 +727,7 @@ export default function ArticlePage() {
               )}
               <div className="flex gap-2 pt-1">
                 <button disabled={busy} onClick={() => void move("approve")} className={btnPrimary}>
-                  {t.confirmGo}
+                  {a.channels.includes("web") ? t.goWeb : t.confirmGo}
                 </button>
                 <button onClick={() => setConfirming(false)} className={btnGhost}>
                   {t.cancel}
@@ -752,7 +774,7 @@ export default function ArticlePage() {
                     </button>
                   )}
                   <button disabled={busy} onClick={() => (missing(m, a) ? show(missing(m, a)!) : void move(m))} title={m === "reject" ? t.rejectHint : missing(m, a) ? err(missing(m, a)!) : undefined} className={`${m === "reject" ? `${btnGhost} border-[#7a1f1f]! text-[#7a1f1f]` : m === "return" || m === "reopen" || m === "withdraw" || m === "restore" ? btnGhost : btnPrimary} disabled:opacity-40`}>
-                    {m === "submit" && a.stage === "returned" ? t.resubmit : t.moves[m]}
+                    {m === "submit" && a.stage === "returned" ? t.resubmit : m === "approve" && a.channels.includes("web") ? t.goWeb : t.moves[m]}
                   </button>
                 </span>
               ))}
@@ -797,8 +819,8 @@ const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
   return { channels, webDate: "", ...(channels.includes("web") ? { planned: onlineDate(a) } : {}) };
 };
 
-/** "Which newspaper?": the next Thursdays, and one short line saying where that leads for the article's papers. */
-function WhichPaper({ planned, papers, lang, disabled, onDate }: { planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
+/** "Which newspaper?": the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
+function WhichPaper({ rules, planned, papers, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
   useEffect(() => {
@@ -809,28 +831,34 @@ function WhichPaper({ planned, papers, lang, disabled, onDate }: { planned: stri
     };
   }, []);
   const fr = lang === "fr";
-  const first = thursdayFrom(today());
-  const chosen = planned && thursdayFrom(planned);
-  const days = [...new Set([first, shiftDate(first, 7), shiftDate(first, 14), ...(chosen ? [chosen] : [])])].sort();
   const printed = papers.filter((p) => printPaper(p));
+  const pool: string[] = printed.length ? printed : ["metropolitain"];
+  const coming = (p: string, from: string) => editionFrom(ruleOf(rules, p), from);
+  /** The first date on or after this one when at least one of the article's papers comes out. */
+  const soonest = (from: string) => pool.map((p) => coming(p, from)).sort()[0];
+  const chosen = planned && soonest(planned);
+  // The next dates, for as long as each of its papers has come out at least once (at least three)
+  const days: string[] = [];
+  for (let d = soonest(today()); days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
+  if (chosen && !days.includes(chosen)) days.push(chosen);
+  days.sort();
   const where = (p: PaperId, date: string) => {
-    const week = (issues ?? []).filter((i) => i.paper === p && inIssueWeek(date, i.date)).sort((x, y) => x.date.localeCompare(y.date));
-    return week.find((x) => !x.released) ?? week[0];
+    const own = (issues ?? []).filter((i) => i.paper === p);
+    const fits = own.filter((i) => inEditionOf(date, i.date, ruleOf(rules, p), own.map((x) => x.date))).sort((x, y) => x.date.localeCompare(y.date));
+    return fits.find((x) => !x.released) ?? fits[0];
   };
-  const name = (p: PaperId) => {
-    const i = where(p, planned);
-    // An edition on another day than the Thursday chosen is said, not hidden
-    return printPaper(p)!.name + (i && i.date !== chosen ? ` (${longDay(i.date, lang)})` : "");
-  };
+  const dateOf = (p: PaperId) => where(p, planned)?.date ?? coming(p, planned);
+  // A paper that comes out on another day than the one chosen is said, not hidden
+  const name = (p: PaperId) => printPaper(p)!.name + (dateOf(p) !== chosen ? ` (${longDay(dateOf(p), lang)})` : "");
   const list = (ps: PaperId[]) => ps.map(name).join(", ");
-  const late = printed.filter((p) => where(p, planned)?.released);
-  const none = printed.filter((p) => !where(p, planned));
+  const late = planned ? printed.filter((p) => where(p, planned)?.released) : [];
+  const none = planned ? printed.filter((p) => !where(p, planned)) : [];
   const ready = printed.filter((p) => !late.includes(p) && !none.includes(p));
-  // Too late: the first Thursday after it that is still open for every paper
+  // Too late: the first date after it that is still open for every paper
   let next = "";
   if (late.length && chosen) {
-    next = shiftDate(chosen, 7);
-    while (printed.some((p) => where(p, next)?.released)) next = shiftDate(next, 7);
+    next = soonest(shiftDate(chosen, 1));
+    for (let k = 0; k < 60 && printed.some((p) => where(p, next)?.released); k++) next = soonest(shiftDate(next, 1));
   }
   return (
     <div className="space-y-2">
@@ -852,7 +880,7 @@ function WhichPaper({ planned, papers, lang, disabled, onDate }: { planned: stri
         <div className="space-y-1 text-xs">
           {ready.length > 0 && (
             <p className="text-good">
-              ✓ {ready.length === printed.length && ready.length > 1 && !ready.some((p) => where(p, planned)!.date !== chosen) ? (fr ? `Prêt pour les ${ready.length} journaux` : `Ready for all ${ready.length} papers`) : `${fr ? "Prêt pour" : "Ready for"} ${list(ready)}`}
+              ✓ {ready.length === printed.length && ready.length > 1 && !ready.some((p) => dateOf(p) !== chosen) ? (fr ? `Prêt pour les ${ready.length} journaux` : `Ready for all ${ready.length} papers`) : `${fr ? "Prêt pour" : "Ready for"} ${list(ready)}`}
             </p>
           )}
           {none.length > 0 && (

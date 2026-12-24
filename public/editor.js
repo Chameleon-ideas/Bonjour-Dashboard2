@@ -23,10 +23,10 @@ window.BOEditor = (() => {
   let uid = 1;
 
   const R = () => window.BOReal; // a real issue from the Hub (printlive.js), or null in the prototype
-  // View only: the distributor (checks the pages, makes the PDF), or an issue already sent to the printer.
+  // View only: an issue already sent to the printer.
   const RO = () => !!(R() && R().readOnly);
-  const VIEW_ACTS = new Set(["back", "z+", "z-", "zfit", "guides", "baseline", "preview", "pdf", "pdfall", "pdffilled", "pdfclose", "nextissue", "inbox"]);
-  const roSay = () => window.BOToast(R().released ? "This edition was sent to the printer: its pages are locked. The distributor can reopen it." : "View only: you can look at the pages and export the PDF.");
+  const VIEW_ACTS = new Set(["back", "z+", "z-", "zfit", "guides", "baseline", "preview", "pdf", "pdfall", "pdffilled", "pdfclose", "goad", "nextissue", "inbox"]);
+  const roSay = () => window.BOToast(R().released ? "This edition was sent to the printer: its pages are locked. An editor can reopen it on the Publishing page." : "View only: you can look at the pages and export the PDF.");
   function keyOf() { const S = P().S; return `${R() ? "real" : S.paper}|${S.version}|${S.plate}`; }
 
   /** The saved pages of a real issue, matched to its current articles and ads: anything gone is removed,
@@ -632,14 +632,17 @@ window.BOEditor = (() => {
       return `${tabs}<div class="ed-pages">${spreads.join("")}</div>`;
     }
     const st = D.inbox.stories.map(id => { const s = story(id); return `<div class="ib" role="button" tabindex="0" draggable="true" data-drag="s:${id}" data-a="placestory" data-id="${esc(id)}" title="Click to place it on this page, or drag it"><b>${esc(s.title)}</b><span>${s.author} · ${s.words} words · ${s.photos} photo${s.photos > 1 ? "s" : ""}</span>${s.status !== "Ready" ? '<em class="st fixed">Editing</em>' : ""}</div>`; }).join("") || (D.issue.stories.length ? `<p class="empty">Every story is on a page.</p>` : `<p class="empty">No stories in this edition yet.</p>`);
-    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : `role="button" tabindex="0" draggable="true" data-a="placewaitingad" data-id="${esc(id)}" title="Click to place it on this page, or drag it"`} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}${soldPage(a) ? ` · <b>${pageName(soldPage(a)).replace(/^the /, "")}</b>` : ""}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || (D.issue.ads.length ? `<p class="empty">All booked ads are placed.</p>`
+    const ads = D.inbox.ads.map(id => { const a = adOf(id); const miss = a.file === "missing"; return `<div class="ib ad${miss ? " dis" : ""}" ${miss ? "" : `role="button" tabindex="0" draggable="true" data-a="placewaitingad" data-id="${esc(id)}" title="Click to place it on this page, or drag it"`} data-drag="a:${id}"><b>${esc(a.name)}</b><span>${a.size} · ${a.colour ? "colour" : "B&W"}${soldPage(a) ? ` · <b>${pageName(soldPage(a)).replace(/^the /, "")}</b>` : ""}</span>${miss ? '<em class="st bad">File missing</em>' : ""}</div>`; }).join("") || (D.issue.ads.length ? `<p class="empty">All booked ads are on a page.</p>`
       // Nothing booked for this edition: ads are booked in Print ads (ad sales, admin), then show up here by themselves
       : `<p class="empty">No print ad is booked for this edition.${R() ? ` <a href="/print/ads?book=${encodeURIComponent(R().paperId)}~${encodeURIComponent(R().data.paper.date)}" target="_blank" rel="noopener">Book a print ad →</a>` : ""}</p>`);
+    // Ads already on a page (the first draft places them by itself): which page, and one click to go there
+    const on = D.pages.flatMap(p => p.items.filter(x => x.kind === "ad").map(x => ({ n: p.n, id: x.id, name: adOf(x.aid).name, size: adOf(x.aid).size })));
+    const placed = on.length ? `<p class="ib-h">Ads on a page</p>${on.map(x => `<div class="ib on" role="button" tabindex="0" data-a="goad" data-id="${esc(x.id)}" title="Show it on its page"><b>${esc(x.name)}</b><span>${x.size} · <b>page ${x.n} →</b></span></div>`).join("")}` : "";
     // A real issue: pull in any approved article of this paper, whatever its publication date.
     const add = !R() ? "" : `<div class="ib-add">${picking === null ? `<button class="mini" data-a="addart">+ Add an article</button>`
       : picking === "loading" ? `<p class="empty">Loading the approved articles…</p>`
       : `<p class="ib-h">Approved articles · ${picking.length}</p>${picking.map(c => `<button class="ib pick" data-a="addpick" data-id="${esc(c.id)}"><b>${esc(c.title || "Untitled")}</b><span>${esc(c.author)} · ${c.words} words · ${c.photos} photo${c.photos === 1 ? "" : "s"}${c.planned ? " · " + esc(c.planned) : ""}</span>${c.thisPaper ? "" : `<em class="st">For ${esc((c.papers || []).map(paperName).join(", ") || "another paper")}</em>`}</button>`).join("") || `<p class="empty">Every approved article is already in this issue. New ones appear here once approved in the newsroom.</p>`}<button class="mini" data-a="addclose">Close</button>`}</div>`;
-    return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}<p class="ib-tip">Click one to place it on this page, or click an empty space on the page first to choose where. Dragging works too.</p></div>`;
+    return `${tabs}<div class="ed-inbox">${add}<p class="ib-h">Stories</p>${st}<p class="ib-h">Ads</p>${ads}${placed}<p class="ib-tip">Click one to place it on this page, or click an empty space on the page first to choose where. Dragging works too.</p></div>`;
   }
 
   /** Paper styles, like InDesign's paragraph styles: changes show on the page at once; Save keeps them for the paper. */
@@ -710,7 +713,7 @@ window.BOEditor = (() => {
     if (i.kind === "ad") {
       const a = adOf(i.aid), X = P(), shapes = X.SIZES[a.size];
       return `<div class="in-h"><p class="in-k">Ad · locked to its booked size</p><h3>${esc(a.name)}</h3><p class="in-s">${a.size} · ${a.colour ? "colour" : "black & white"}</p></div>
-        <div class="in-sec"><p class="in-t">Booking</p><div class="row2"><span>Size</span><b>${i.w} col × ${X.inch(i.h)} in</b></div><div class="row2"><span>Ink</span><b>${a.colour ? "Colour" : "B&W"}</b></div><div class="row2"><span>File</span><b>${{ ok: "Ready", rgb: "Converted RGB → CMYK", colourfile: "Converted to grayscale", size: "Wrong size · flagged", missing: "Missing" }[a.file]}</b></div>
+        <div class="in-sec"><p class="in-t">Booking</p><div class="row2"><span>Size</span><b>${i.w} col × ${X.inch(i.h)} in</b></div><div class="row2"><span>Ink</span><b>${a.colour ? "Colour" : "B&W"}</b></div><div class="row2"><span>File</span><b>${{ ok: "Ready", rgb: "Converted RGB → CMYK", colourfile: "Converted to grayscale", size: "Wrong size · flagged", missing: "Missing", awaiting: "Not received yet" }[a.file] || "—"}</b></div>
         ${a.colour && !pg.colour ? '<p class="warnline">Colour ad on a black & white page. Move it to a plate page (1, 6, 7 or 12).</p>' : ""}</div>
         ${shapes.length > 1 ? `<div class="in-sec"><p class="in-t">Shape (same price)</p><div class="seg sm">${shapes.map(([w, h], k) => `<button data-a="shape=${k}" ${w === i.w && h === i.h ? 'aria-pressed="true"' : ""}>${w} col × ${X.inch(h)}″</button>`).join("")}</div></div>` : ""}
         <div class="in-sec"><p class="in-t">Move to page</p><select data-a="adpage"><option value="">Choose a page…</option>${D.pages.filter(p => p.n !== pg.n).map(p => `<option value="${p.n}">Page ${p.n}${p.colour ? " (colour)" : ""}</option>`).join("")}</select></div>
@@ -1456,6 +1459,7 @@ window.BOEditor = (() => {
       case "clearno": clearing = null; break;
       case "clearok": { const c = clearing; clearing = null; if (c) putFull(c.aid, D.pages[c.n - 1], c.from ? D.pages[c.from - 1] : null, true); break; }
       case "pdfclose": exporting = false; break;
+      case "goad": { const p = D.pages.find(p => p.items.some(x => x.id === val)); if (p) { pageN = p.n; sel = val; } break; }
       case "pdfcont": continueAuto(val); break;
       case "trimof": trimToFit(val); break;
       case "save": if (R() && !R().saving) { const p = R().save({ pages: D.pages, params: D.params, inbox: D.inbox, version: S.version, plate: S.plate }); rerender(); p.then(rerender); } return;

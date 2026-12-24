@@ -3,6 +3,7 @@ import { SURFACES, type PaperId } from "@/lib/data";
 import { onlineDate, publishedTo, type Article, type Release } from "@/lib/newsroom";
 import { ontarioToday } from "@/lib/print";
 import { db, readFile } from "./db";
+import { getRules } from "./rules";
 
 // Publishing approved articles to the papers' WordPress sites, and so to the
 // app, which reads its articles from those sites.
@@ -149,7 +150,7 @@ function content(a: Article, urls: Record<string, string>) {
   return [`<p>${esc(a.authorName)}</p>`, ...paras, ...extra].join("\n");
 }
 
-async function publishOne(site: Site, a: Article, before: Release | undefined): Promise<Release> {
+async function publishOne(site: Site, a: Article, before: Release | undefined, time: string): Promise<Release> {
   const { ids, urls } = await uploadPhotos(site, a, before?.media ?? {});
   const cat = await categoryId(site, a.category);
   const day = onlineDate(a);
@@ -159,7 +160,7 @@ async function publishOne(site: Site, a: Article, before: Release | undefined): 
     excerpt: a.summary,
     content: content(a, urls),
     status: "publish", // with a future date WordPress makes it "scheduled" itself
-    ...(future ? { date: `${day}T06:00:00` } : {}),
+    ...(future ? { date: `${day}T${time}:00` } : {}),
     ...(cat ? { categories: [cat] } : {}),
     featured_media: a.media[0] ? (ids[a.media[0].file] ?? 0) : 0,
   };
@@ -193,6 +194,7 @@ export async function releaseArticle(a: Article): Promise<Article> {
   const wanted = a.stage === "approved" && publishedTo(a).includes("web") && !a.heldBack ? a.papers : [];
   const releases = { ...(a.releases ?? {}) };
   const at = () => new Date().toISOString();
+  const { webTime } = await getRules();
 
   for (const paper of PAPERS) {
     const before = releases[paper];
@@ -208,7 +210,7 @@ export async function releaseArticle(a: Article): Promise<Article> {
     }
     try {
       if (want) {
-        releases[paper] = await publishOne(site, a, before);
+        releases[paper] = await publishOne(site, a, before, webTime);
       } else {
         await wp(site, "POST", `/wp/v2/posts/${before!.postId}`, { status: "draft" });
         releases[paper] = { ...before!, state: "offline", message: "", at: at() };

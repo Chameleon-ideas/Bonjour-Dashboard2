@@ -53,31 +53,32 @@ from daily impression and click rows in the database.
 One sign-in for the whole Hub at `/signin`; the shared `HUB_PASSWORD` is gone. `src/proxy.ts` checks every request and
 the role decides what opens (`AREAS` in `src/lib/newsroom.ts`):
 
-Six roles since 2026-12-22 (four on 2026-12-21; before: writer, sub-editor, editor, chief editor, layout, ad sales, owner):
+Four roles since 2026-12-24 (designer and distributor, added 2026-12-22, are now editors):
 
 | Role | Newsroom | Publishing (`/publish`) | Ad pages (`/campaigns`, `/place`, `/reports`...) | Figures (`/`) | Print (`/print`) |
 |---|---|---|---|---|---|
 | Writer | own articles | no | no | no | no |
-| Editor | the whole desk: edit, check, select, send back, reject, approve | no | no | no | plans issues, lays out pages, ad files |
-| Designer | no | no | no | no | lays out pages (parts, boxes, styles, templates, grid, PDF); no planning, no ad bookings |
-| Distributor | no | publishes approved articles to website and app, takes them off; sends print issues to the printer (locks their pages) and reopens them | no | no | sees the pages view-only, exports the PDF |
+| Editor | the whole desk: edit, send back, reject, approve (which publishes) | yes | no | no | plans issues, lays out pages, ad files, marks issues as sent |
 | Ad sales | no | no | yes | yes | books print ads (with prices) |
 | Admin (id `owner`) | everything, manages the team, reopens approved articles | yes | yes | yes | everything |
 
-Approving no longer publishes (2026-12-22): it makes the article ready, and the distributor chooses website and app
-(`src/server/publish.ts`, `distributed` on the article). Articles approved before that have no `distributed` and stay
-published where the desk chose. Print takes approved articles into their week's issue as before. Rejecting
-(`reject`, with a reason for the writer) ends an article: it is kept, never published, and an editor can put it back
-on the desk (`restore`).
+Approving publishes (2026-12-24): one editor approves, and the article goes to the chosen websites and app at once or on its
+date (`moveArticle` in `src/server/newsroom.ts`, `distributed` on the article). The steps "selected" and "checked" are gone;
+articles still stored with them are read as submitted (`stageOf`). Print takes approved articles into their week's issue.
+Rejecting (`reject`, with a reason for the writer) ends an article: it is kept, never published, and an editor can put it
+back on the desk (`restore`).
 
-Everyone lands on **Home** (`/home`): what is waiting for them (articles to correct, select, check or approve; next
+Edition dates, deadlines and the time articles go online are the **publishing rules** (`/rules`, Admin only;
+`src/lib/rules.ts`, `meta/publishing_rules`). The Team page is out of the menu for now (`SHOW_TEAM` in `src/lib/newsroom.ts`).
+
+Everyone lands on **Home** (`/home`): what is waiting for them (articles to correct or approve; next
 issues; print ads without their file; campaigns to renew) and their usual first action. Every screen has the same left
 menu, built for the role by `navFor` in `src/lib/nav.ts` (`src/components/Sidebar.tsx`; the static figures page draws it
 from `/api/staff/me`). An issue's pages open full screen at `/print/<id>/pages` (`public/pages.html`), with ← back to
 the issue.
 
-Nobody checks, approves or rejects their own article. Accounts still stored with an old role are read as the new one
-(`roleOf` in `src/lib/newsroom.ts`: sub-editor and layout are editors, chief editor is admin); no database change.
+Approving one's own article is allowed and named in the history. Accounts still stored with an old role are read as the new one
+(`roleOf` in `src/lib/newsroom.ts`: sub-editor, layout, designer and distributor are editors, chief editor is admin); no database change.
 An admin can re-save them from the Team page.
 
 Still public: advertiser report links (`/r/...`) and ad delivery and counting (`/api/serve`, `/api/track`, `/api/creatives`).

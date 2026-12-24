@@ -10,8 +10,8 @@ import { isOnline, type Channel, type Release } from "@/lib/newsroom";
 import { printPaper } from "@/lib/print";
 import { api } from "@/lib/store";
 
-// The distributor's page: approved articles go out to the websites and the app from here, and finished print issues
-// are released to the printer. The desk approves; this is the separate step that publishes.
+// What is online and what is not, and finished print issues to mark as sent. Approving publishes an article; here the
+// desk changes where it is, tries again, or takes it off.
 
 type Row = {
   id: string; rev: number; title: string; summary: string; author: string; papers: string[]; category: string; planned: string; onlineOn: string; words: number; photo: string;
@@ -22,8 +22,8 @@ type Data = { toPublish: Row[]; published: Row[]; notOnline: Row[]; printOnly: R
 
 const T = {
   fr: {
-    title: "Diffusion", intro: "Les articles approuvés par la rédaction attendent ici. Choisissez où les publier : site web, app, et le journal imprimé passe par son édition.",
-    toPublish: "À publier", none: "Aucun article approuvé n'attend.", published: "En ligne ou programmés", notOnline: "Pas en ligne", notOnlineHint: "Envoyés à la diffusion, mais les lecteurs ne les voient pas encore.", retry: "Réessayer", onlineOn: "En ligne le", printOnly: "Pour le journal imprimé seulement",
+    title: "Diffusion", intro: "Un article est publié dès qu'il est approuvé. Ici, voyez ce qui est en ligne, changez-le ou retirez-le, et marquez les éditions imprimées comme envoyées.",
+    toPublish: "À publier", published: "En ligne ou programmés", notOnline: "Pas en ligne", notOnlineHint: "Envoyés à la diffusion, mais les lecteurs ne les voient pas encore.", retry: "Réessayer", onlineOn: "En ligne le", printOnly: "Pour le journal imprimé seulement",
     web: "Site web", app: "App", print: "Imprimé", asked: "Demandé par la rédaction", publish: "Publier", update: "Mettre à jour", unpublish: "Retirer du web et de l'app",
     appNeedsWeb: "L'app lit les articles des sites web : cochez aussi le site.", notConnected: "site pas encore relié : rien ne partira", planned: "Parution",
     issues: "Éditions imprimées", issuesIntro: "Quand toutes les pages sont prêtes, exportez le PDF et envoyez-le vous-même à l'imprimeur. Marquez ensuite l'édition comme envoyée : ses pages sont alors verrouillées. Le Hub n'envoie pas le fichier.",
@@ -34,8 +34,8 @@ const T = {
     err: { forbidden: "Vous n'avez pas accès à cette action.", conflict: "L'article a changé entre-temps : la liste est rechargée.", notApproved: "Cet article n'est plus approuvé.", appNeedsWeb: "L'app lit les articles des sites web : cochez aussi le site.", server: "Une erreur est survenue." } as Record<string, string>,
   },
   en: {
-    title: "Publishing", intro: "Articles approved by the desk wait here. Choose where they go out: website, app; the printed paper goes through its edition.",
-    toPublish: "To publish", none: "No approved article is waiting.", published: "Online or scheduled", notOnline: "Not online", notOnlineHint: "Sent for publishing, but readers can't see them yet.", retry: "Try again", onlineOn: "Online on", printOnly: "For the printed paper only",
+    title: "Publishing", intro: "An article is published as soon as it is approved. Here, see what is online, change it or take it off, and mark print editions as sent.",
+    toPublish: "To publish", published: "Online or scheduled", notOnline: "Not online", notOnlineHint: "Sent for publishing, but readers can't see them yet.", retry: "Try again", onlineOn: "Online on", printOnly: "For the printed paper only",
     web: "Website", app: "App", print: "Print", asked: "Asked by the desk", publish: "Publish", update: "Update", unpublish: "Take off the web and the app",
     appNeedsWeb: "The app reads the websites' articles: tick the website too.", notConnected: "site not connected yet: nothing will go out", planned: "Publication",
     issues: "Print editions", issuesIntro: "When every page is ready, export the PDF and send it to the printer yourself. Then mark the edition as sent: its pages are locked. The Hub does not send the file.",
@@ -176,12 +176,15 @@ export default function Publishing() {
         <p className="text-sm text-secondary">…</p>
       ) : (
         <div className="grid gap-5">
-          <Card className="border-l-4 border-l-brand">
-            <h2 className="font-semibold">
-              {t.toPublish} · {d.toPublish.length}
-            </h2>
-            {d.toPublish.length ? <ul className="divide-y divide-rule">{d.toPublish.map((a) => article(a, false))}</ul> : <p className="mt-2 text-sm text-secondary">{t.none}</p>}
-          </Card>
+          {/* Only articles approved before approving published them (2026-12-24) */}
+          {d.toPublish.length > 0 && (
+            <Card className="border-l-4 border-l-brand">
+              <h2 className="font-semibold">
+                {t.toPublish} · {d.toPublish.length}
+              </h2>
+              <ul className="divide-y divide-rule">{d.toPublish.map((a) => article(a, false))}</ul>
+            </Card>
+          )}
           <Card>
             <h2 className="font-semibold">{t.issues}</h2>
             <p className="mt-1 text-sm text-secondary">{t.issuesIntro}</p>

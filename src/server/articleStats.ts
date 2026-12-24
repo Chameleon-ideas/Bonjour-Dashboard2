@@ -1,6 +1,6 @@
 import "server-only";
 import { SURFACES, type PaperId } from "@/lib/data";
-import type { Article, Stage } from "@/lib/newsroom";
+import { stageOf, type Article, type Stage } from "@/lib/newsroom";
 import { db } from "./db";
 import { InputError } from "./repo";
 import { requireArea } from "./staff";
@@ -8,10 +8,10 @@ import { requireArea } from "./staff";
 // The dashboard's "Articles" page: what the newsroom approved and published, and what is waiting.
 // For the chief editor and the owner only; ad sales use the dashboard too but not the newsroom.
 
-const WAITING: Stage[] = ["submitted", "selected", "checked"];
+const WAITING: Stage[] = ["submitted"];
 const DAY = 86_400_000;
 
-const lastAt = (a: Article, move: string) => a.history.filter((h) => h.move === move).at(-1);
+const lastAt = (a: Article, move: string) => a.history.filter((h) => h.move === move || (move === "approve" && h.move.startsWith("approve"))).at(-1);
 const firstAt = (a: Article, move: string) => a.history.find((h) => h.move === move);
 const median = (xs: number[]) => {
   if (!xs.length) return null;
@@ -29,7 +29,7 @@ export async function articleStats(q: { paper: string; range: string }) {
   const before = new Date(Date.now() - 2 * days * DAY).toISOString();
 
   const all = (await (await db()).collection("articles").get()).docs
-    .map((d) => ({ ...d.data(), id: d.id }) as Article)
+    .map((d) => ({ ...d.data(), id: d.id, stage: stageOf(d.get("stage")) }) as Article)
     .filter((a) => !a.deletedAt && a.stage !== "draft")
     // An article with no paper yet still counts for "all papers".
     .filter((a) => q.paper === "all" || a.papers.some((p) => ids.includes(p)));

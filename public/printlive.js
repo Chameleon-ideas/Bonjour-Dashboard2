@@ -71,7 +71,7 @@ window.BOReal = (() => {
         })),
       };
       R.versions = d.versions || [];
-      // View only for the distributor, and for everyone once the issue is sent to the printer
+      // View only once the issue is sent to the printer
       R.readOnly = d.canSave === false; R.released = !!d.issue.released;
       if (d.saved) { R.saved = d.saved.doc; R.rev = d.saved.rev; R.savedBy = d.saved.savedBy; R.savedAt = d.saved.savedAt; }
     } catch (e) {
