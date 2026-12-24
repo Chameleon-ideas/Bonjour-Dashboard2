@@ -126,7 +126,7 @@ function PrintCalendar({ weeks }: { weeks: string[] }) {
       const planned = editionFrom(ruleOf(rules, paper.id), w);
       const date = issue?.date ?? (inWeek(planned, w) ? planned : ""); // "": this paper does not come out that week
       const ads = data.ads.filter((a) => a.paper === paper.id && a.dates.some((d) => inWeek(d, w)));
-      const book = date ? `/print/ads?book=${paper.id}~${date}` : "/print";
+      const book = date ? `/place?book=${paper.id}~${date}` : "/print";
       return { w, issue, date, ads, book, plan: issue ? `/print/${issue.id}` : "/print/ads" };
     });
     const place = (pos: AdPosition, label: string): Space => ({

@@ -621,9 +621,6 @@ export default function ArticlePage() {
                 </label>
               </div>
               {papersField}
-              <div id="f-planned">
-                <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} webOnly={online && !inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: "" })} />
-              </div>
               <div id="f-channels" className="space-y-2">
                 <p className="font-medium">{t.channels}</p>
                 {([["web", t.channel.web], ["app", t.channel.app], ["print", t.channel.print]] as const).map(([c, label]) => (
@@ -631,9 +628,14 @@ export default function ArticlePage() {
                     <input type="checkbox" name={c} disabled={!plan} checked={a.channels.includes(c)} onChange={() => toggle(c)} /> {label}
                   </label>
                 ))}
-                {a.planned && (online || inPrint) && (
+                {/* The edition fills in by itself once a place is ticked; one line, to change if needed */}
+                {(online || inPrint) && a.papers.length > 0 && (
+                  <div id="f-planned">
+                    <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} webOnly={online && !inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: "" })} />
+                  </div>
+                )}
+                {a.planned && online && (
                   <div id="when" className="space-y-1.5 rounded-lg bg-panel px-3 py-2 text-xs">
-                    {inPrint && <p>{t.whenPrint(longDay(soonestEdition(rules, a.papers.filter((p) => printPaper(p)), a.planned), lang))}</p>}
                     {online && <p>{onlineDate(a) > today() ? t.whenOnline(longDay(onlineDate(a), lang), clock(rules.webTime, lang)) : t.whenNow}</p>}
                     {/* The website follows the edition; another day is the exception */}
                     {online && inPrint && plan && (a.webDate && a.webDate !== a.planned ? (
@@ -824,6 +826,7 @@ const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
 function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; print: boolean; webOnly: boolean; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let live = true;
     void api<{ issues: Issue[] }>("GET", "/api/print/issues").then((r) => live && !r.error && setIssues(r.issues));
@@ -886,9 +889,44 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
     next = soonest(shiftDate(chosen, 1));
     for (let k = 0; k < 60 && printed.some((p) => where(p, next)?.released); k++) next = soonest(shiftDate(next, 1));
   }
+  // Nothing chosen yet: the next edition still open, or today for the website only
+  const first = !issues || planned || disabled ? "" : anyDay ? today() : (later.find((d) => !printed.some((p) => where(p, d)?.released) && pool.every((p) => articlesDue(ruleOf(rules, p), d) >= today())) ?? "");
+  useEffect(() => {
+    if (first) onDate(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per missing date
+  }, [first]);
+  const what = chosen && !anyDay ? about(chosen) : "";
+  if (!open)
+    return (
+      <div className="space-y-1">
+        <p data-edition={chosen || ""}>
+          <b>{chosen ? [what, longDay(chosen, lang)].filter(Boolean).join(" · ") : fr ? "Aucune date" : "No date"}</b>
+          {!disabled && (
+            <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="ml-2 font-semibold underline">
+              {fr ? "Changer" : "Change"}
+            </button>
+          )}
+        </p>
+        {issues && late.length > 0 && (
+          <p className="text-xs text-warn">
+            {list(late)} : {fr ? "trop tard, déjà envoyé à l'imprimeur" : "too late, already sent to the printer"}
+            {!disabled && (
+              <button type="button" onClick={() => onDate(next)} className="ml-1 font-semibold underline">
+                {fr ? `Choisir le ${longDay(next, lang)}` : `Use ${longDay(next, lang)}`}
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+    );
   return (
     <div className="space-y-2">
-      <p className="font-medium">{noPaper ? (fr ? "Quel jour ?" : "Which day?") : fr ? "Quelle édition ?" : "Which edition?"}</p>
+      <p className="flex items-baseline justify-between gap-2 font-medium">
+        {noPaper ? (fr ? "Quel jour ?" : "Which day?") : fr ? "Quelle édition ?" : "Which edition?"}
+        <button type="button" aria-expanded onClick={() => setOpen(false)} className="font-semibold underline">
+          {fr ? "Terminé" : "Done"}
+        </button>
+      </p>
       <div className="flex flex-wrap gap-1.5">
         {days.map((d) => {
           const what = about(d), [top, under] = withPaper.length === 1 && what ? [what, longDay(d, lang)] : [longDay(d, lang), what];

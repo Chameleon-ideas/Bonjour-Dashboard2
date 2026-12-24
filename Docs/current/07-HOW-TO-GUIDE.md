@@ -32,7 +32,7 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
 1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos. **Submit to the desk**.
    Before an editor gives it a date, the writer can withdraw it to change it.
 2. **Editor**: opens it from **Waiting for you**, corrects it, ticks **Proofread, and facts checked**, picks the
-   newspapers, **Which edition?**, and where to publish (website, mobile app, printed newspaper), then one of:
+   newspapers and where to publish (website, mobile app, printed newspaper), then one of:
    - **Approve and publish**: a window says what goes online and when; confirm. It goes to the chosen websites and app right
      away, or at the publishing time (5 a.m.) on its date if that is later. For print only, the button reads **Approve**.
    - **Send back to the author**: write what to change; the writer fixes it and submits again.
@@ -44,8 +44,8 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    its publication date (Print → Editions). An editor places it on the pages.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
      its text and photos.
-   - **Which edition?** offers the next dates from the publishing rules: one date for print and online. ✓ ready, ○ the edition
-     must be created on the Editions page, ✕ too late: click the date offered. **Put it online another day** is the exception.
+   - The next open edition is filled in by itself, on one line: "Edition 2 · Thu, Dec 31 · **Change**". One date for print and
+     online. Too late for it: click the date offered. **Put it online another day** is the exception.
    - On an edition's page, **+ Add an article** and **+ Add an ad** (a new one, or one already booked) gather everything there.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
@@ -170,11 +170,16 @@ The page editor works like a simple InDesign. Everything on a page can be select
 `writer`, `editor`, `sales`, `owner` @test.example, password `journal-test`. They exist only
 on the local test database, never on the live site. Live accounts are created by the admin on the Team page.
 
+## Booking an ad (website, app, printed newspaper)
+Advertising → **Place an ad**. One form, in the order of an article; only what the ticked places need is shown.
+1. **Advertiser**: choose from the list, or type a new name (it is added). **Newspapers**, then **Where to publish**.
+2. **The ad**: a picture, or **I have code from an ad agency** (website only; untick Mobile app). The Hub picks the smallest place it
+   fits. For print, a separate good quality file, now or later.
+3. **When**: online from and to; in print the next open edition is filled in, **Change** ticks other or several editions.
+4. **Price** (optional): online in total; print per newspaper, for all its editions. Read the summary, then **Book the ad**.
+
 ## Selling a premium place in print (front strip, page 3, back page)
-1. Print → Print ads → Book a print ad. Choose the **Position**: Anywhere, Front page (bottom strip), Page 3 or Back page.
-   **Print date** is one edition; **+ Add another date** runs the same ad again. The price is the total for all dates.
-   Tick several **Papers** to run it in each: the Hub makes one booking per paper, each with its own price, and the **Ad
-   picture** goes on all of them.
+1. In **Place an ad**, tick **Printed newspaper** and choose the **Position**: Anywhere, Front page (bottom strip), Page 3 or Back page.
 2. The automatic layout puts the ad on that page. In the page editor, page 1 is marked "Front" and the last page "Back".
 3. If the ad is taken off its page or moved, the page it was sold on shows "… was sold for this page", and the page
    cannot be approved until it is back.

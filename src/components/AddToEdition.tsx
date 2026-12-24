@@ -91,7 +91,7 @@ export function AddToEdition({ issue, kind, onAdded }: { issue: Issue; kind: "ar
       )}
       {!list && !error && <p className="text-secondary">{t.loading}</p>}
       {kind === "ad" && canBook && (
-        <Link href={`/print/ads?book=${issue.paper}~${issue.date}&back=1`} className={`${btnGhost} my-2 inline-block px-3! py-1.5! text-xs`}>
+        <Link href={`/place?book=${issue.paper}~${issue.date}&back=1`} className={`${btnGhost} my-2 inline-block px-3! py-1.5! text-xs`}>
           {t.newAd}
         </Link>
       )}

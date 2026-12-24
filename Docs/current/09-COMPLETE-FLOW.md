@@ -51,8 +51,8 @@ missing beside the button. A date ahead: online that day at 5 a.m. Today or past
 
 ## Ads
 - **All ads** lists every ad and where it appears: website, app, printed newspaper.
-- Website and app: **Place an ad**. The Hub's own WordPress plugin shows it on the sites (`alto-hub-ads.php`).
-- Printed newspaper: from the edition's page (**+ Add an ad**) or **Print ads**.
+- **Place an ad** books the website, the app and the printed newspaper in one form. Online, the Hub's own WordPress plugin shows it on the sites (`alto-hub-ads.php`).
+- **+ Add an ad** on an edition opens the same form, filled in. **Print ads** lists the printed ones: change, cancel, files.
 - **Inventory** shows what is sold and what is free, week by week.
 
 ## Not done yet
