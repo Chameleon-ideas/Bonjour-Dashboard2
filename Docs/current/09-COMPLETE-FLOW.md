@@ -23,6 +23,19 @@ Write ──> Check and approve ──┬──> Website and app: online on the 
 Today one Admin account does every step; separate accounts come later. There is no Designer role yet: an Editor or the Admin
 does that part.
 
+## What an edition is
+One newspaper on one date: "Le Métropolitain, Thursday December 31". Its page (Print → Editions) holds that day's articles, ads,
+number of pages, deadlines and progress.
+- An editor creates it: **New edition**, the newspaper, one of its coming dates.
+- Articles join it by themselves once it exists: **Which edition?** + **Printed newspaper** on the article.
+  ✓ ready · ○ the edition is still to create, the article waits · ✕ already at the printer, click the next date offered.
+- For several newspapers, each prints it in its own next edition on or after the date chosen.
+- Marked as sent, its pages are locked; **Reopen** unlocks them, and the printer needs a new PDF.
+
+## Before an article can be approved
+Title, text, category; **Proofread, and facts checked**; a newspaper; the edition; a place to appear. The Hub names what is
+missing beside the button. A date ahead: online that day at 5 a.m. Today or past: online at once.
+
 ## Dates (Publishing rules, Admin only)
 - Each newspaper has its own rhythm. Starting values, seen on the papers' websites and to confirm with the client: Le Métropolitain
   every Thursday; Le Régional, Le Rempart and L'Action every second Thursday.
