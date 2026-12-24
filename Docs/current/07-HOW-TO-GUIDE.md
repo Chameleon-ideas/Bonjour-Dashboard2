@@ -43,7 +43,7 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    its publication date (Print → Editions). An editor places it on the pages.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
      its text and photos.
-   - **Printed newspaper** has its own **Print date** (the next dates from the publishing rules). ✓ ready, ○ the edition must
+   - **Printed newspaper** asks **Which day's newspaper?** (the next days your newspapers come out, from the publishing rules). ✓ ready, ○ the edition must
      be created on the Editions page, ✕ too late: click the date offered. A paper that prints on another day is named with
      its date. **Goes online on**, in the Online box, is separate; left alone, it is the print date.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
@@ -167,7 +167,7 @@ on the local test database, never on the live site. Live accounts are created by
 
 ## Selling a premium place in print (front strip, page 3, back page)
 1. Print → Print ads → Book a print ad. Choose the **Position**: Anywhere, Front page (bottom strip), Page 3 or Back page.
-   **Print date** is one Thursday; **+ Add another week** runs the same ad again. The price is the total for all dates.
+   **Print date** is one edition; **+ Add another date** runs the same ad again. The price is the total for all dates.
    Tick several **Papers** to run it in each: the Hub makes one booking per paper, each with its own price, and the **Ad
    picture** goes on all of them.
 2. The automatic layout puts the ad on that page. In the page editor, page 1 is marked "Front" and the last page "Back".

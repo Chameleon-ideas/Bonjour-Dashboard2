@@ -816,6 +816,7 @@ const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
 
 /** The print date: the next dates from the publishing rules, and one short line saying where that leads for the article's papers. */
 function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
+  const { me } = useNews();
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [other, setOther] = useState(false);
   useEffect(() => {
@@ -857,7 +858,18 @@ function PrintDate({ rules, planned, papers, lang, disabled, onDate }: { rules: 
   }
   return (
     <div className="space-y-2">
-      <p>{fr ? "Date d'impression" : "Print date"}</p>
+      <p>{fr ? "Dans le journal de quel jour ?" : "Which day's newspaper?"}</p>
+      <p className="text-xs text-secondary">
+        {fr ? "Les prochains jours où vos journaux paraissent." : "The next days your newspapers come out."}
+        {canUse(me, "settings") && (
+          <>
+            {" "}
+            <Link href="/rules" className="underline">
+              {fr ? "Les changer dans Règles de parution" : "Change them in Publishing rules"}
+            </Link>
+          </>
+        )}
+      </p>
       <div className="flex flex-wrap gap-1.5">
         {days.map((d) => (
           <Chip key={d} disabled={disabled} on={d === chosen} onClick={() => (setOther(false), onDate(d))}>
