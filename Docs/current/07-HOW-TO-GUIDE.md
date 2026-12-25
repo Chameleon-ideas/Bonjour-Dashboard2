@@ -29,7 +29,8 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
 
 ## An article from start to finish
 
-1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos. **Submit to the desk**.
+1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos (**Add photos** takes several at once,
+   up to 20 per article; they show in a grid, and the cross on a photo removes it). **Submit to the desk**.
    Before an editor gives it a date, the writer can withdraw it to change it.
 2. **Editor**: opens it from **Waiting for you**, corrects it, ticks **Proofread, and facts checked**, picks the
    newspapers and where to publish (**Website and mobile app** is one choice; **Printed newspaper** is the other), then one of:

@@ -7,13 +7,12 @@ import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
 import { alertArticle } from "./email";
 import { after } from "next/server";
-import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, countWords, missing, MOVES, movesFor, stageOf, target, withApp, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, countWords, MAX_MEDIA, missing, MOVES, movesFor, stageOf, target, withApp, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
 
 export const MAX_PHOTO = 10 * 1024 * 1024;
-const MAX_MEDIA = 20;
 const PAPERS = SURFACES.filter((s) => s.kind === "web").map((s) => s.id as PaperId);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 

@@ -8,7 +8,7 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, missing, movesFor, onlineDate, withApp, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, MAX_MEDIA, missing, movesFor, onlineDate, withApp, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
 import { printPaper, type Issue, shiftDate } from "@/lib/print";
 import { articlesDue, clock, DEFAULT_RULES, editionFrom, editionName, inEditionOf, isEditionDay, numberOf, ruleOf, soonestEdition, type Rules } from "@/lib/rules";
@@ -27,8 +27,10 @@ export default function ArticlePage() {
   const [a, setA] = useState<Article | null>(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The photo being added: its preview, shown with a loader until it is in the article
-  const [adding, setAdding] = useState("");
+  // The photos on their way: previews in the grid until each is in the article, sent one after the other
+  const [adding, setAdding] = useState<{ key: string; url: string }[]>([]);
+  const crossed = useRef(new Set<string>()); // taken out of the queue before their turn
+  const [photoErrs, setPhotoErrs] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   // Sending back or rejecting needs a reason: the comment box below asks for it
@@ -130,6 +132,15 @@ export default function ArticlePage() {
     };
   }, [dirty, save, router, t]);
 
+  // Photos still on their way: the browser asks before the page is closed
+  const sending = adding.length > 0;
+  useEffect(() => {
+    if (!sending) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [sending]);
+
   // Stays current: checks every 20 s and when the window comes back, so a status changed by the desk shows here
   useEffect(() => {
     const check = async () => {
@@ -216,39 +227,49 @@ export default function ArticlePage() {
     return r;
   }
 
-  async function upload(file: File) {
-    const preview = URL.createObjectURL(file);
-    setAdding(preview);
+  /** Adds the chosen photos in order. One that cannot be used is named, and the others still go in. */
+  async function uploadAll(files: File[]) {
+    const room = Math.max(0, MAX_MEDIA - a!.media.length);
+    const queue = files.slice(0, room).map((file, k) => ({ key: `${Date.now()}-${k}`, url: URL.createObjectURL(file), file }));
+    crossed.current.clear();
+    setPhotoErrs(files.length > room ? [t.photosOver(files.length - room, MAX_MEDIA)] : []);
+    if (!queue.length) return;
+    setAdding(queue);
     setBusy(true);
     setError("");
-    try {
-      // Phone photos are often 3 to 8 MB, or HEIC on iPhones: the host refuses uploads over 4.5 MB. Shrunk here to
-      // print size (3000 px on the long side is 10 inches at 300 dpi), as JPEG.
-      const photo = await shrinkPhoto(file);
-      if (!photo) return setError("fileType");
-      if (photo.size > 4_000_000) return setError("photoSize");
-      if (dirtyRef.current && !(await save())) return;
-      while (inFlight.current) await inFlight.current;
-      const cur = aRef.current!;
-      const f = new FormData();
-      f.set("file", photo, "photo.jpg");
-      f.set("rev", String(cur.rev));
-      // Counted as a save on its way: the autosave waits for it, and words typed meanwhile are kept
-      const p = api<Article>("POST", `/api/newsroom/articles/${id}/media`, f);
-      inFlight.current = p;
-      const r = await p;
-      inFlight.current = null;
-      if (r.error) return setError(r.error);
-      const now = aRef.current;
-      const next = dirtyRef.current && now ? { ...r, ...typed(now), media: [...now.media, ...r.media.filter((m) => !cur.media.some((x) => x.file === m.file))] } : r;
-      aRef.current = next;
-      setA(next);
-      setNotice("");
-    } finally {
-      URL.revokeObjectURL(preview);
-      setAdding("");
-      setBusy(false);
+    for (const q of queue) {
+      const why = crossed.current.has(q.key) ? "" : await upload(q.file).catch(() => "server");
+      if (why) setPhotoErrs((x) => [...x, `${q.file.name} : ${err(why)}`]);
+      URL.revokeObjectURL(q.url);
+      setAdding((x) => x.filter((y) => y.key !== q.key));
     }
+    setBusy(false);
+  }
+
+  /** One photo into the article; the reason when it did not go in. */
+  async function upload(file: File): Promise<string> {
+    // Phone photos are often 3 to 8 MB, or HEIC on iPhones: the host refuses uploads over 4.5 MB. Shrunk here to
+    // print size (3000 px on the long side is 10 inches at 300 dpi), as JPEG.
+    const photo = await shrinkPhoto(file);
+    if (!photo) return "fileType";
+    if (photo.size > 4_000_000) return "photoSize";
+    if (dirtyRef.current && !(await save())) return "server";
+    while (inFlight.current) await inFlight.current;
+    const cur = aRef.current!;
+    const f = new FormData();
+    f.set("file", photo, "photo.jpg");
+    f.set("rev", String(cur.rev));
+    // Counted as a save on its way: the autosave waits for it, and words typed meanwhile are kept
+    const p = api<Article>("POST", `/api/newsroom/articles/${id}/media`, f);
+    inFlight.current = p;
+    const r = await p.finally(() => (inFlight.current = null));
+    if (r.error) return r.error;
+    const now = aRef.current;
+    const next = dirtyRef.current && now ? { ...r, ...typed(now), media: [...now.media, ...r.media.filter((m) => !cur.media.some((x) => x.file === m.file))] } : r;
+    aRef.current = next;
+    setA(next);
+    setNotice("");
+    return "";
   }
 
   /** Brings a field that is still to fill into view, ready to use. */
@@ -487,63 +508,68 @@ export default function ArticlePage() {
           )}
 
           <div>
-            <p className="font-medium">{t.fPhotos}</p>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <p className="font-medium">
+              {t.fPhotos}
+              {a.media.length > 0 && <span className="font-normal text-secondary"> · {a.media.length}</span>}
+            </p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {a.media.map((m) => {
                 const edit = (p: object) =>
                   set({
                     media: a.media.map((x) => (x.file === m.file ? { ...x, ...p } : x)),
                   });
+                const alone = a.media.length + adding.length === 1;
                 return (
-                  <div key={m.file} className={`rounded-lg border border-rule p-2 ${a.media.length === 1 ? "sm:col-span-2" : ""}`}>
+                  <div key={m.file} data-photo={m.file} className={`relative rounded-lg border border-rule p-2 ${alone ? "sm:col-span-2 xl:col-span-3" : ""}`}>
                     {/* The whole photo, never cropped; a click opens it full size */}
                     <a href={`/api/newsroom/media/${m.file}`} target="_blank" rel="noopener" title={t.openPhoto} aria-label={t.openPhoto} className="block cursor-zoom-in rounded bg-panel">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/api/newsroom/media/${m.file}`} alt={m.caption} className={`w-full rounded object-contain ${a.media.length === 1 ? "h-80" : "h-56"}`} />
+                      <img src={`/api/newsroom/media/${m.file}`} alt={m.caption} className={`w-full rounded object-contain ${alone ? "h-80" : "h-40"}`} />
                     </a>
+                    {open && <CrossButton label={t.removePhoto} onClick={() => set({ media: a.media.filter((x) => x.file !== m.file) })} />}
                     <input disabled={!open} aria-label={t.caption} placeholder={t.caption} value={m.caption} onChange={(e) => edit({ caption: e.target.value })} className={`mt-2 ${inputCls}`} />
                     <input disabled={!open} aria-label={t.credit} placeholder={t.credit} value={m.credit} onChange={(e) => edit({ credit: e.target.value })} className={`mt-1.5 ${inputCls}`} />
-                    {open && (
-                      <button
-                        onClick={() =>
-                          set({
-                            media: a.media.filter((x) => x.file !== m.file),
-                          })
-                        }
-                        className="mt-1.5 text-xs text-warn underline"
-                      >
-                        {t.remove}
-                      </button>
-                    )}
                   </div>
                 );
               })}
-              {adding && (
-                <div role="status" className={`relative flex h-56 items-center justify-center overflow-hidden rounded-lg border border-rule bg-panel ${a.media.length ? "" : "sm:col-span-2"}`}>
+              {adding.map((q, k) => (
+                <div key={q.key} className="relative flex h-44 items-center justify-center overflow-hidden rounded-lg border border-rule bg-panel">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={adding} alt="" onError={(e) => (e.currentTarget.hidden = true)} className="absolute inset-0 h-full w-full object-contain opacity-40" />
-                  <span className="relative flex items-center gap-2 rounded-full bg-paper px-4 py-2 font-semibold shadow">
-                    <Spinner /> {t.addingPhoto}
+                  <img src={q.url} alt="" onError={(e) => (e.currentTarget.hidden = true)} className="absolute inset-0 h-full w-full object-contain opacity-40" />
+                  <span className="relative flex items-center gap-2 rounded-full bg-paper px-3 py-1.5 text-xs font-semibold shadow">
+                    {k === 0 && <Spinner />} {k === 0 ? t.addingPhoto : t.photoWaits}
                   </span>
+                  {k > 0 && <CrossButton label={t.removePhoto} onClick={() => (crossed.current.add(q.key), setAdding((x) => x.filter((y) => y.key !== q.key)))} />}
                 </div>
-              )}
+              ))}
             </div>
+            {photoErrs.length > 0 && (
+              <ul role="alert" className="mt-2 space-y-0.5 text-xs text-warn">
+                {photoErrs.map((x, k) => (
+                  <li key={k}>{x}</li>
+                ))}
+              </ul>
+            )}
             {open && (
-              <label className={`mt-2 inline-flex items-center gap-2 rounded-full border border-ink px-4 py-1.5 font-semibold ${busy ? "cursor-wait opacity-50" : "cursor-pointer hover:bg-panel"}`}>
-                {adding && <Spinner />}
-                {adding ? t.addingPhoto : t.addPhoto}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                  className="sr-only"
-                  disabled={busy}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) void upload(file);
-                  }}
-                />
-              </label>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <label className={`inline-flex items-center gap-2 rounded-full border border-ink px-4 py-1.5 font-semibold ${busy ? "cursor-wait opacity-50" : "cursor-pointer hover:bg-panel"}`}>
+                  {sending && <Spinner />}
+                  {sending ? t.addingPhotos(adding.length) : t.addPhoto}
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                    className="sr-only"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const files = [...(e.target.files ?? [])];
+                      e.target.value = "";
+                      if (files.length) void uploadAll(files);
+                    }}
+                  />
+                </label>
+                {!sending && <span className="text-xs text-secondary">{t.photosHint(MAX_MEDIA)}</span>}
+              </div>
             )}
           </div>
         </Card>
@@ -777,6 +803,17 @@ export default function ArticlePage() {
         </div>
       )}
     </>
+  );
+}
+
+/** The cross on a photo's corner. */
+function CrossButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" title={label} aria-label={label} onClick={onClick} className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-ink text-paper shadow hover:bg-warn">
+      <svg viewBox="0 0 16 16" className="size-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <path d="M3 3l10 10M13 3L3 13" />
+      </svg>
+    </button>
   );
 }
 

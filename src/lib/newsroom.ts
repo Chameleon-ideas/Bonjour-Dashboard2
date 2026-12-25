@@ -41,6 +41,8 @@ export interface Person {
   active: boolean;
 }
 
+/** Photos in one article, at most. */
+export const MAX_MEDIA = 20;
 export interface Media {
   file: string;
   caption: string;
