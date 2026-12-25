@@ -877,21 +877,16 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
   const special = (d: string) => (issues ?? []).some((i) => i.date === d && printed.includes(i.paper as PaperId));
   const chosen = planned && (print && !special(planned) ? soonest(planned) : planned);
   const due = chosen && pool.map((p) => articlesDue(ruleOf(rules, p), chosen)).sort()[0];
-  // The next dates, for as long as each of its papers has come out at least once (at least three)
-  const days: string[] = [];
-  for (let d = soonest(today()); !noPaper && days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
-  // No printed paper, so no edition: the coming week, and the weeks after in the list
-  if (noPaper) for (let k = 0; k < 7; k++) days.push(shiftDate(today(), k));
-  if (chosen && !days.includes(chosen)) days.push(chosen);
-  days.sort();
-  // The later editions, about six months of them: real dates only, so nobody guesses in a calendar
-  const later: string[] = noPaper ? Array.from({ length: 53 }, (_, k) => shiftDate(today(), k + 7)) : [];
+  // Every date offered, in one list: the editions of about six months, so nobody guesses in a calendar. Today too when
+  // nothing is printed. Without a printed paper there is no edition: the coming 60 days
+  const later: string[] = noPaper ? Array.from({ length: 60 }, (_, k) => shiftDate(today(), k)) : [];
   if (!noPaper) {
     const end = shiftDate(today(), 190);
     for (let d = soonest(today()); d <= end; d = soonest(shiftDate(d, 1))) later.push(d);
     for (const i of issues ?? []) if (i.date >= today() && withPaper.includes(i.paper as PaperId) && !later.includes(i.date)) later.push(i.date);
     later.sort();
   }
+  const days = [...new Set([...(anyDay ? [today()] : []), ...later, ...(chosen ? [chosen] : [])])].sort();
   const no = (p: string, d: string) => editionName(numberOf(ruleOf(rules, p), d), lang);
   /** What a date is: the edition's number for one newspaper, or which of the article's newspapers come out that day. */
   const about = (d: string) => {
@@ -958,30 +953,18 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
           {fr ? "Terminé" : "Done"}
         </button>
       </p>
-      <div className="flex flex-wrap gap-1.5">
-        {days.map((d) => {
-          const what = about(d), [top, under] = withPaper.length === 1 && what ? [what, longDay(d, lang)] : [longDay(d, lang), what];
-          return (
-            <button key={d} type="button" data-date={d} disabled={disabled} aria-pressed={d === chosen} onClick={() => onDate(d)} className={`rounded-xl border px-3.5 py-1.5 text-left text-sm disabled:cursor-not-allowed ${d === chosen ? "border-ink bg-ink text-paper" : "border-chip bg-paper text-ink hover:border-secondary disabled:opacity-40"}`}>
-              <span className="block font-semibold">{top}</span>
-              {under && <span className="block text-xs opacity-80">{under}</span>}
-            </button>
-          );
-        })}
-        {!disabled && anyDay && !days.includes(today()) && <Chip on={false} onClick={() => onDate(today())}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
-      </div>
-      {!disabled && later.some((d) => !days.includes(d)) && (
-        <select aria-label={noPaper ? (fr ? "Autres jours" : "More days") : fr ? "Autres éditions" : "More editions"} value="" onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`}>
+      <select aria-label={noPaper ? (fr ? "Quel jour ?" : "Which day?") : fr ? "Quelle édition ?" : "Which edition?"} disabled={disabled} value={chosen || ""} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`}>
+        {!chosen && (
           <option value="" disabled>
-            {noPaper ? (fr ? "Autres jours…" : "More days…") : fr ? "Autres éditions…" : "More editions…"}
+            {fr ? "Choisir…" : "Choose…"}
           </option>
-          {later.filter((d) => !days.includes(d)).map((d) => (
-            <option key={d} value={d}>
-              {[about(d), longDay(d, lang)].filter(Boolean).join(" · ")}
-            </option>
-          ))}
-        </select>
-      )}
+        )}
+        {days.map((d) => (
+          <option key={d} value={d}>
+            {[d === today() && (fr ? "Aujourd'hui" : "Today"), about(d), longDay(d, lang)].filter(Boolean).join(" · ")}
+          </option>
+        ))}
+      </select>
       {!anyDay && !print && !disabled && <p className="text-xs text-secondary">{fr ? "Ce sont les jours où vos journaux paraissent." : "These are the days your newspapers come out."}</p>}
       {webOnly && !noPaper && chosen && !withPaper.some((p) => isEditionDay(ruleOf(rules, p), chosen)) && withPaper.length > 0 && (
         <p className="text-xs text-secondary">
