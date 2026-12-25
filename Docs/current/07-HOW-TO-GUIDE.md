@@ -38,7 +38,7 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    - **Send back to the author**: write what to change; the writer fixes it and submits again.
    - **Reject the article**: write why; the writer sees the reason. **Back to the desk** undoes it.
    One editor is enough. An Admin or editor approves their own article straight from the draft; the history then reads "Approved by its writer".
-3. **After publishing**: Publishing → **Online and printer** shows what is online and what is not. Change where an article is
+3. **After publishing**: Articles → **Publish** shows what is online and what is not. Change where an article is
    and **Update**, **Try again**, or **Take off the web and the app**.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for
    its publication date (Print → Editions). An editor places it on the pages.
@@ -52,7 +52,7 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    - Opening pages saved earlier shows the Inbox when new articles are not on a page yet.
 5. **Finish the edition**: open it from **Editions**. **Finish this edition**, at the top, shows what is done (✓), what is
    missing and the days left: articles approved, ad files received, pages approved, PDF sent. When the pages are done, export
-   the PDF, send it to the printing company, then **Mark as sent** there (or in Publishing → **Online and printer**) (the Hub does not send the file; it warns if pages are not approved). The pages are then
+   the PDF, send it to the printing company, then **Mark as sent** there (or in Articles → **Publish**) (the Hub does not send the file; it warns if pages are not approved). The pages are then
    locked (nobody can save changes) until an editor presses **Reopen**.
 
 **Writing an article (writers)**
@@ -173,10 +173,13 @@ on the local test database, never on the live site. Live accounts are created by
 ## Booking an ad (website, app, printed newspaper)
 Advertising → **Place an ad**. One form, in the order of an article; only what the ticked places need is shown.
 1. **Advertiser**: choose from the list, or type a new name (it is added). **Newspapers**, then **Where to publish**.
-2. **The ad**: a picture, or **I have code from an ad agency** (website only; untick Mobile app). The Hub picks the smallest place it
-   fits. For print, a separate good quality file, now or later.
+2. **The ad**: a picture, or **I have code from an ad agency** (website only; untick Mobile app). The Hub picks the place
+   closest to its size. For print, a separate good quality file, now or later.
 3. **When**: online from and to; in print the next open edition is filled in, **Change** ticks other or several editions.
-4. **Price** (optional): online in total; print per newspaper, for all its editions. Read the summary, then **Book the ad**.
+   Pictures: one for the website and one for the app, each adjusted to its space (**Whole picture**, or **Fill** with the
+   edges cut). With only one picture, the other place uses it, adjusted. Too small a picture, or a GIF of another size, is
+   refused. The print file is separate: under 150 dots per inch for its size it is refused (a PDF always passes).
+4. Read the summary, then **Book the ad**.
 
 ## Selling a premium place in print (front strip, page 3, back page)
 1. In **Place an ad**, tick **Printed newspaper** and choose the **Position**: Anywhere, Front page (bottom strip), Page 3 or Back page.

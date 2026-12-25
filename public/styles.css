@@ -470,11 +470,17 @@ td a{font-weight:600;text-decoration:none}td a:hover{text-decoration:underline}
 .ed.ro .ed-right{opacity:.55}.ed.ro .ed-right button,.ed.ro .ed-right input,.ed.ro .ed-right select,.ed.ro .ed-right textarea{pointer-events:none}.ed.ro .sheet .it{cursor:default}
 /* The Hub's menu on the figures page: links styled like the figures' own buttons. */
 .brand{display:block;text-decoration:none}
-.hubnav-wrap{display:flex;flex-direction:column;gap:2px;overflow-y:auto}
-.hubnav a{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;color:#d9e4de;font-size:14.5px;text-decoration:none}
+.hubnav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:#d9e4de;font-size:14.5px;text-decoration:none}
 .hubnav a:hover{background:rgba(153,212,191,.10);color:var(--paper)}
 .hubnav a .dot{width:6px;height:6px;border-radius:3px;background:currentColor;opacity:.55}
-.hubnav-wrap > .nav-sep{margin:14px 12px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mint);opacity:.8}
+.hubnav a[aria-current="page"]{background:var(--paper);color:var(--forest);font-weight:600}
+/* The figures page's parts, as tabs at the top: the same look as the Hub's tabs (HubTabs.tsx). */
+.tabs{flex-direction:row;gap:24px;overflow-x:auto;overflow-y:hidden;flex-shrink:0;border-bottom:1px solid #d6d2c7;margin-bottom:4px}
+.tabs button{padding:4px 2px 10px;border-radius:0;border-bottom:2px solid transparent;color:#5c5a54;font-size:15px;white-space:nowrap}
+.tabs button:hover{background:none;color:#141414}
+.tabs button[aria-current="page"]{background:none;color:var(--forest);border-bottom-color:var(--forest)}
+.tabs button .dot{display:none}
+body.editor-mode .tabs{display:none}
 .side .who-links a{color:#d9e4de}
 /* A real photo in the page editor: fills its box like the printed crop; the size label stays on top. */
 .frame .ph.real{background:#ddd;overflow:hidden}

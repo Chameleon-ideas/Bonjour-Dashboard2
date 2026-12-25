@@ -349,6 +349,8 @@ export interface CampaignInput {
   height: number;
   tag?: string;
   file?: { bytes: Buffer; mime: string };
+  /** The app's own picture; without it the app shows `file`. */
+  app?: { bytes: Buffer; mime: string; width: number; height: number };
   linkUrl?: string;
   price?: unknown;
 }
@@ -356,7 +358,7 @@ export interface CampaignInput {
 const MIME_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 export const MAX_UPLOAD = 2 * 1024 * 1024;
 
-async function checkSurfacesAndSlots(surfaces: string[], slotIds: string[], creativeType: string, size?: { w: number; h: number }) {
+async function checkSurfacesAndSlots(surfaces: string[], slotIds: string[], creativeType: string, sizes?: Record<"web" | "app", { w: number; h: number }>) {
   if (!surfaces.length) throw new InputError("surfaces");
   if (surfaces.some((s) => !SURFACE_IDS.includes(s as SurfaceId))) throw new InputError("surfaces");
   // SOW §9: no ad networks in the app. A third-party ad tag is one, so the app takes images only.
@@ -367,7 +369,20 @@ async function checkSurfacesAndSlots(surfaces: string[], slotIds: string[], crea
   if (hasWeb && !slotIds.some((s) => known.get(s)!.kind === "web")) throw new InputError("slots");
   if (surfaces.includes("app") && !slotIds.some((s) => known.get(s)!.kind === "app")) throw new InputError("slots");
   // A creative larger than its slot is cut off on the sites and in the app: refused, as the Place an ad page shows
-  if (size && slotIds.some((s) => size.w > known.get(s)!.width || size.h > known.get(s)!.height)) throw new InputError("noFit");
+  if (sizes && slotIds.some((s) => {
+    const slot = known.get(s)!, size = sizes[slot.kind];
+    return size.w > slot.width || size.h > slot.height;
+  })) throw new InputError("noFit");
+}
+
+async function savePicture(f: { bytes: Buffer; mime: string }) {
+  const name = `${crypto.randomBytes(8).toString("hex")}.${MIME_EXT[f.mime]}`;
+  await saveFile("uploads", name, f.bytes, f.mime);
+  return name;
+}
+function checkPicture(f: { bytes: Buffer; mime: string }) {
+  if (!MIME_EXT[f.mime]) throw new InputError("fileType");
+  if (f.bytes.length > MAX_UPLOAD) throw new InputError("fileSize");
 }
 
 function checkUrl(u: string | undefined) {
@@ -396,7 +411,9 @@ export async function createCampaign(i: CampaignInput) {
   if (i.creativeType !== "image" && i.creativeType !== "tag") throw new InputError("creative");
   const w = dim(i.width);
   const h = dim(i.height);
-  await checkSurfacesAndSlots(i.surfaces, i.slots, i.creativeType, { w, h });
+  const own = i.creativeType === "image" && i.surfaces.includes("app") ? i.app : undefined;
+  const appSize = own ? { w: dim(own.width), h: dim(own.height) } : { w, h };
+  await checkSurfacesAndSlots(i.surfaces, i.slots, i.creativeType, { web: { w, h }, app: appSize });
   const linkUrl = checkUrl(i.linkUrl);
   const price = checkPrice(i.price);
 
@@ -404,16 +421,16 @@ export async function createCampaign(i: CampaignInput) {
   let tag: string | null = null;
   if (i.creativeType === "image") {
     if (!i.file) throw new InputError("file");
-    const ext = MIME_EXT[i.file.mime];
-    if (!ext) throw new InputError("fileType");
-    if (i.file.bytes.length > MAX_UPLOAD) throw new InputError("fileSize");
-    file = `${crypto.randomBytes(8).toString("hex")}.${ext}`;
-    await saveFile("uploads", file, i.file.bytes, i.file.mime);
+    checkPicture(i.file);
+    if (own) checkPicture(own);
+    file = await savePicture(i.file);
   } else {
     tag = String(i.tag ?? "").trim().slice(0, 5000);
     if (!tag) throw new InputError("tag");
     if (!/<[a-z]/i.test(tag)) throw new InputError("notTag");
   }
+
+  const app = own ? { file: await savePicture(own), width: appSize.w, height: appSize.h } : null;
 
   const id = newId(i.advertiserId);
   const name = String(i.name ?? "").trim().slice(0, 120) || "—";
@@ -424,7 +441,7 @@ export async function createCampaign(i: CampaignInput) {
     slots: [...new Set(i.slots)],
     start: i.start,
     end: i.end,
-    creative: { type: i.creativeType, width: w, height: h, tag, file },
+    creative: { type: i.creativeType, width: w, height: h, tag, file, ...(app ? { app } : {}) },
     linkUrl,
     price,
     createdAt: new Date().toISOString(),
@@ -471,8 +488,9 @@ export async function updateCampaign(id: string, p: CampaignPatch) {
   if (!ISO.test(start) || !ISO.test(end) || end < start) throw new InputError("dates");
   const surfaces = Array.isArray(p.surfaces) ? p.surfaces.map(String) : (cur.surfaces as string[]);
   const slotIds = Array.isArray(p.slots) ? p.slots.map(String) : (cur.slots as string[]);
+  const size = (x: { width: number; height: number }) => ({ w: x.width, h: x.height });
   // The size is checked only when the slots change: an older booking can still have its dates or name edited
-  await checkSurfacesAndSlots(surfaces, slotIds, cur.creative.type, Array.isArray(p.slots) ? { w: cur.creative.width, h: cur.creative.height } : undefined);
+  await checkSurfacesAndSlots(surfaces, slotIds, cur.creative.type, Array.isArray(p.slots) ? { web: size(cur.creative), app: size(cur.creative.app ?? cur.creative) } : undefined);
   const name = p.name !== undefined ? String(p.name).trim().slice(0, 120) || cur.name : cur.name;
   const linkUrl = p.linkUrl !== undefined ? checkUrl(String(p.linkUrl)) : cur.linkUrl;
   const price = p.price !== undefined ? checkPrice(p.price) : (cur.price ?? null);
@@ -503,12 +521,13 @@ export async function serve(surfaceId: string, slotId: string) {
     // Several ads in one space take turns: one at random per request.
     .sort(() => Math.random() - 0.5)[0];
   if (!r) return null;
+  const picture = (surfaceId === "app" && r.creative.app) || r.creative;
   return {
     campaignId: r.id,
     type: r.creative.type as string,
-    width: r.creative.width as number,
-    height: r.creative.height as number,
-    image: r.creative.file ? `/api/creatives/${r.creative.file}` : null,
+    width: picture.width as number,
+    height: picture.height as number,
+    image: picture.file ? `/api/creatives/${picture.file}` : null,
     tag: surfaceId === "app" ? null : ((r.creative.tag as string) ?? null),
     link: r.linkUrl as string,
   };

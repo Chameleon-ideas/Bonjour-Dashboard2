@@ -1,7 +1,7 @@
 /* The dashboard's real figures.
    Inventory & ads and Advertiser reports: the Hub's own records, from /api/dashboard.
    Downloads on Overview: Google Play, from /api/downloads.
-   Ad revenue and ad impressions on Overview: the Hub's own records, from /api/ads.
+   Ad impressions on Overview: the Hub's own records, from /api/ads.
    Pages without real data are not shown (app.js SHOWN). */
 window.BOLive = (() => {
   "use strict";
@@ -76,7 +76,7 @@ window.BOLive = (() => {
       : gap ? ["—", flat(gap)]
       : [fmt(A.total), flat(versus(A.previous, A.from, A.start))];
     const ios = state.platform === "web" || state.platform === "android" ? na() : flat("Not connected yet");
-    return kpi("Downloads · iOS", "—", ios) + kpi("Downloads · Android", ...android);
+    return kpi("Downloads · iOS", "—", ios, "span-4") + kpi("Downloads · Android", ...android, "span-4");
   }
   function downloadChart() {
     const { lineChart, state } = ui, gap = androidGap();
@@ -91,7 +91,7 @@ window.BOLive = (() => {
         weeks.map(w => day(w.start).replace(/,.*/, "")), { top: most + (most % 2) })); // an even top keeps the axis in whole downloads
   }
 
-  // ---------- Ad revenue and ad impressions on Overview ----------
+  // ---------- Ad impressions on Overview ----------
   let ads = null, adsKey = "", adsFailed = false, adsTurn = 0;
   const adsWanted = () => `range=${ui.state.range}&paper=${HUB_ID[ui.state.paper] || ui.state.paper}`;
   const adsReady = () => ads && adsKey === adsWanted() && !adsFailed;
@@ -124,19 +124,16 @@ window.BOLive = (() => {
           ads.weeks.map(w => day(w.week).replace(/,.*/, "")), { top: most + (most % 2), h: 180 })}</div>`;
   }
   function adKpis() {
-    const { kpi, fmt, money, state } = ui, onApp = state.platform === "ios" || state.platform === "android";
-    // Local databases hold invented advertisers: the sums are right, the money is not.
+    const { kpi, fmt, state } = ui, onApp = state.platform === "ios" || state.platform === "android";
+    // Local databases hold invented advertisers.
     const test = adsReady() && ads.sample ? ` <span class="tag soon">Test data</span>` : "";
     const gap = adsFailed ? `The Hub did not answer. <button class="mini" data-live="retry-ads">Try again</button>` : adsReady() ? "" : "Loading…";
-    let views, rev;
+    let views;
     if (onApp) views = ["—", flat("App views are not counted yet")];
     else if (gap) views = ["—", flat(gap)];
     else if (state.channel !== "all") views = ["—", flat("Not split by channel")];
     else { const V = ads.impressions; views = [fmt(V.total), flat(V.since ? versus(V.previous, V.since, V.start) : "No views counted yet")]; }
-    if (gap) rev = ["—", flat(gap)];
-    else if (onApp || state.platform === "web" || state.paper !== "all" || state.channel !== "all") rev = ["—", flat("Only for all papers, platforms and channels together")]; // a price covers the whole campaign
-    else { const R = ads.revenue; rev = [money(R.month), flat(`${money(R.lastMonth)} last month${R.unpriced ? ` · ${fmt(R.unpriced)} without a price` : ""}`)]; }
-    return kpi("Ad impressions · websites" + test, ...views) + kpi("Ad revenue · this month" + test, ...rev);
+    return kpi("Ad impressions · websites" + test, ...views, "span-4");
   }
 
   async function send(method, url, body) {
@@ -271,7 +268,7 @@ window.BOLive = (() => {
     if (live) document.querySelector(".refresh").textContent = loadedAt ? `From the Hub · ${loadedAt.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}` : "From the Hub";
     if (page === "articles") document.querySelector(".refresh").textContent = "From the newsroom";
     foot.textContent = page === "articles" ? "Articles come from the Hub's newsroom. Drafts are never counted." : live ? "Inventory and reports come from the Hub's database."
-      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind. Ad revenue spreads each campaign's price over its dates, websites and app together." : foot.dataset.base;
+      : page === "overview" ? "Android downloads are devices that installed the app, as reported by Google Play a few days behind." : foot.dataset.base;
     for (const id of ["f-range", "f-channel"]) { const s = document.getElementById(id); s.disabled = live; s.title = live ? "Does not apply to this page" : ""; }
     const pf = document.getElementById("f-platform"); pf.disabled = page === "articles"; pf.title = pf.disabled ? "Does not apply to this page" : "";
     document.querySelector(".compare").hidden = live;
@@ -354,20 +351,12 @@ window.BOLive = (() => {
     if (!me) return;
     if (!ADS.includes(me.role)) document.body.classList.add("no-ads");
     if (me.role !== "owner") document.body.classList.add("no-articles");
-    // The Hub's menu: what comes before "Figures" goes above this page's own list, the rest below it.
+    // The Hub's menu. This page's own parts (Overview, Ads, Newsroom) are its tabs, drawn by app.js.
     if (nav) {
       let lang = "en";
       try { if (localStorage.getItem("hub.lang") === "fr") lang = "fr"; } catch { /* private mode */ }
-      const sections = nav[lang] || nav.en;
-      const link = i => `<a href="${esc(i.href)}"><span class="dot"></span>${esc(i.label)}</a>`;
-      const draw = list => list.map(s => (s.title ? `<p class="nav-sep">${esc(s.title)}</p>` : "") + s.items.map(link).join("")).join("");
-      const at = sections.findIndex(s => s.items.some(i => i.href === "/"));
-      const before = sections.slice(0, at), after = sections.slice(at + 1);
-      const rest = at >= 0 ? sections[at].items.filter(i => i.href !== "/") : []; // e.g. Team, in the same group as Figures
-      document.getElementById("hubnav-top").innerHTML = draw(before);
-      document.getElementById("hubnav-bottom").innerHTML = draw([{ items: rest }, ...after]);
-      const sep = document.querySelector(".hubnav-wrap > .nav-sep");
-      if (sep && sections[at]) sep.textContent = sections[at].items.find(i => i.href === "/").label;
+      document.getElementById("hubnav").innerHTML = (nav[lang] || nav.en).map(i =>
+        `<a href="${esc(i.href)}" ${i.href === "/" ? 'aria-current="page"' : ""}><span class="dot"></span>${esc(i.label)}</a>`).join("");
     }
     const foot = document.querySelector(".side-foot .role");
     if (!foot) return;

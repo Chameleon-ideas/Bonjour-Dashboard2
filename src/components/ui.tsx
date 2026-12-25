@@ -21,12 +21,12 @@ export function PageTitle({ kicker, title, children, filter }: { kicker: string;
   );
 }
 
-/** Two or three pages that share one menu entry (Inventory and its slot settings, Reports and the emails sent). */
+/** Two pages inside one tab (Inventory and its slot settings, Reports and the emails sent): a small switch under the title. */
 export function SubTabs({ items, current }: { items: { href: string; label: string }[]; current: string }) {
   return (
-    <nav className="mb-5 flex gap-1 border-b border-rule text-sm" aria-label="Sections">
+    <nav className="mb-5 inline-flex rounded-full border border-chip p-0.5 text-sm" aria-label="Sections">
       {items.map((i) => (
-        <Link key={i.href} href={i.href} aria-current={i.href === current ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 font-medium ${i.href === current ? "border-ink text-ink" : "border-transparent text-secondary hover:text-ink"}`}>
+        <Link key={i.href} href={i.href} aria-current={i.href === current ? "page" : undefined} className={`rounded-full px-4 py-1.5 font-medium ${i.href === current ? "bg-ink text-paper" : "text-secondary hover:text-ink"}`}>
           {i.label}
         </Link>
       ))}

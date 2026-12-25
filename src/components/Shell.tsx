@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Person } from "@/lib/newsroom";
+import { HubTabs } from "@/components/HubTabs";
 import { Sidebar } from "@/components/Sidebar";
 import { api, useHub } from "@/lib/store";
 
@@ -20,6 +21,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-col px-4 py-6 sm:px-6 lg:px-9 lg:pb-10 lg:pt-7 print:p-0">
         <main className="flex-1">
+          <HubTabs me={me} lang={lang} />
           {data ? (
             children
           ) : loadError ? (

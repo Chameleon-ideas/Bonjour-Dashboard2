@@ -29,7 +29,7 @@ const fr = {
   waitingDesk: "Votre article est entre les mains de la rédaction. Pour corriger quelque chose avant qu'un éditeur commence, retirez-le, modifiez-le, puis soumettez-le de nouveau.",
   withDesk: "La rédaction travaille sur votre article. Pour demander un changement, écrivez un commentaire.",
   resubmit: "Soumettre de nouveau", discard: "Supprimer le brouillon", discardSure: "Supprimer ce brouillon ? Il ne sera plus visible.",
-  notLive: "Approuvé pour l'impression : l'article attend dans le numéro de son journal pour sa date de parution (Impression → Numéros → Mettre en page).",
+  notLive: "Approuvé pour l'impression : l'article attend dans le numéro de son journal pour sa date de parution (Impression → Éditions → Mettre en page).",
   confirmTitle: "Approuver ?", confirmGo: "Approuver", confirmWeb: "Approuver et publier ?", goWeb: "Approuver et publier", notPublished: "Approuvé, mais pas encore publié en ligne : publiez-le dans Diffusion.", outcome: { ok: "Approuvé. Voir « En ligne » à droite.", notConnected: (p: string) => `Approuvé, mais pas en ligne : le site n'est pas relié au Hub (${p}).`, error: (p: string) => `Approuvé, mais une erreur a empêché la publication sur : ${p}. Cliquez sur « Réessayer ».`, print: "Approuvé pour le journal imprimé." }, cancel: "Annuler",
   willWeb: (paper: string, when: string, app: boolean) => `${paper} : sur le site web${app ? " et dans l'app" : ""}, ${when}`, now: "tout de suite", onDate: (d: string, c: string) => `le ${d} à ${c}`,
   willNot: (paper: string) => `${paper} : site web pas encore relié, rien ne sera publié`, willPrint: (d: string) => `Journal imprimé : date d'impression ${d}`, noWeb: "Pas de site web ni d'app choisis : rien ne sera publié en ligne.",

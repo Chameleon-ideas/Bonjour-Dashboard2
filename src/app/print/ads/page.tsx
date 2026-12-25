@@ -7,7 +7,8 @@ import { longDay, perr, pt, today } from "@/components/printUi";
 import { SizePicture } from "@/components/SizePicture";
 import { btnGhost, btnPrimary, Card, inputCls, Spinner } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
-import { AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, shiftDate, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
+import { openPicture } from "@/lib/fitPicture";
+import { AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, shiftDate, printTooSmall, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
 import { deadlinesOf, DEFAULT_RULES, editionName, isEditionDay, numberOf, ruleOf, sharedEditions } from "@/lib/rules";
 import { api } from "@/lib/store";
 import { useRules } from "@/lib/useRules";
@@ -16,7 +17,7 @@ type Ad = PrintAd & { places: Record<string, AdPlace> };
 const PLACE_CLS: Record<AdPlace["state"], string> = {
   waiting: "bg-panel text-secondary", none: "bg-panel text-secondary", offPage: "bg-warn-tint text-warn", onPage: "bg-ok-tint text-good", sent: "bg-ok-tint text-good", missed: "bg-warn-tint text-warn",
 };
-type Form = { advertiser: string; papers: string[]; dates: string[]; size: string; colour: boolean; position: AdPosition; prices: Record<string, string>; notes: string };
+type Form = { advertiser: string; papers: string[]; dates: string[]; size: string; colour: boolean; position: AdPosition; notes: string };
 const FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.tif,.tiff";
 
 export default function PrintAds() {
@@ -73,13 +74,11 @@ export default function PrintAds() {
   };
   /** The papers chosen: the dates stay, except those already at the printer for one of them, or when one of
       them does not come out (a day typed by hand stays). */
-  function setPapers(papers: string[], prices = form?.prices ?? {}) {
+  function setPapers(papers: string[]) {
     if (!form) return;
     const dates = form.dates.filter((d) => !sentOut(papers, d) && (regular(papers, d) || !regular(form.papers.length ? form.papers : ["metropolitain"], d)));
     if (dates.length !== form.dates.length) setOther(null);
-    // A price typed before any paper was ticked goes to the first one
-    if (prices[""] && papers.length) prices = { [papers[0]]: prices[""] };
-    setForm({ ...form, papers, prices, dates: dates.length ? dates : [firstOpen(papers)] });
+    setForm({ ...form, papers, dates: dates.length ? dates : [firstOpen(papers)] });
   }
   const setDate = (n: number, d: string) => form && setForm({ ...form, dates: form.dates.map((x, k) => (k === n ? d : x)) });
 
@@ -88,15 +87,15 @@ export default function PrintAds() {
     setEditing(ad);
     setOther(null);
     setError("");
-    setForm({ advertiser: ad.advertiser, papers: [ad.paper], dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", prices: { [ad.paper]: ad.price == null ? "" : String(ad.price) }, notes: ad.notes });
+    setForm({ advertiser: ad.advertiser, papers: [ad.paper], dates: ad.dates, size: ad.size, colour: ad.colour, position: ad.position ?? "any", notes: ad.notes });
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form || !editing) return;
     setBusy(true);
-    const { papers, prices, ...rest } = form;
-    const r = await api("PATCH", `/api/print/ads/${editing.id}`, { ...rest, paper: papers[0], price: (prices[papers[0]] ?? "").trim(), rev: editing.rev });
+    const { papers, ...rest } = form;
+    const r = await api("PATCH", `/api/print/ads/${editing.id}`, { ...rest, paper: papers[0], rev: editing.rev });
     setBusy(false);
     setError(r.error ?? "");
     if (!r.error) {
@@ -133,6 +132,8 @@ export default function PrintAds() {
       .catch(() => ({ error: "network" }));
   };
   async function upload(ad: PrintAd, file: File) {
+    const pic = /^image\/(png|jpeg)$/.test(file.type) ? await openPicture(file) : null;
+    if (pic && printTooSmall(ad.size, pic.w, pic.h)) return setError("adBlurry");
     setBusy(true);
     setSending(ad.id);
     const r = await sendFile(ad.id, ad.rev, file);
@@ -175,7 +176,7 @@ export default function PrintAds() {
             </label>
             <label className="grid gap-1">
               {t.paper}
-              <select className={inputCls} value={form.papers[0]} onChange={(e) => setPapers([e.target.value], { [e.target.value]: form.prices[form.papers[0]] ?? "" })}>
+              <select className={inputCls} value={form.papers[0]} onChange={(e) => setPapers([e.target.value])}>
                 {PRINT_PAPERS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -243,10 +244,6 @@ export default function PrintAds() {
               </select>
               <span className="text-xs text-secondary">{t.positionHint}</span>
             </label>
-            <label className="grid gap-1">
-              {t.price}
-              <input className={inputCls} inputMode="decimal" value={form.prices[form.papers[0] ?? ""] ?? ""} onChange={(e) => setForm({ ...form, prices: { [form.papers[0] ?? ""]: e.target.value } })} />
-            </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.colour} onChange={(e) => setForm({ ...form, colour: e.target.checked })} />
               {t.colour}
@@ -287,7 +284,6 @@ export default function PrintAds() {
                   <span className="text-secondary">
                     {printPaper(a.paper)?.name} · {a.size} · {a.colour ? t.colour : t.bw}
                     {a.position && a.position !== "any" && <> · <b>{t.positions[a.position]}</b></>}
-                    {a.price != null && ` · ${a.price.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { style: "currency", currency: "CAD" })}`}
                   </span>
                   {a.dates.map((d) => {
                     const at = a.places[d];

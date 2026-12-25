@@ -42,6 +42,9 @@ export interface PublishRow {
   at: string;
 }
 
+/** The app's own picture goes to a site as a second ad, under the campaign's id with this ending. */
+const APP_AD = "--app";
+
 const PAPERS = SURFACES.filter((s) => s.kind === "web").map((s) => s.id as PaperId);
 
 export function configuredSites(): Partial<Record<PaperId, Site>> {
@@ -110,7 +113,7 @@ export async function publishStatus(campaignId: string): Promise<PublishRow[]> {
  */
 export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
   const sites = configuredSites();
-  const route = `/alto/v1/hub/ads/${c.id}`;
+  const route = `/alto/v1/hub/ads/${c.id}`, appRoute = route + APP_AD;
   const web = c.slots.map((s) => WEB_SIDEBAR[s]).filter(Boolean);
   const app = c.surfaces.includes("app") ? c.slots.map((s) => APP_SIDEBAR[s]).filter(Boolean) : [];
 
@@ -127,17 +130,24 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
   if (c.creative.type === "image" && c.creative.file) {
     image = await readFile("uploads", c.creative.file);
   }
+  const own = c.creative.app, appImage = own ? await readFile("uploads", own.file) : null;
 
   await Promise.all(
     (Object.entries(sites) as [PaperId, Site][]).map(async ([paper, site]) => {
       const webHere = c.surfaces.includes(paper) ? web : [];
+      // Targeted ads need the article being read; the app does not say which yet.
+      const appHere = targeted ? [] : app;
+      const remove = async () => {
+        await call(site, "DELETE", route);
+        if (own) await call(site, "DELETE", appRoute);
+      };
       try {
         if (targeted && (c.articles?.length ?? 0) && !(c.categories?.length ?? 0) && !postsOn(paper).length) {
-          await call(site, "DELETE", route);
+          await remove();
           return await record(c.id, paper, "skipped", "None of the chosen articles is published on this paper.");
         }
-        if (!webHere.length && !(targeted ? [] : app).length) {
-          await call(site, "DELETE", route);
+        if (!webHere.length && !appHere.length) {
+          await remove();
           return await record(c.id, paper, "removed", "Not booked on this paper.");
         }
         if (c.creative.type === "tag") {
@@ -145,24 +155,26 @@ export async function publishCampaign(c: Campaign): Promise<PublishRow[]> {
           await call(site, "DELETE", route);
           return await record(c.id, paper, "skipped", "Ad tags are not published to WordPress; image ads only.");
         }
-        if (!image) return await record(c.id, paper, "error", "The campaign has no image file.");
-        const body = JSON.stringify({
-          image_base64: image.toString("base64"),
-          image_sha256: crypto.createHash("sha256").update(image).digest("hex"),
-          filename: c.creative.file,
+        if (!image || (own && !appImage)) return await record(c.id, paper, "error", "The campaign has no image file.");
+        const body = (bytes: Buffer, filename: string | null, webIn: string[], appIn: string[]) => JSON.stringify({
+          image_base64: bytes.toString("base64"),
+          image_sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+          filename,
           link: c.linkUrl,
           alt: c.name,
           start: c.start,
           end: c.end,
-          web: webHere,
-          // Targeted ads need the article being read; the app does not say which yet.
-          app: targeted ? [] : app,
+          web: webIn,
+          app: appIn,
           categories: c.categories ?? [],
           posts: postsOn(paper),
           targeted,
           sponsor,
         });
-        await call(site, "PUT", route, body);
+        if (own && appImage) {
+          await (webHere.length ? call(site, "PUT", route, body(image, c.creative.file, webHere, [])) : call(site, "DELETE", route));
+          await (appHere.length ? call(site, "PUT", appRoute, body(appImage, own.file, [], appHere)) : call(site, "DELETE", appRoute));
+        } else await call(site, "PUT", route, body(image, c.creative.file, webHere, appHere));
         const where = [webHere.length ? `website (${webHere.join(", ")})` : "", app.length ? `app (${app.join(", ")})` : ""]
           .filter(Boolean)
           .join(" + ");
@@ -184,6 +196,7 @@ export async function unpublishCampaign(campaignId: string) {
     (Object.entries(sites) as [PaperId, Site][]).map(async ([paper, site]) => {
       try {
         await call(site, "DELETE", route);
+        await call(site, "DELETE", route + APP_AD); // answers yes when there is none
       } catch (e) {
         failures.push(`${paper}: ${e instanceof Error ? e.message : e}`);
       }
@@ -236,7 +249,7 @@ export async function syncStats(days = 90): Promise<SyncResult> {
         const rows = (JSON.parse(text) as { rows?: SiteRow[] }).rows ?? [];
         for (const r of rows) {
           if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day) || !Number.isFinite(r.n)) continue;
-          add(r.campaign, r.audience === "app" ? "app" : paper, r.day, r.kind, r.n);
+          add(r.campaign.endsWith(APP_AD) ? r.campaign.slice(0, -APP_AD.length) : r.campaign, r.audience === "app" ? "app" : paper, r.day, r.kind, r.n);
         }
         report.push({ site: paper, ok: true, rows: rows.length, message: "" });
       } catch (e) {

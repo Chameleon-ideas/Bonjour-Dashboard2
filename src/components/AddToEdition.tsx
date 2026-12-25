@@ -15,13 +15,13 @@ const T = {
   fr: {
     addArticle: "+ Ajouter un article", addAd: "+ Ajouter une annonce", close: "Fermer", add: "Ajouter", loading: "Chargement…",
     artHint: "Articles approuvés qui ne sont pas encore dans cette édition.", noArt: "Aucun autre article approuvé.", otherPaper: "autre journal",
-    newAd: "Réserver une nouvelle annonce", adHint: "Réservez une nouvelle annonce, ou repassez-en une déjà réservée dans ce journal. Son prix ne change pas : corrigez-le dans Annonces imprimées au besoin.", noAd: "Aucune autre annonce réservée dans ce journal.", runs: (d: string) => `dernière parution le ${d}`,
+    newAd: "Réserver une nouvelle annonce", adHint: "Réservez une nouvelle annonce, ou repassez-en une déjà réservée dans ce journal.", noAd: "Aucune autre annonce réservée dans ce journal.", runs: (d: string) => `dernière parution le ${d}`,
     onlySales: "Seuls l'admin et les ventes réservent des annonces.",
   },
   en: {
     addArticle: "+ Add an article", addAd: "+ Add an ad", close: "Close", add: "Add", loading: "Loading…",
     artHint: "Approved articles that are not in this edition yet.", noArt: "No other approved article.", otherPaper: "another newspaper",
-    newAd: "Book a new ad", adHint: "Book a new ad, or run one already booked in this newspaper again. The booked ad's price stays the same: change it in Print ads if needed.", noAd: "No other ad booked in this newspaper.", runs: (d: string) => `last date ${d}`,
+    newAd: "Book a new ad", adHint: "Book a new ad, or run one already booked in this newspaper again.", noAd: "No other ad booked in this newspaper.", runs: (d: string) => `last date ${d}`,
     onlySales: "Only the Admin and ad sales book ads.",
   },
 };

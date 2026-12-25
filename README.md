@@ -73,7 +73,7 @@ Edition dates, deadlines and the time articles go online are the **publishing ru
 
 Everyone lands on **Home** (`/home`): what is waiting for them (articles to correct or approve; next
 issues; print ads without their file; campaigns to renew) and their usual first action. Every screen has the same left
-menu, built for the role by `navFor` in `src/lib/nav.ts` (`src/components/Sidebar.tsx`; the static figures page draws it
+menu, built for the role by `navFor` in `src/lib/nav.ts` (`src/components/Sidebar.tsx`; the screens of an entry are tabs, `HubTabs.tsx`; the static figures page draws it
 from `/api/staff/me`). An issue's pages open full screen at `/print/<id>/pages` (`public/pages.html`), with ← back to
 the issue.
 

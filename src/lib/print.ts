@@ -33,6 +33,16 @@ export const AD_SIZES: Record<string, [number, number][]> = {
 };
 export const AD_SIZE_NAMES = Object.keys(AD_SIZES);
 
+/** Under 150 dots per inch a picture prints blurry. One ad column is 1 in wide, an agate line 5.04 pt. */
+export const PRINT_DPI = 150;
+/** The pixels a picture needs to be sharp at this size, or null when this one has enough. */
+export function printTooSmall(size: string, w: number, h: number) {
+  const s = AD_SIZES[size]?.[0];
+  if (!s) return null;
+  const need = { w: Math.ceil(s[0] * PRINT_DPI), h: Math.ceil(((s[1] * 5.04) / 72) * PRINT_DPI) };
+  return w >= need.w || h >= need.h ? null : need;
+}
+
 /** Who plans issues, and who books print ads. */
 export const PLANNERS: Role[] = ["editor", "owner"];
 /** Who lays out the pages. */

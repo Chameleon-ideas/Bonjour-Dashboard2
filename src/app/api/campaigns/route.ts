@@ -12,12 +12,13 @@ export async function POST(req: Request) {
       throw new InputError("form");
     }
     const s = (k: string) => String(f.get(k) ?? "");
-    const file = f.get("file");
-    let upload: { bytes: Buffer; mime: string } | undefined;
-    if (file instanceof File && file.size > 0) {
+    const upload = async (k: string) => {
+      const file = f.get(k);
+      if (!(file instanceof File) || !file.size) return undefined;
       if (file.size > MAX_UPLOAD) throw new InputError("fileSize");
-      upload = { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type };
-    }
+      return { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type };
+    };
+    const appFile = await upload("appFile"); // the app's own picture, if it has one
     const id = await createCampaign({
       advertiserId: s("advertiserId"),
       name: s("name"),
@@ -29,7 +30,8 @@ export async function POST(req: Request) {
       width: Number(s("width")),
       height: Number(s("height")),
       tag: s("tag"),
-      file: upload,
+      file: await upload("file"),
+      app: appFile && { ...appFile, width: Number(s("appWidth")), height: Number(s("appHeight")) },
       linkUrl: s("linkUrl"),
       price: s("price"),
     });

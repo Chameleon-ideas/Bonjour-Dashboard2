@@ -58,7 +58,6 @@ const fr = {
   },
   campaign: {
     title: "Campagne", creative: "Visuel", where: "Où", slots: "Emplacements", period: "Diffusion", link: "Lien de destination",
-    price: "Prix total (CAD, avant taxes)", priceNote: "Facultatif. Visible par l'équipe seulement, jamais dans les rapports.",
     report: "Voir le rapport", deleteNote: "Retire la campagne et ses statistiques du Centre. Les données sont conservées.", totals: "Depuis le début",
     tagPreview: "Balise publicitaire (non affichée dans le prototype)",
     wp: "Publication WordPress", wpNone: "Aucun site web n'est encore connecté : rien n'est publié en ligne.",
@@ -190,7 +189,6 @@ const en: Dict = {
   },
   campaign: {
     title: "Campaign", creative: "Creative", where: "Where", slots: "Slots", period: "Runs", link: "Destination link",
-    price: "Total price (CAD, before tax)", priceNote: "Optional. Seen by the team only, never in reports.",
     report: "View report", deleteNote: "Removes the campaign and its statistics from the Hub. The data is kept.", totals: "To date",
     tagPreview: "Ad tag (not rendered in the prototype)",
     wp: "WordPress publishing", wpNone: "No website is connected yet: nothing is published online.",

@@ -56,7 +56,8 @@ export interface Campaign {
   slots: string[];
   start: string; // ISO date
   end: string;
-  creative: { type: "image" | "tag"; width: number; height: number; tag: string | null; file: string | null };
+  /** `app`: the app's own picture, when it is not the website's. */
+  creative: { type: "image" | "tag"; width: number; height: number; tag: string | null; file: string | null; app?: { file: string; width: number; height: number } };
   linkUrl: string;
   /** What the advertiser pays for the whole campaign, CAD before tax. null = not entered. Team only. */
   price: number | null;

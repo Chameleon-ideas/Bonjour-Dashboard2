@@ -27,7 +27,7 @@ const T = {
     missing: "Annonces imprimées sans fichier", missingHint: "L'espace est réservé, le fichier manque.",
     ending: "Campagnes à renouveler", ends: "se termine le",
     all: "Tout voir", loading: "Chargement…",
-    noIssueYet: "Approuvés pour l'impression, sans édition", noIssueYetHint: "Créez leur édition d'un clic dans Impression → Numéros.",
+    noIssueYet: "Approuvés pour l'impression, sans édition", noIssueYetHint: "Créez leur édition d'un clic dans Impression → Éditions.",
   },
   en: {
     hello: "Hello", intro: "Here is what is waiting for you.", nothing: "Nothing waiting.", toPublish: "To publish", toPublishHint: "Approved, but not published online yet.", seePages: "See the pages", sent: "sent to the printer",

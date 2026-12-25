@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { advertiserName, slotName, statusOf, SURFACES, totalsOf, type Campaign, type SurfaceId } from "@/lib/data";
-import { errText, fmtDate, fmtMoney, fmtNum, fmtPct } from "@/lib/i18n";
+import { errText, fmtDate, fmtNum, fmtPct } from "@/lib/i18n";
 import { CATEGORIES } from "@/lib/newsroom";
 import { api, useHub } from "@/lib/store";
 import { btnGhost, btnPrimary, Card, Chip, DeleteButton, inputCls, PageTitle, StatusText, useData, Where } from "@/components/ui";
@@ -25,7 +25,7 @@ export default function CampaignPage() {
     );
   }
   // Keyed so the edit form resets when the saved record changes.
-  return <CampaignView key={JSON.stringify([c.name, c.start, c.end, c.linkUrl, c.price, c.surfaces, c.slots, c.categories, c.articles, c.sponsor])} c={c} />;
+  return <CampaignView key={JSON.stringify([c.name, c.start, c.end, c.linkUrl, c.surfaces, c.slots, c.categories, c.articles, c.sponsor])} c={c} />;
 }
 
 function CampaignView({ c }: { c: Campaign }) {
@@ -38,7 +38,6 @@ function CampaignView({ c }: { c: Campaign }) {
   const [start, setStart] = useState(c.start);
   const [end, setEnd] = useState(c.end);
   const [linkUrl, setLinkUrl] = useState(c.linkUrl);
-  const [price, setPrice] = useState(c.price === null ? "" : String(c.price));
   const [surfaces, setSurfaces] = useState<SurfaceId[]>(c.surfaces);
   const [slotIds, setSlotIds] = useState<string[]>(c.slots);
   const [cats, setCats] = useState<string[]>(c.categories);
@@ -75,7 +74,7 @@ function CampaignView({ c }: { c: Campaign }) {
       const k = slots.find((s) => s.id === x)?.kind;
       return (k === "web" && hasWeb) || (k === "app" && hasApp);
     });
-    const r = await api("PATCH", `/api/campaigns/${c.id}`, { name, start, end, linkUrl, price, surfaces, slots: keep, categories: cats, articles: arts, sponsor: sponsor && (cats.length > 0 || arts.length > 0) });
+    const r = await api("PATCH", `/api/campaigns/${c.id}`, { name, start, end, linkUrl, surfaces, slots: keep, categories: cats, articles: arts, sponsor: sponsor && (cats.length > 0 || arts.length > 0) });
     setBusy(false);
     if (r.error) return setError(r.error);
     setEditing(false);
@@ -131,10 +130,6 @@ function CampaignView({ c }: { c: Campaign }) {
                   <dt className="text-secondary">{t.campaign.link}</dt>
                   <dd className="mt-1 break-all">{c.linkUrl || "—"}</dd>
                 </div>
-                <div>
-                  <dt className="text-secondary">{t.campaign.price}</dt>
-                  <dd className="tabular mt-1">{c.price === null ? "—" : fmtMoney(c.price, lang)}</dd>
-                </div>
                 <div className="sm:col-span-2">
                   <dt className="text-secondary">{t.campaign.target}</dt>
                   <dd className="mt-1">
@@ -171,11 +166,6 @@ function CampaignView({ c }: { c: Campaign }) {
                 <label className="block text-sm">
                   <span className="font-semibold">{t.place.link}</span>
                   <input type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} className={`mt-1.5 ${inputCls}`} />
-                </label>
-                <label className="block text-sm">
-                  <span className="font-semibold">{t.campaign.price}</span>
-                  <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className={`mt-1.5 ${inputCls}`} />
-                  <span className="mt-1 block text-xs text-secondary">{t.campaign.priceNote}</span>
                 </label>
               </div>
               <div>
@@ -303,6 +293,15 @@ function CampaignView({ c }: { c: Campaign }) {
               >
                 {c.creative.width} × {c.creative.height}
               </div>
+            )}
+            {c.creative.app && (
+              <>
+                <h3 className="mt-4 text-sm font-semibold">
+                  {t.placements.app} · {c.creative.app.width} × {c.creative.app.height}
+                </h3>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/creatives/${c.creative.app.file}`} alt="" className="mt-2 max-w-full rounded border border-rule" />
+              </>
             )}
           </Card>
           <Card>

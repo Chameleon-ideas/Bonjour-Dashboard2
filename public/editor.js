@@ -763,7 +763,7 @@ window.BOEditor = (() => {
       return `<div class="in-h"><p class="in-k">Ad · locked to its booked size</p><h3>${esc(a.name)}</h3><p class="in-s">${a.size} · ${a.colour ? "colour" : "black & white"}</p></div>
         <div class="in-sec"><p class="in-t">Booking</p><div class="row2"><span>Size</span><b>${i.w} col × ${X.inch(i.h)} in</b></div><div class="row2"><span>Ink</span><b>${a.colour ? "Colour" : "B&W"}</b></div><div class="row2"><span>File</span><b>${{ ok: "Ready", rgb: "Converted RGB → CMYK", colourfile: "Converted to grayscale", size: "Wrong size · flagged", missing: "Missing", awaiting: "Not received yet" }[a.file] || "—"}</b></div>
         ${a.colour && !pg.colour ? '<p class="warnline">Colour ad on a black & white page. Move it to a plate page (1, 6, 7 or 12).</p>' : ""}</div>
-        ${shapes.length > 1 ? `<div class="in-sec"><p class="in-t">Shape (same price)</p><div class="seg sm">${shapes.map(([w, h], k) => `<button data-a="shape=${k}" ${w === i.w && h === i.h ? 'aria-pressed="true"' : ""}>${w} col × ${X.inch(h)}″</button>`).join("")}</div></div>` : ""}
+        ${shapes.length > 1 ? `<div class="in-sec"><p class="in-t">Shape (same size)</p><div class="seg sm">${shapes.map(([w, h], k) => `<button data-a="shape=${k}" ${w === i.w && h === i.h ? 'aria-pressed="true"' : ""}>${w} col × ${X.inch(h)}″</button>`).join("")}</div></div>` : ""}
         <div class="in-sec"><p class="in-t">Move to page</p><select data-a="adpage"><option value="">Choose a page…</option>${D.pages.filter(p => p.n !== pg.n).map(p => `<option value="${p.n}">Page ${p.n}${p.colour ? " (colour)" : ""}</option>`).join("")}</select></div>
         <div class="in-act"><button class="mini" data-a="inbox">Take off the page</button></div>`;
     }

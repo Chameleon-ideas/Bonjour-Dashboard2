@@ -623,11 +623,14 @@ export default function ArticlePage() {
               {papersField}
               <div id="f-channels" className="space-y-2">
                 <p className="font-medium">{t.channels}</p>
-                {([["web", t.channel.web], ["app", t.channel.app], ["print", t.channel.print]] as const).map(([c, label]) => (
-                  <label key={c} className="flex items-center gap-2">
-                    <input type="checkbox" name={c} disabled={!plan} checked={a.channels.includes(c)} onChange={() => toggle(c)} /> {label}
-                  </label>
-                ))}
+                {/* Website and app on one line, print under them */}
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  {([["web", t.channel.web], ["app", t.channel.app], ["print", t.channel.print]] as const).map(([c, label]) => (
+                    <label key={c} className={`flex items-center gap-2 ${c === "print" ? "w-full" : ""}`}>
+                      <input type="checkbox" name={c} disabled={!plan} checked={a.channels.includes(c)} onChange={() => toggle(c)} /> {label}
+                    </label>
+                  ))}
+                </div>
                 {/* The edition fills in by itself once a place is ticked; one line, to change if needed */}
                 {(online || inPrint) && a.papers.length > 0 && (
                   <div id="f-planned">

@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { currentHref, navFor } from "@/lib/nav";
+import { currentNav, navFor } from "@/lib/nav";
 import type { Person } from "@/lib/newsroom";
 import { NEWS_TEXT } from "@/lib/newsroomText";
 import { api } from "@/lib/store";
 
-/** The Hub's menu: the same on every screen, showing only what this person's role may open. */
+/** The Hub's menu: the same on every screen, showing only what this person's role may open. Its screens are tabs (HubTabs). */
 export function Sidebar({ me, lang, setLang }: { me: Person | null; lang: "fr" | "en"; setLang: (l: "fr" | "en") => void }) {
   const path = usePathname();
   const nt = NEWS_TEXT[lang];
-  const sections = me ? navFor(me, lang) : [];
-  const on = currentHref(sections, path);
+  const items = me ? navFor(me, lang) : [];
+  const on = currentNav(items, path)?.item;
   const cls = (active: boolean) =>
-    `flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-[14.5px] transition-colors lg:py-[7px] ${
+    `flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-[14.5px] transition-colors lg:py-2.5 ${
       active ? "bg-paper font-semibold text-brand" : "text-[#d9e4de] hover:bg-mint/10 hover:text-paper"
     }`;
 
@@ -27,25 +27,25 @@ export function Sidebar({ me, lang, setLang }: { me: Person | null; lang: "fr" |
       </Link>
 
       <nav aria-label="Menu" className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-0 lg:w-auto lg:flex-col lg:gap-0.5 lg:overflow-visible">
-        {sections.map((s, i) => (
-          <div key={i} className="flex gap-1 lg:flex-col lg:gap-0.5">
-            {s.title && <p className="mx-3 mb-1 mt-3 hidden text-[11px] uppercase tracking-[0.08em] text-mint/80 lg:block">{s.title}</p>}
-            {s.items.map((n) =>
-              n.external ? (
-                // A plain link: "/" is the static figures page, outside the Next.js app.
-                <a key={n.href} href={n.href} aria-current={on === n.href ? "page" : undefined} className={cls(on === n.href)}>
-                  <span aria-hidden className="hidden h-1.5 w-1.5 rounded-full bg-current opacity-55 lg:block" />
-                  {n.label}
-                </a>
-              ) : (
-                <Link key={n.href} href={n.href} aria-current={on === n.href ? "page" : undefined} className={cls(on === n.href)}>
-                  <span aria-hidden className="hidden h-1.5 w-1.5 rounded-full bg-current opacity-55 lg:block" />
-                  {n.label}
-                </Link>
-              ),
-            )}
-          </div>
-        ))}
+        {items.map((n) => {
+          const inside = (
+            <>
+              <span aria-hidden className="hidden h-1.5 w-1.5 rounded-full bg-current opacity-55 lg:block" />
+              {n.label}
+            </>
+          );
+          const active = n === on;
+          // The figures page is static, outside the Next.js app: a plain link
+          return n.external ? (
+            <a key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cls(active)}>
+              {inside}
+            </a>
+          ) : (
+            <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cls(active)}>
+              {inside}
+            </Link>
+          );
+        })}
       </nav>
 
       <div className="text-[12.5px] lg:mt-auto lg:border-t lg:border-mint/25 lg:pt-4">

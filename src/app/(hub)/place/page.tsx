@@ -4,16 +4,18 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SizePicture } from "@/components/SizePicture";
 import { longDay, perr, pt, today } from "@/components/printUi";
+import { AdPicture, useFitted } from "@/components/AdPicture";
 import { btnPrimary, Card, Chip, inputCls, PageTitle, Spinner, useData } from "@/components/ui";
 import { addDays, slotName, SURFACES, type Slot, type SurfaceId } from "@/lib/data";
+import { MAX_ORIGINAL, openPicture, PICTURE_TYPES, type FitMode, type Picture } from "@/lib/fitPicture";
 import { errText } from "@/lib/i18n";
-import { AD_POSITIONS, AD_SIZE_NAMES, adArea, printPaper, type AdPosition, type Issue } from "@/lib/print";
+import { AD_POSITIONS, AD_SIZE_NAMES, adArea, printPaper, printTooSmall, type AdPosition, type Issue } from "@/lib/print";
 import { deadlinesOf, DEFAULT_RULES, editionName, numberOf, ruleOf, sharedEditions } from "@/lib/rules";
 import { api, useHub } from "@/lib/store";
 import { useRules } from "@/lib/useRules";
 
 // One form for every ad, in the order of an article: who, where (newspapers, then website / app / printed newspaper),
-// the ad itself, when, price. Only what the ticked places need is shown. Online it makes a campaign, in print one
+// the ad itself (a picture for each place, adjusted to its space), when. Only what the ticked places need is shown. Online it makes a campaign, in print one
 // booking per newspaper: the same records as before, listed under All ads and Print ads.
 
 const T = {
@@ -25,9 +27,10 @@ const T = {
     ad: "L'annonce", onlineAd: "Pour le site et l'app", printAd: "Pour l'impression",
     printFile: "PDF, JPG ou PNG de bonne qualité, 4 Mo au plus. Vous pouvez l'ajouter plus tard.", sameFile: "Une petite image du web serait floue une fois imprimée.",
     codeNoApp: "L'app accepte seulement des images. Pour coller le code d'une agence, décochez App mobile.",
+    tooHeavy: "Image trop lourde : 10 Mo au plus.", badPicture: "Une image ne convient pas à son emplacement. Voyez le message sous l'image.",
+    blurry: (w: number, h: number) => `Image trop petite pour ce format : elle serait floue une fois imprimée. Il faut au moins ${w} pixels de large ou ${h} de haut, ou un PDF.`,
     link: "Site ouvert par un clic", slotWeb: "Emplacement sur le site", slotApp: "Emplacement dans l'app",
     when: "Quand", online: "En ligne", printed: "Dans le journal", change: "Changer", done: "Terminé", more: "Autres éditions…", pick: "Cochez une ou plusieurs éditions.", none: "Choisissez une édition.", late: "date limite passée",
-    price: "Prix (CAD, avant taxes)", optional: "Facultatif", priceOnline: "En ligne, au total", priceEach: "Imprimé, par journal et pour toutes ses éditions", differ: "Un prix différent par journal", same: "Le même prix partout",
     extra: "Nom et notes", name: "Nom de la campagne en ligne", notes: "Notes pour l'équipe (imprimé)",
     book: "Réserver l'annonce", busy: "Réservation…", days: (a: string, b: string) => `du ${a} au ${b}`,
     needWho: "Indiquez l'annonceur.", needWhere: "Cochez où publier l'annonce.", needPaper: "Choisissez au moins un journal.", needPrintPaper: "Choisissez au moins un journal imprimé.", needDate: "Choisissez une édition.", needDays: "Vérifiez les dates en ligne.",
@@ -43,9 +46,10 @@ const T = {
     ad: "The ad", onlineAd: "For the website and app", printAd: "For print",
     printFile: "A good quality PDF, JPG or PNG, up to 4 MB. You can add it later.", sameFile: "A small web picture would be blurry once printed.",
     codeNoApp: "The app accepts pictures only. To paste code from an ad agency, untick Mobile app.",
+    tooHeavy: "Picture too heavy: 10 MB at most.", badPicture: "A picture doesn't suit its place. See the message under the picture.",
+    blurry: (w: number, h: number) => `Picture too small for this size: it would be blurry once printed. It needs at least ${w} pixels across or ${h} down, or a PDF.`,
     link: "Website it opens when clicked", slotWeb: "Place on the website", slotApp: "Place in the app",
     when: "When", online: "Online", printed: "In the newspaper", change: "Change", done: "Done", more: "More editions…", pick: "Tick one or more editions.", none: "Choose an edition.", late: "past the deadline",
-    price: "Price (CAD, before tax)", optional: "Optional", priceOnline: "Online, in total", priceEach: "Print, per newspaper for all its editions", differ: "A different price for each newspaper", same: "The same price everywhere",
     extra: "Name and notes", name: "Online campaign name", notes: "Notes for the team (print)",
     book: "Book the ad", busy: "Booking…", days: (a: string, b: string) => `${a} to ${b}`,
     needWho: "Enter the advertiser.", needWhere: "Tick where to publish the ad.", needPaper: "Choose at least one newspaper.", needPrintPaper: "Choose at least one printed newspaper.", needDate: "Choose an edition.", needDays: "Check the online dates.",
@@ -69,8 +73,8 @@ const isCode = (tag: string) => /<[a-z]/i.test(tag);
 const MAX_PRINT_FILE = 4 * 1024 * 1024; // as MAX_AD_FILE on the server
 const PRINT_TYPES = ".pdf,.jpg,.jpeg,.png,.tif,.tiff";
 const fileCls = "text-sm file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-solid file:border-ink file:bg-transparent file:px-3 file:py-1.5 file:text-xs file:font-semibold";
-const money = (v: string) => v.trim().replace(/\s/g, "").replace(",", ".");
 type Place = "web" | "app" | "print";
+type Online = "web" | "app";
 
 export default function PlaceAd() {
   const { t: h, lang, refresh } = useHub();
@@ -84,20 +88,19 @@ export default function PlaceAd() {
   const [on, setOn] = useState<Place[]>([]);
   const [code, setCode] = useState(false);
   const [tag, setTag] = useState("");
-  const [img, setImg] = useState<{ file: File; url: string; w: number; h: number } | null>(null);
+  const [pics, setPics] = useState<Record<Online, Picture | null>>({ web: null, app: null }); // one each; a missing one borrows the other
+  const [modes, setModes] = useState<Record<Online, FitMode>>({ web: "whole", app: "whole" });
+  const [picErr, setPicErr] = useState<Record<Online, string>>({ web: "", app: "" });
   const [link, setLink] = useState("");
-  const [slotOf, setSlotOf] = useState({ web: "", app: "" }); // chosen by hand; otherwise the smallest one the ad fits
+  const [slotOf, setSlotOf] = useState({ web: "", app: "" }); // chosen by hand; otherwise the closest to the ad
   const [start, setStart] = useState(addDays(hubToday, 1));
   const [end, setEnd] = useState(addDays(hubToday, 30));
-  const [printFile, setPrintFile] = useState<File | null>(null);
+  const [printFile, setPrintFile] = useState<{ file: File; dim: { w: number; h: number } | null } | null>(null);
   const [size, setSize] = useState("1/4 page");
   const [position, setPosition] = useState<AdPosition>("any");
   const [colour, setColour] = useState(false);
   const [picked, setPicked] = useState<string[] | null>(null); // editions chosen by hand; otherwise the next one open
   const [picking, setPicking] = useState(false);
-  const [price, setPrice] = useState("");
-  const [each, setEach] = useState("");
-  const [own, setOwn] = useState<Record<string, string> | null>(null); // one price per newspaper
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -110,14 +113,12 @@ export default function PlaceAd() {
     void api<{ issues: Issue[] }>("GET", "/api/print/issues").then((r) => !r.error && setIssues(r.issues));
     // From an edition (?book=paper~date, &back=1 to return to it) or from Print ads (?on=print)
     const q = new URLSearchParams(window.location.search), m = /^([a-z]+)~(\d{4}-\d{2}-\d{2})$/.exec(q.get("book") ?? "");
-    /* eslint-disable react-hooks/set-state-in-effect */
     if (m && printPaper(m[1])) {
       setPapers([m[1] as SurfaceId]);
       setPicked([m[2]]);
       if (q.get("back")) back.current = `${m[1]}-${m[2]}`;
     }
     if (m || q.get("on") === "print") setOn(["print"]);
-    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   const web = on.includes("web"), app = on.includes("app"), print = on.includes("print"), online = web || app;
@@ -126,14 +127,36 @@ export default function PlaceAd() {
   const known = advertisers.find((a) => a.name.trim().toLowerCase() === who.trim().toLowerCase());
 
   // Online: the ad's size, and where it goes
-  const dim = useMemo(() => (useCode ? sizeFromTag(tag) : img ? { w: img.w, h: img.h } : null), [useCode, tag, img]);
+  const srcOf = (kind: Online) => pics[kind] ?? (on.includes(kind === "web" ? "app" : "web") ? pics[kind === "web" ? "app" : "web"] : null);
+  const dim = useMemo(() => (useCode ? sizeFromTag(tag) : null), [useCode, tag]);
   const fits = (s: Slot) => !dim || (dim.w <= s.width && dim.h <= s.height);
   const slotFor = (kind: "web" | "app") => {
     const all = slots.filter((s) => s.kind === kind), byHand = all.find((s) => s.id === slotOf[kind]);
-    return byHand ?? (dim ? all.filter(fits).sort((a, b) => a.width * a.height - b.width * b.height)[0] : undefined) ?? all[0];
+    if (byHand) return byHand;
+    if (dim) return all.filter(fits).sort((a, b) => a.width * a.height - b.width * b.height)[0] ?? all[0];
+    // The space of the picture's own size, or else of the nearest shape
+    const pic = useCode ? null : pics[kind];
+    const off = (s: Slot) => (s.width === pic!.w && s.height === pic!.h ? -1 : Math.abs(Math.log((s.width * pic!.h) / (s.height * pic!.w))));
+    return pic ? [...all].sort((a, b) => off(a) - off(b))[0] : all[0];
   };
   const places = (["web", "app"] as const).filter((k) => on.includes(k)).map((kind) => ({ kind, slot: slotFor(kind) }));
   const misfit = dim ? places.find((x) => x.slot && !fits(x.slot)) : undefined;
+  const webOut = useFitted(web && !useCode ? srcOf("web") : null, slotFor("web"), modes.web);
+  const appOut = useFitted(app ? srcOf("app") : null, slotFor("app"), modes.app);
+  const outs = [web && webOut, app && appOut].filter((x) => x !== false);
+  const blurry = printFile?.dim ? printTooSmall(size, printFile.dim.w, printFile.dim.h) : null;
+  const slotSelect = (kind: Online, slot: Slot | undefined) => (
+    <label className="grid gap-1">
+      {kind === "web" ? t.slotWeb : t.slotApp}
+      <select className={inputCls} value={slot?.id ?? ""} onChange={(e) => setSlotOf({ ...slotOf, [kind]: e.target.value })}>
+        {slots.filter((s) => s.kind === kind).map((s) => (
+          <option key={s.id} value={s.id}>
+            {slotName(s, lang)} · {s.width} × {s.height}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   // In print: the editions, from the publishing rules, plus those created on a day of their own
   const sent = (d: string) => issues.some((i) => i.date === d && printed.includes(i.paper) && i.released);
@@ -145,18 +168,16 @@ export default function PlaceAd() {
   const flipDate = (d: string) => setPicked(dates.includes(d) ? dates.filter((x) => x !== d) : [...dates, d]);
   const nearby = [...new Set([...editions.slice(0, 6), ...dates])].sort();
 
-  function onPicture(f: File | undefined) {
+  async function onPicture(kind: Online, f: File | undefined) {
     if (!f) return;
     setError("");
-    if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type)) return setError(errText(h, "fileType"));
-    if (f.size > 2 * 1024 * 1024) return setError(errText(h, "fileSize"));
-    const url = URL.createObjectURL(f), i = new Image();
-    i.onload = () => setImg({ file: f, url, w: i.naturalWidth, h: i.naturalHeight });
-    i.onerror = () => {
-      URL.revokeObjectURL(url);
-      setError(errText(h, "fileType"));
-    };
-    i.src = url;
+    const bad = !PICTURE_TYPES.includes(f.type) ? "fileType" : f.size > MAX_ORIGINAL ? "tooHeavy" : "";
+    const pic = bad ? null : await openPicture(f);
+    setPicErr((x) => ({ ...x, [kind]: bad === "tooHeavy" ? t.tooHeavy : pic ? "" : errText(h, "fileType") }));
+    if (pic) setPics((x) => ({ ...x, [kind]: pic }));
+  }
+  async function onPrintFile(f: File | undefined) {
+    setPrintFile(f ? { file: f, dim: /^image\/(png|jpeg)$/.test(f.type) ? await openPicture(f) : null } : null);
   }
 
   /** What is missing, in the order of the form; "" when it can be booked. */
@@ -166,13 +187,16 @@ export default function PlaceAd() {
     if (web && !papers.length) return t.needPaper;
     if (print && !printed.length) return t.needPrintPaper;
     if (online && !half) {
-      if (!dim) return errText(h, !useCode ? "file" : !tag.trim() ? "tag" : isCode(tag) ? "tagSize" : "notTag");
+      if (!useCode && !(web && srcOf("web")) && !(app && srcOf("app"))) return errText(h, "file");
+      if (!useCode && outs.some((x) => !x || typeof x === "string")) return t.badPicture;
+      if (useCode && !dim) return errText(h, !tag.trim() ? "tag" : isCode(tag) ? "tagSize" : "notTag");
       if (useCode && !isCode(tag)) return errText(h, "notTag");
       if (misfit) return h.errors.noFit;
       if (!start || !end || end < start) return t.needDays;
     }
     if (print && !dates.length) return t.needDate;
-    if (print && printFile && printFile.size > MAX_PRINT_FILE) return perr(lang, "adFileSize");
+    if (print && printFile && printFile.file.size > MAX_PRINT_FILE) return perr(lang, "adFileSize");
+    if (print && blurry) return t.blurry(blurry.w, blurry.h);
     return "";
   }
 
@@ -194,24 +218,31 @@ export default function PlaceAd() {
       f.set("advertiserId", advertiser!.id);
       f.set("name", name.trim() || `${advertiser!.name} · ${longDay(start, lang)}`);
       f.set("linkUrl", link.trim() && !/^https?:\/\//i.test(link.trim()) ? `https://${link.trim()}` : link.trim());
-      f.set("price", money(price));
       f.set("creativeType", useCode ? "tag" : "image");
-      f.set("width", String(dim!.w));
-      f.set("height", String(dim!.h));
+      // The main picture is the website's (the app's when it is alone); the app's own travels beside it
+      const ready = outs.filter((x) => !!x && typeof x === "object");
+      const main = useCode ? dim! : ready[0];
+      f.set("width", String(main.w));
+      f.set("height", String(main.h));
       f.set("start", start);
       f.set("end", end);
       if (web) papers.forEach((x) => f.append("surfaces", x));
       if (app) f.append("surfaces", "app");
       places.forEach((x) => f.append("slots", x.slot.id));
       if (useCode) f.set("tag", tag);
-      else f.set("file", img!.file);
+      else f.set("file", ready[0].file);
+      if (ready[1]) {
+        f.set("appFile", ready[1].file);
+        f.set("appWidth", String(ready[1].w));
+        f.set("appHeight", String(ready[1].h));
+      }
       const r = await api<{ id: string }>("POST", "/api/campaigns", f);
       if (r.error) return stop(errText(h, r.error));
       campaign = r.id;
     }
     let fileFailed = false;
     if (print) {
-      const r = await api<{ ids: string[] }>("POST", "/api/print/ads", { advertiser: advertiser!.name, papers: printed.map((x) => ({ paper: x, price: money(own ? (own[x] ?? "") : each) })), dates, size, position, colour, notes });
+      const r = await api<{ ids: string[] }>("POST", "/api/print/ads", { advertiser: advertiser!.name, papers: printed.map((x) => ({ paper: x })), dates, size, position, colour, notes });
       if (r.error) {
         setHalf(campaign ?? null);
         return stop(perr(lang, r.error) + (campaign ? ` ${t.half}` : ""));
@@ -220,7 +251,7 @@ export default function PlaceAd() {
       if (printFile)
         for (const id of r.ids) {
           const body = new FormData();
-          body.set("file", printFile);
+          body.set("file", printFile.file);
           body.set("rev", "1");
           fileFailed = !(await fetch(`/api/print/ads/${id}/file`, { method: "POST", body }).then((x) => x.ok).catch(() => false)) || fileFailed;
         }
@@ -289,11 +320,14 @@ export default function PlaceAd() {
 
           <div id="f-where" className="space-y-2">
             <p className={label}>{t.where}</p>
-            {(["web", "app", "print"] as const).map((c) => (
-              <label key={c} className="flex items-center gap-2">
-                <input type="checkbox" name={c} disabled={!!half} checked={on.includes(c)} onChange={(e) => setOn((x) => (e.target.checked ? [...x, c] : x.filter((y) => y !== c)))} /> {t[c]}
-              </label>
-            ))}
+            {/* Website and app on one line, print under them */}
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              {(["web", "app", "print"] as const).map((c) => (
+                <label key={c} className={`flex items-center gap-2 ${c === "print" ? "w-full" : ""}`}>
+                  <input type="checkbox" name={c} disabled={!!half} checked={on.includes(c)} onChange={(e) => setOn((x) => (e.target.checked ? [...x, c] : x.filter((y) => y !== c)))} /> {t[c]}
+                </label>
+              ))}
+            </div>
             {print && papers.length > printed.length && <p className="text-xs text-secondary">{t.noPrint(SURFACES.filter((s) => papers.includes(s.id) && !printPaper(s.id)).map((s) => s.name).join(", "))}</p>}
           </div>
 
@@ -309,14 +343,13 @@ export default function PlaceAd() {
                       <textarea value={tag} onChange={(e) => setTag(e.target.value)} placeholder={h.place.tagPlaceholder} aria-label={h.place.tagPlaceholder} rows={3} spellCheck={false} className="w-full rounded-lg bg-ink p-3 font-mono text-xs text-[#a3d793] placeholder:text-faint" />
                     </>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-4">
-                      <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), onPicture(e.dataTransfer.files?.[0]))} className="flex min-w-56 cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed border-chip px-5 py-4 text-center hover:border-ink">
-                        <span className="rounded-full bg-ink px-4 py-2 font-semibold text-paper">{h.place.chooseImage}</span>
-                        <span className="text-xs text-secondary">{img ? img.file.name : h.place.dropHint}</span>
-                        <input type="file" name="picture" accept="image/png,image/jpeg,image/gif,image/webp" className="sr-only" onChange={(e) => { onPicture(e.target.files?.[0]); e.target.value = ""; }} />
-                      </label>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {img && <img src={img.url} alt="" className="max-h-24 max-w-full rounded border border-rule" />}
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      {places.map(({ kind, slot }) => (
+                        <div key={kind} className="space-y-2">
+                          {slotSelect(kind, slot)}
+                          {slot && <AdPicture name={kind} src={srcOf(kind)} own={!!pics[kind]} space={slot} out={kind === "web" ? webOut : appOut} mode={modes[kind]} lang={lang} error={picErr[kind]} onPick={(f) => void onPicture(kind, f)} onMode={(m) => setModes({ ...modes, [kind]: m })} />}
+                        </div>
+                      ))}
                     </div>
                   )}
                   {app ? (
@@ -326,29 +359,18 @@ export default function PlaceAd() {
                       {code ? h.place.useImage : h.place.haveCode}
                     </button>
                   )}
-                  {dim && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {places.map(({ kind, slot }) => (
-                        <label key={kind} className="grid gap-1">
-                          {kind === "web" ? t.slotWeb : t.slotApp}
-                          <select className={inputCls} value={slot?.id ?? ""} onChange={(e) => setSlotOf({ ...slotOf, [kind]: e.target.value })}>
-                            {slots.filter((s) => s.kind === kind).map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {slotName(s, lang)} · {s.width} × {s.height}
-                              </option>
-                            ))}
-                          </select>
-                          {slot && !fits(slot) ? (
-                            <span className="text-xs text-warn">
-                              {h.place.fitBad(slotName(slot, lang))} ({dim.w} × {dim.h}). {!slots.some((s) => s.kind === kind && fits(s)) && h.place.noSuggestion}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-good">✓ {dim.w} × {dim.h}</span>
-                          )}
-                        </label>
-                      ))}
+                  {useCode && dim && places.map(({ kind, slot }) => (
+                    <div key={kind} className="grid gap-1">
+                      {slotSelect(kind, slot)}
+                      {slot && !fits(slot) ? (
+                        <span className="text-xs text-warn">
+                          {h.place.fitBad(slotName(slot, lang))} ({dim.w} × {dim.h}). {!slots.some((s) => s.kind === kind && fits(s)) && h.place.noSuggestion}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-good">✓ {dim.w} × {dim.h}</span>
+                      )}
                     </div>
-                  )}
+                  ))}
                   <label className="grid gap-1">
                     {t.link}
                     <input className={inputCls} inputMode="url" placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} />
@@ -359,7 +381,8 @@ export default function PlaceAd() {
                 <div className="space-y-3">
                   <p className={label}>{t.printAd}</p>
                   <label className="grid gap-1">
-                    <input type="file" name="printFile" aria-label={t.printAd} className={fileCls} accept={PRINT_TYPES} onChange={(e) => setPrintFile(e.target.files?.[0] ?? null)} />
+                    <input type="file" name="printFile" aria-label={t.printAd} className={fileCls} accept={PRINT_TYPES} onChange={(e) => void onPrintFile(e.target.files?.[0])} />
+                    {blurry && <span role="alert" className="text-xs text-warn">{t.blurry(blurry.w, blurry.h)}</span>}
                     <span className="text-xs text-secondary">
                       {t.printFile} {online && t.sameFile}
                     </span>
@@ -447,40 +470,7 @@ export default function PlaceAd() {
           )}
 
           {on.length > 0 && (
-            <div id="f-price" className="space-y-3 border-t border-rule pt-5">
-              <p className="text-base font-semibold">
-                {t.price} <span className="text-sm font-normal text-secondary">· {t.optional}</span>
-              </p>
-              <div className="grid items-start gap-3 sm:grid-cols-2">
-                {online && !half && (
-                  <label className="grid gap-1">
-                    {t.priceOnline}
-                    <input className={inputCls} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
-                  </label>
-                )}
-                {print && (
-                  <div className="grid gap-2">
-                    {own ? (
-                      printed.map((x) => (
-                        <label key={x} className="flex items-center gap-3">
-                          <span className="w-32 shrink-0">{printPaper(x)?.name}</span>
-                          <input className={inputCls} inputMode="decimal" value={own[x] ?? ""} onChange={(e) => setOwn({ ...own, [x]: e.target.value })} />
-                        </label>
-                      ))
-                    ) : (
-                      <label className="grid gap-1">
-                        {t.priceEach}
-                        <input className={inputCls} inputMode="decimal" value={each} onChange={(e) => setEach(e.target.value)} />
-                      </label>
-                    )}
-                    {printed.length > 1 && (
-                      <button type="button" className="justify-self-start text-xs underline" onClick={() => setOwn(own ? null : Object.fromEntries(printed.map((x) => [x, each])))}>
-                        {own ? t.same : t.differ}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+            <div id="f-extra" className="border-t border-rule pt-5">
               <details>
                 <summary className="cursor-pointer text-secondary">{t.extra}</summary>
                 <div className="mt-3 grid gap-3">

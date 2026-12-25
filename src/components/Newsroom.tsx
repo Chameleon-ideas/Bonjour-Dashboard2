@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { btnPrimary, Card, inputCls } from "@/components/ui";
 import type { Lang } from "@/lib/i18n";
 import type { Person, Stage } from "@/lib/newsroom";
+import { HubTabs } from "@/components/HubTabs";
 import { Sidebar } from "@/components/Sidebar";
 import { NEWS_TEXT } from "@/lib/newsroomText";
 import { api } from "@/lib/store";
@@ -118,7 +119,7 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="hub min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <Sidebar me={me ?? null} lang={lang} setLang={choose} />
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-9 lg:pt-7">
+      <main className="w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-9 lg:pt-7">
         {failed ? (
           <p className="py-16 text-center">
             {t.errors.network}{" "}
@@ -132,6 +133,7 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
           <SignIn lang={lang} onDone={setMe} />
         ) : (
           <Ctx.Provider key={me.id} value={{ me, lang, t, err: (c) => t.errors[c] ?? t.errors.server }}>
+            <HubTabs me={me} lang={lang} />
             {children}
           </Ctx.Provider>
         )}
