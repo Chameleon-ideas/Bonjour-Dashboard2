@@ -625,25 +625,23 @@ export default function ArticlePage() {
                 {/* The edition fills in by itself once a place is ticked; one line, to change if needed */}
                 {(online || inPrint) && a.papers.length > 0 && (
                   <div id="f-planned">
-                    <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} webOnly={online && !inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: "" })} />
+                    <EditionPicker rules={rules} planned={a.planned} papers={a.papers} print={inPrint} webOnly={online && !inPrint} lang={lang} disabled={!plan} onDate={(planned) => set({ planned, webDate: inPrint && a.webDate && a.webDate <= today() ? a.webDate : "" })} />
                   </div>
                 )}
                 {a.planned && online && (
                   <div id="when" className="space-y-1.5 rounded-lg bg-panel px-3 py-2 text-xs">
                     {online && <p>{onlineDate(a) > today() ? t.whenOnline(longDay(onlineDate(a), lang), clock(rules.webTime, lang)) : t.whenNow}</p>}
-                    {/* The website follows the edition; another day is the exception */}
-                    {online && inPrint && plan && (a.webDate && a.webDate !== a.planned ? (
-                      <>
-                        <input type="date" aria-label={t.webOther} value={a.webDate} onChange={(e) => set({ webDate: e.target.value })} className={inputCls} />
-                        <button type="button" className="underline" onClick={() => set({ webDate: "" })}>
+                    {/* Online with the edition, or right away: never a calendar */}
+                    {inPrint && plan && a.planned > today() && (
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t.whenWeb}>
+                        <Chip on={onlineDate(a) === a.planned} onClick={() => set({ webDate: "" })}>
                           {t.webSame}
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" className="underline" onClick={() => set({ webDate: a.planned === today() ? shiftDate(today(), 1) : today() })}>
-                        {t.webOther}
-                      </button>
-                    ))}
+                        </Chip>
+                        <Chip on={onlineDate(a) <= today()} onClick={() => set({ webDate: today() })}>
+                          {t.webNow}
+                        </Chip>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -819,7 +817,6 @@ const withChannels = (a: Article, channels: Channel[]): Partial<Article> => {
 /** "Which edition?": the next editions from the publishing rules, by number, then a list of the later ones, and one short line saying where that leads for the article's papers. */
 function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled, onDate }: { rules: Rules; planned: string; papers: PaperId[]; print: boolean; webOnly: boolean; lang: "fr" | "en"; disabled: boolean; onDate: (date: string) => void }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
-  const [other, setOther] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let live = true;
@@ -845,10 +842,12 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
   // The next dates, for as long as each of its papers has come out at least once (at least three)
   const days: string[] = [];
   for (let d = soonest(today()); !noPaper && days.length < 6 && (days.length < 3 || pool.some((p) => coming(p, today()) > days.at(-1)!)); d = soonest(shiftDate(d, 1))) days.push(d);
+  // No printed paper, so no edition: the coming week, and the weeks after in the list
+  if (noPaper) for (let k = 0; k < 7; k++) days.push(shiftDate(today(), k));
   if (chosen && !days.includes(chosen)) days.push(chosen);
   days.sort();
   // The later editions, about six months of them: real dates only, so nobody guesses in a calendar
-  const later: string[] = [];
+  const later: string[] = noPaper ? Array.from({ length: 53 }, (_, k) => shiftDate(today(), k + 7)) : [];
   if (!noPaper) {
     const end = shiftDate(today(), 190);
     for (let d = soonest(today()); d <= end; d = soonest(shiftDate(d, 1))) later.push(d);
@@ -925,23 +924,18 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
         {days.map((d) => {
           const what = about(d), [top, under] = withPaper.length === 1 && what ? [what, longDay(d, lang)] : [longDay(d, lang), what];
           return (
-            <button key={d} type="button" data-date={d} disabled={disabled} aria-pressed={d === chosen} onClick={() => (setOther(false), onDate(d))} className={`rounded-xl border px-3.5 py-1.5 text-left text-sm disabled:cursor-not-allowed ${d === chosen ? "border-ink bg-ink text-paper" : "border-chip bg-paper text-ink hover:border-secondary disabled:opacity-40"}`}>
+            <button key={d} type="button" data-date={d} disabled={disabled} aria-pressed={d === chosen} onClick={() => onDate(d)} className={`rounded-xl border px-3.5 py-1.5 text-left text-sm disabled:cursor-not-allowed ${d === chosen ? "border-ink bg-ink text-paper" : "border-chip bg-paper text-ink hover:border-secondary disabled:opacity-40"}`}>
               <span className="block font-semibold">{top}</span>
               {under && <span className="block text-xs opacity-80">{under}</span>}
             </button>
           );
         })}
-        {!disabled && anyDay && !days.includes(today()) && <Chip on={false} onClick={() => (setOther(false), onDate(today()))}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
-        {!disabled && webOnly && !noPaper && !other && (
-          <button type="button" onClick={() => setOther(true)} className="px-1 text-xs font-semibold underline">
-            {fr ? "Un autre jour, sur le site seulement…" : "Another day, on the website only…"}
-          </button>
-        )}
+        {!disabled && anyDay && !days.includes(today()) && <Chip on={false} onClick={() => onDate(today())}>{fr ? "Aujourd'hui" : "Today"}</Chip>}
       </div>
       {!disabled && later.some((d) => !days.includes(d)) && (
-        <select aria-label={fr ? "Autres éditions" : "More editions"} value="" onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`}>
+        <select aria-label={noPaper ? (fr ? "Autres jours" : "More days") : fr ? "Autres éditions" : "More editions"} value="" onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`}>
           <option value="" disabled>
-            {fr ? "Autres éditions…" : "More editions…"}
+            {noPaper ? (fr ? "Autres jours…" : "More days…") : fr ? "Autres éditions…" : "More editions…"}
           </option>
           {later.filter((d) => !days.includes(d)).map((d) => (
             <option key={d} value={d}>
@@ -950,8 +944,7 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
           ))}
         </select>
       )}
-      {(noPaper || (other && webOnly)) && !disabled && <input min={today()} type="date" aria-label={fr ? "Autre date" : "Another date"} value={planned} onChange={(e) => onDate(e.target.value)} className={`font-normal ${inputCls}`} />}
-      {!anyDay && !print && !disabled && <p className="text-xs text-secondary">{fr ? "Ce sont les jours où vos journaux paraissent. Pour un article sur le site seulement, cochez Site web : un autre jour devient possible." : "These are the days your newspapers come out. For an article on the website only, tick Website: another day becomes possible."}</p>}
+      {!anyDay && !print && !disabled && <p className="text-xs text-secondary">{fr ? "Ce sont les jours où vos journaux paraissent." : "These are the days your newspapers come out."}</p>}
       {webOnly && !noPaper && chosen && !withPaper.some((p) => isEditionDay(ruleOf(rules, p), chosen)) && withPaper.length > 0 && (
         <p className="text-xs text-secondary">
           {fr ? `Aucun journal ne paraît ce jour-là : l'article va en ligne seulement. Prochaine parution : ${longDay(soonest(chosen), lang)}.` : `No newspaper comes out that day: the article only goes online. Next newspaper: ${longDay(soonest(chosen), lang)}.`}
@@ -985,7 +978,7 @@ function EditionPicker({ rules, planned, papers, print, webOnly, lang, disabled,
             <p className="text-warn">
               ✕ {list(late)} : {fr ? "trop tard, déjà envoyé à l'imprimeur" : "too late, already sent to the printer"}
               {!disabled && (
-                <button type="button" onClick={() => (setOther(false), onDate(next))} className="ml-1 font-semibold underline">
+                <button type="button" onClick={() => onDate(next)} className="ml-1 font-semibold underline">
                   {fr ? `Choisir le ${longDay(next, lang)}` : `Use ${longDay(next, lang)}`}
                 </button>
               )}

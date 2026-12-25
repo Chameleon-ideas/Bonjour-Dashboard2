@@ -45,7 +45,8 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
      its text and photos.
    - The next open edition is filled in by itself, on one line: "Edition 2 · Thu, Dec 31 · **Change**". One date for print and
-     online. Too late for it: click the date offered. **Put it online another day** is the exception.
+     online. Too late for it: click the date offered. Online: **Same day as the edition** or **As soon as approved**.
+     There is no calendar: only edition dates are offered (for Bonjour Ontario alone, which has no edition, the coming days).
    - On an edition's page, **+ Add an article** and **+ Add an ad** (a new one, or one already booked) gather everything there.
    - If no edition can take it, it waits at the top of **Editions**: one click puts it in the next open edition, or
      creates the edition for its date.
