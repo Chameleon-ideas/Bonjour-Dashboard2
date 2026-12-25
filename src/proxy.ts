@@ -31,7 +31,7 @@ function areaOf(path: string): Area | null {
   if (under(path, ["/api/reports"])) return "dashboard";
   if (
     under(path, ["/advertisers", "/campaigns", "/inventory", "/outbox", "/place", "/placements", "/reports"]) ||
-    under(path, ["/api/admanager", "/api/ads", "/api/advertisers", "/api/campaigns", "/api/emails", "/api/hub", "/api/simulate", "/api/slots", "/api/stats"])
+    under(path, ["/api/admanager", "/api/ads", "/api/advertisers", "/api/campaigns", "/api/emails", "/api/hub", "/api/slots", "/api/stats"])
   ) {
     return "ads";
   }

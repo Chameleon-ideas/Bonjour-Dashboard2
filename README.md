@@ -45,7 +45,6 @@ from daily impression and click rows in the database.
 | `GET /api/serve?surface=regional&slot=sidebar` | Which ad runs in that slot today: stand-in for "book once, run everywhere" |
 | `POST /api/track` `{campaignId, surface, type}` | Count one impression or click, per campaign and surface only, no device ID |
 | `POST /api/report-links` | Secure link to one campaign-month, expires in 30 days; opens at `/r/<token>` with no login |
-| `POST /api/simulate` | Demo: adds a burst of today's traffic to running campaigns |
 
 
 ## Sign-in and roles

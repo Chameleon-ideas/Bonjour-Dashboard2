@@ -8,7 +8,6 @@ import {
   mondayOf,
   monthRange,
   revenue,
-  statusOf,
   SURFACE_IDS,
   todayIso,
   type Advertiser,
@@ -547,23 +546,6 @@ export async function track(campaignId: string, surfaceId: string, kind: "impres
   const c = await find("campaigns", campaignId);
   if (!c?.surfaces.includes(surfaceId)) throw new InputError("notFound");
   await count(campaignId, surfaceId, todayIso(), kind === "impression" ? 1 : 0, kind === "click" ? 1 : 0);
-}
-
-/** Demo only: add a burst of today's traffic to every running campaign. */
-export async function simulateTraffic() {
-  const { today, campaigns } = await hubData();
-  const jobs: Promise<void>[] = [];
-  let added = 0;
-  for (const c of campaigns) {
-    if (!["live", "renewSoon"].includes(statusOf(c, today))) continue;
-    for (const s of c.surfaces) {
-      const imp = 200 + Math.floor(Math.random() * 600);
-      jobs.push(count(c.id, s, today, imp, Math.round(imp * (0.008 + Math.random() * 0.01))));
-      added += imp;
-    }
-  }
-  await Promise.all(jobs);
-  return added;
 }
 
 // ---------- secure report links ----------

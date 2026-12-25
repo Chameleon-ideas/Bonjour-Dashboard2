@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AdCard, type AdItem, type AdPlace } from "@/components/AdCard";
 import { advertiserName, statusOf, SURFACES, type Campaign, type Status } from "@/lib/data";
-import { fmtNum } from "@/lib/i18n";
 import type { PrintAd } from "@/lib/print";
 import { api, useHub, type Scope } from "@/lib/store";
 import { btnPrimary, Card, Chip, PageTitle, useData } from "@/components/ui";
@@ -29,7 +28,7 @@ function groupPrint(ads: PrintAd[]) {
 }
 
 export default function Overview() {
-  const { t, lang, scope, setScope, refresh } = useHub();
+  const { t, lang, scope, setScope } = useHub();
   const { today, campaigns, advertisers, slots } = useData();
   const o = t.overview;
   const [group, setGroup] = useState<Group | null>(null);
@@ -43,7 +42,6 @@ export default function Overview() {
       live = false;
     };
   }, []);
-  const [sim, setSim] = useState<string | null>(null);
 
   const online = (c: Campaign): AdItem => {
     const { type, file, app } = c.creative, advertiser = advertiserName(advertisers, c.advertiserId);
@@ -101,14 +99,6 @@ export default function Overview() {
         .sort((a, b) => (g === "ended" ? b.end.localeCompare(a.end) : Number(!!b.print?.fileMissing) - Number(!!a.print?.fileMissing) || (g === "booked" ? a.start.localeCompare(b.start) : a.end.localeCompare(b.end)))),
     }))
     .filter((x) => x.list.length);
-
-  async function simulate() {
-    const r = await api<{ impressions: number }>("POST", "/api/simulate");
-    if (!r.error) {
-      setSim(o.simulated(fmtNum(r.impressions, lang)));
-      await refresh();
-    }
-  }
 
   return (
     <>
@@ -184,10 +174,6 @@ export default function Overview() {
           </a>
         </p>
         <SiteCounts />
-        <button onClick={simulate} className="mt-1 text-xs text-secondary underline">
-          {o.simulate}
-        </button>
-        {sim && <p className="mt-1 text-xs">{sim}</p>}
       </div>
     </>
   );
