@@ -1,4 +1,5 @@
 import "server-only";
+import { captionOf, textBlocks } from "@/lib/articleText";
 import { SURFACES, type PaperId } from "@/lib/data";
 import { onlineDate, publishedTo, type Article, type Release } from "@/lib/newsroom";
 import { ontarioToday } from "@/lib/print";
@@ -112,39 +113,12 @@ async function uploadPhotos(site: Site, a: Article, known: Record<string, number
   return { ids, urls };
 }
 
-/** A subheading, as on the printed page (`kinds` in public/typeset.js): a short line on its own inside the story,
- * without a sentence's end, with a paragraph under it. Lines of a list (one after the other) are not. */
-function isSubhead(lines: string[], k: number) {
-  const row = (x: string | undefined) => !!x && x.length <= 100 && !/[.!?…]$/.test(x);
-  const x = lines[k];
-  if (k === 0 || k + 1 >= lines.length || (row(x) && (row(lines[k - 1]) || row(lines[k + 1])))) return false;
-  return x.length <= 70 && x.split(/\s+/).length <= 9 && !/[.,;:!?…»"”)]$/.test(x);
-}
-
 /** The post's HTML. The first paragraph is the writer's name: that is how the
  * papers' own posts carry a byline, and how the app finds it. */
 function content(a: Article, urls: Record<string, string>) {
-  const groups = a.body.split(/\n\s*\n/).map((p) => p.split("\n").map((x) => x.trim()).filter(Boolean)).filter((g) => g.length);
-  const lines = groups.flat();
-  let k = 0;
-  const paras = groups.flatMap((g) => {
-    const out: string[] = [];
-    let run: string[] = [];
-    const flush = () => {
-      if (run.length) out.push(`<p>${run.map(esc).join("<br>")}</p>`);
-      run = [];
-    };
-    for (const x of g) {
-      if (isSubhead(lines, k++)) {
-        flush();
-        out.push(`<h3>${esc(x)}</h3>`);
-      } else run.push(x);
-    }
-    flush();
-    return out;
-  });
+  const paras = textBlocks(a.body).map((b) => (b.sub ? `<h3>${esc(b.text)}</h3>` : `<p>${b.lines.map(esc).join("<br>")}</p>`));
   const extra = a.media.slice(1).filter((m) => urls[m.file]).map((m) => {
-    const cap = [m.caption, m.credit].filter(Boolean).join(" · ");
+    const cap = captionOf(m);
     return `<figure class="wp-block-image"><img src="${esc(urls[m.file])}" alt="${esc(m.caption)}">${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>`;
   });
   return [`<p>${esc(a.authorName)}</p>`, ...paras, ...extra].join("\n");

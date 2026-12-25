@@ -52,15 +52,11 @@ function Picture({ x, y, w, h }: Box) {
   );
 }
 
-/** The newspapers' homepage, at the measures of the real one on a computer (they all share one design; measured on
- *  Bonjour Ontario's). The header's ad is on every page; the two others are in the homepage's right column. */
-function WebPage({ slot, w, h, paper, ...ad }: { slot: string; w: number; h: number; paper?: SurfaceId; url?: string; text: string; sub: string }) {
-  const first = { x: 1138, y: 365, w: 419, h: 349 }, second = { ...first, y: 732 }, low = { ...first, y: 1101 };
-  const box = slot === "sidebar" ? low : slot === "inArticle" ? first : { x: 632 + (728 - w) / 2, y: 58 + (90 - h) / 2, w, h };
-  const H = slot === "sidebar" ? 1500 : 900;
+/** The top of every page of the newspapers' websites: 1326 of the page's pixels across, 237 down. */
+function Header({ paper }: { paper?: SurfaceId }) {
   const date = new Date().toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return (
-    <svg viewBox={`270 0 1326 ${H}`} className="block w-full rounded-lg border border-rule bg-white" aria-hidden="true" data-slot={slot}>
+    <>
       <rect x="270" width="1326" height="40" fill="#000" />
       <text x="1577" y="25" textAnchor="end" fontSize="13" fill="#fff" fontWeight="600">{date}</text>
       <rect x="270" y="40" width="1326" height="197" fill="#f8f7f7" />
@@ -70,6 +66,24 @@ function WebPage({ slot, w, h, paper, ...ad }: { slot: string; w: number; h: num
       {[190, 200, 210].map((y, k) => <rect key={y} x="309" y={y} width={k === 2 ? 20 : 32} height="3" fill="#14130f" />)}
       {MENU.map(([x, name]) => <text key={name} x={x} y="206" fontSize="12" fontWeight="600" fill="#14130f">{name}</text>)}
       <circle cx="1585" cy="201" r="6" fill="none" stroke="#14130f" strokeWidth="2" />
+    </>
+  );
+}
+export const SiteHeader = ({ paper }: { paper?: SurfaceId }) => (
+  <svg viewBox="270 0 1326 237" className="block w-full" aria-hidden="true">
+    <Header paper={paper} />
+  </svg>
+);
+
+/** The newspapers' homepage, at the measures of the real one on a computer (they all share one design; measured on
+ *  Bonjour Ontario's). The header's ad is on every page; the two others are in the homepage's right column. */
+function WebPage({ slot, w, h, paper, ...ad }: { slot: string; w: number; h: number; paper?: SurfaceId; url?: string; text: string; sub: string }) {
+  const first = { x: 1138, y: 365, w: 419, h: 349 }, second = { ...first, y: 732 }, low = { ...first, y: 1101 };
+  const box = slot === "sidebar" ? low : slot === "inArticle" ? first : { x: 632 + (728 - w) / 2, y: 58 + (90 - h) / 2, w, h };
+  const H = slot === "sidebar" ? 1500 : 900;
+  return (
+    <svg viewBox={`270 0 1326 ${H}`} className="block w-full rounded-lg border border-rule bg-white" aria-hidden="true" data-slot={slot}>
+      <Header paper={paper} />
       <text x="357" y="328" fontSize="30" fontWeight="700" fontFamily={SERIF} fill="#14130f">Actualités</text>
       <rect x="357" y="365" width="371" height="460" rx="4" fill="#161616" />
       <Picture x={727} y={365} w={391} h={460} />

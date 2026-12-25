@@ -58,6 +58,8 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    the PDF, send it to the printing company, then **Mark as sent** there (or in Articles → **Publish**) (the Hub does not send the file; it warns if pages are not approved). The pages are then
    locked (nobody can save changes) until an editor presses **Reopen**.
 
+**See the preview**, at the top of an article, shows it on the website, in the app and in the newspaper's style before it is out.
+
 **Writing an article (writers)**
 - Changes save on their own a few seconds after you stop typing ("Saved at …" in the bar at the bottom). Leaving by a
   link in the Hub saves first; closing or reloading the tab with unsaved changes asks first.

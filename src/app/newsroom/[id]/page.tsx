@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDocx, type WordText } from "@/lib/docx";
 import { changeCount, diffWords, type Part } from "@/lib/diff";
+import { ArticlePreview } from "@/components/ArticlePreview";
 import { Follow } from "@/components/Follow";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
@@ -360,6 +361,9 @@ export default function ArticlePage() {
         <h1 className="font-display text-3xl">{a.title || t.untitled}</h1>
         <StageTag stage={a.stage} />
         <span className="text-sm text-secondary">{a.authorName}</span>
+        <span className="ml-auto">
+          <ArticlePreview a={a} lang={lang} />
+        </span>
       </div>
       {notice && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink bg-panel px-4 py-3 text-sm font-semibold">
