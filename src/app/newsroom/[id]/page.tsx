@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDocx, type WordText } from "@/lib/docx";
 import { changeCount, diffWords, type Part } from "@/lib/diff";
+import { Follow } from "@/components/Follow";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
@@ -574,7 +575,7 @@ export default function ArticlePage() {
           </div>
         </Card>
 
-        <div className="space-y-4 text-sm">
+        <Follow className="space-y-4 text-sm">
 
           {(releases.length > 0 || a.heldBack) && (
             <Card className="space-y-2">
@@ -709,7 +710,7 @@ export default function ArticlePage() {
               ))}
             </ul>
           </Card>
-        </div>
+        </Follow>
       </div>
       {(open || error || confirming || movesFor(me, a).length > 0 || canDiscard(me, a)) && (
         <div className="sticky bottom-3 z-20 mt-4 rounded-xl border border-rule bg-paper px-5 py-3 text-sm shadow-[0_4px_20px_rgba(0,0,0,0.12)]">
