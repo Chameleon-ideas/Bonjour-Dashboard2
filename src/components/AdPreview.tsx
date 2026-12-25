@@ -24,10 +24,11 @@ function Lines({ x, y, w, n, gap = 16, s = 6 }: { x: number; y: number; w: numbe
 /** The ad's space: its picture, or a box saying what goes there. */
 function Space({ box: b, url, text, sub, font, grey }: { box: Box; url?: string; text: string; sub: string; font: number; grey?: boolean }) {
   const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-  return url ? (
+  const [broken, setBroken] = useState<string>();
+  return url && url !== broken ? (
     <g data-ad="picture">
       <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#fff" stroke="#9a978f" strokeWidth={font / 12} />
-      <image href={url} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" style={grey ? { filter: "grayscale(1)" } : undefined} />
+      <image href={url} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="xMidYMid meet" onError={() => setBroken(url)} style={grey ? { filter: "grayscale(1)" } : undefined} />
     </g>
   ) : (
     <g data-ad="empty">
@@ -77,12 +78,12 @@ export const SiteHeader = ({ paper }: { paper?: SurfaceId }) => (
 
 /** The newspapers' homepage, at the measures of the real one on a computer (they all share one design; measured on
  *  Bonjour Ontario's). The header's ad is on every page; the two others are in the homepage's right column. */
-function WebPage({ slot, w, h, paper, ...ad }: { slot: string; w: number; h: number; paper?: SurfaceId; url?: string; text: string; sub: string }) {
+export function WebPage({ slot, w, h, paper, close, ...ad }: { slot: string; w: number; h: number; paper?: SurfaceId; /** Only the part of the page around the ad. */ close?: boolean; url?: string; text: string; sub: string }) {
   const first = { x: 1138, y: 365, w: 419, h: 349 }, second = { ...first, y: 732 }, low = { ...first, y: 1101 };
   const box = slot === "sidebar" ? low : slot === "inArticle" ? first : { x: 632 + (728 - w) / 2, y: 58 + (90 - h) / 2, w, h };
   const H = slot === "sidebar" ? 1500 : 900;
   return (
-    <svg viewBox={`270 0 1326 ${H}`} className="block w-full rounded-lg border border-rule bg-white" aria-hidden="true" data-slot={slot}>
+    <svg viewBox={close ? `270 ${slot === "sidebar" ? 950 : slot === "inArticle" ? 200 : 0} 1326 640` : `270 0 1326 ${H}`} className="block w-full rounded-lg border border-rule bg-white" aria-hidden="true" data-slot={slot}>
       <Header paper={paper} />
       <text x="357" y="328" fontSize="30" fontWeight="700" fontFamily={SERIF} fill="#14130f">Actualités</text>
       <rect x="357" y="365" width="371" height="460" rx="4" fill="#161616" />
@@ -105,10 +106,10 @@ function WebPage({ slot, w, h, paper, ...ad }: { slot: string; w: number; h: num
 }
 
 /** An article in the app: its two ads are there, one above the text and one after it (none on the app's home screen). */
-function Phone({ slot, w, h, ...ad }: { slot: string; w: number; h: number; url?: string; text: string; sub: string }) {
+export function Phone({ slot, w, h, ...ad }: { slot: string; w: number; h: number; url?: string; text: string; sub: string }) {
   const end = slot === "appArticle", x = (360 - w) / 2;
   return (
-    <svg viewBox="-8 -8 376 656" className="mx-auto block w-44" aria-hidden="true" data-slot={slot}>
+    <svg viewBox="-8 -8 376 656" className="mx-auto block w-full max-w-44" aria-hidden="true" data-slot={slot}>
       <rect x="-6" y="-6" width="372" height="652" rx="34" fill="#14130f" />
       <rect width="360" height="640" rx="28" fill="#fff" />
       <rect x="130" y="10" width="100" height="16" rx="8" fill="#14130f" />
@@ -128,7 +129,7 @@ function Phone({ slot, w, h, ...ad }: { slot: string; w: number; h: number; url?
 }
 
 /** The page: 10 ad columns by 200 agate lines on 11 × 15 in, as the page editor lays it out. */
-function PaperPage({ size, position, paper, ...ad }: { size: string; position: AdPosition; paper?: SurfaceId; url?: string; text: string; sub: string; grey: boolean }) {
+export function PaperPage({ size, position, paper, ...ad }: { size: string; position: AdPosition; paper?: SurfaceId; url?: string; text: string; sub: string; grey: boolean }) {
   const [c, l] = AD_SIZES[size]?.[0] ?? [0, 0], w = c * 100, h = l * 7, box = { x: 50, y: 1450 - h, w, h };
   const front = position === "front", top = front ? 210 : 100, cols = [0, 1, 2, 3, 4];
   return (

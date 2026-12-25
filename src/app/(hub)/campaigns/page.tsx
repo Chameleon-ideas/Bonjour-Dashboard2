@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AdCard, type AdItem } from "@/components/AdCard";
+import { AdCard, type AdItem, type AdPlace } from "@/components/AdCard";
 import { advertiserName, statusOf, SURFACES, type Campaign, type Status } from "@/lib/data";
 import { fmtNum } from "@/lib/i18n";
 import type { PrintAd } from "@/lib/print";
@@ -30,7 +30,7 @@ function groupPrint(ads: PrintAd[]) {
 
 export default function Overview() {
   const { t, lang, scope, setScope, refresh } = useHub();
-  const { today, campaigns, advertisers } = useData();
+  const { today, campaigns, advertisers, slots } = useData();
   const o = t.overview;
   const [group, setGroup] = useState<Group | null>(null);
   const [source, setSource] = useState<"all" | "online" | "print">("all");
@@ -46,16 +46,24 @@ export default function Overview() {
   const [sim, setSim] = useState<string | null>(null);
 
   const online = (c: Campaign): AdItem => {
-    const { type, file, app, width, height } = c.creative;
+    const { type, file, app } = c.creative, advertiser = advertiserName(advertisers, c.advertiserId);
+    const web = c.surfaces.some((s) => s !== "app"), phone = c.surfaces.includes("app");
+    const places = c.slots.flatMap((id): AdPlace[] => {
+      const s = slots.find((x) => x.id === id);
+      if (!s || !(s.kind === "web" ? web : phone)) return [];
+      const picture = s.kind === "app" ? (app?.file ?? file) : file;
+      return [{ kind: s.kind, slot: id, name: lang === "fr" ? s.nameFr : s.nameEn, w: s.width, h: s.height, url: picture ? `/api/creatives/${picture}` : undefined }];
+    });
     return {
       id: c.id,
       href: `/campaigns/${c.id}`,
-      advertiser: advertiserName(advertisers, c.advertiserId),
-      name: c.name,
-      on: [...(c.surfaces.some((s) => s !== "app") ? (["web"] as const) : []), ...(c.surfaces.includes("app") ? (["app"] as const) : [])],
+      advertiser,
+      // Names made by the Hub start with the advertiser's: said once is enough
+      name: c.name === advertiser || c.name.startsWith(`${advertiser} · `) ? "" : c.name,
+      on: [...(web ? (["web"] as const) : []), ...(phone ? (["app"] as const) : [])],
       surfaces: c.surfaces,
-      pictures: [file, app?.file].filter((f) => !!f).map((f) => `/api/creatives/${f}`),
-      note: `${type === "tag" ? o.agencyCode : o.noPicture} · ${width} × ${height}`,
+      places,
+      note: type === "tag" ? o.agencyCode : o.noPicture,
       start: c.start,
       end: c.end,
       status: statusOf(c, today),
@@ -63,18 +71,17 @@ export default function Overview() {
   };
   const printed = (same: PrintAd[]): AdItem => {
     const a = same[0], start = a.dates[0], end = a.dates.at(-1)!;
+    const picture = a.file && a.file.type !== "pdf" && a.file.type !== "tif";
     return {
       id: a.id,
       href: "/print/ads",
       advertiser: a.advertiser,
-      name: a.size,
+      name: "",
       on: ["print"],
       surfaces: same.map((x) => x.paper),
-      pictures: a.file && a.file.type !== "pdf" && a.file.type !== "tif" ? [`/api/print/ads/${a.id}/file`] : [],
+      places: [],
       note: a.file ? o.fileReceived(a.file.type.toUpperCase()) : "",
-      size: a.size,
-      fileMissing: !a.file && end >= today,
-      dates: a.dates,
+      print: { size: a.size, position: a.position ?? "any", colour: a.colour, url: picture ? `/api/print/ads/${a.id}/file` : undefined, fileMissing: !a.file && end >= today, dates: a.dates },
       start,
       end,
       status: end < today ? "ended" : start < today ? "live" : "booked",
@@ -85,9 +92,15 @@ export default function Overview() {
     ...campaigns.filter((c) => scope === "all" || c.surfaces.includes(scope)).map(online),
     ...groupPrint(printAds).filter((g) => scope === "all" || g.some((a) => a.paper === scope)).map(printed),
   ].filter((a) => source === "all" || a.on.includes("print") === (source === "print"));
-  const shown = ads
-    .filter((a) => (group ? GROUPS[group].includes(a.status) : a.status !== "ended"))
-    .sort((a, b) => (group === "ended" ? b.end.localeCompare(a.end) : a.end.localeCompare(b.end)));
+  // One heading per state. Within it, ads still without their picture come first, then the nearest date.
+  const sections = (group ? [group] : (["running", "booked"] as const))
+    .map((g) => ({
+      g,
+      list: ads
+        .filter((a) => GROUPS[g].includes(a.status))
+        .sort((a, b) => (g === "ended" ? b.end.localeCompare(a.end) : Number(!!b.print?.fileMissing) - Number(!!a.print?.fileMissing) || (g === "booked" ? a.start.localeCompare(b.start) : a.end.localeCompare(b.end)))),
+    }))
+    .filter((x) => x.list.length);
 
   async function simulate() {
     const r = await api<{ impressions: number }>("POST", "/api/simulate");
@@ -145,12 +158,19 @@ export default function Overview() {
           </select>
         </div>
 
-        {shown.length ? (
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {shown.map((a) => (
-              <AdCard key={`${a.on[0]}-${a.id}`} ad={a} today={today} />
-            ))}
-          </div>
+        {sections.length ? (
+          sections.map(({ g, list }) => (
+            <section key={g} aria-label={o.groups[g]} className="mt-7">
+              <h2 className="font-display text-2xl">
+                {o.groups[g]} <span className="text-secondary">({list.length})</span>
+              </h2>
+              <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {list.map((a) => (
+                  <AdCard key={`${a.on[0]}-${a.id}`} ad={a} today={today} />
+                ))}
+              </div>
+            </section>
+          ))
         ) : (
           <p className="py-14 text-center text-secondary">{o.none}</p>
         )}
