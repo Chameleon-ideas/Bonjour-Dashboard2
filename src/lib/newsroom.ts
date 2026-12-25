@@ -115,6 +115,9 @@ export type ArticleRow = Omit<Article, "body" | "notes" | "history" | "submitted
 const DESK: Role[] = ["editor", "owner"];
 /** Who publishes articles to the websites and the app, and marks print issues as sent: the desk. */
 export const PUBLISHERS: Role[] = DESK;
+/** The app reads its articles from the websites: one choice covers both, on every screen and on the server. */
+export const ONLINE: Channel[] = ["web", "app"];
+export const withApp = (list: Channel[]): Channel[] => CHANNELS.filter((c) => (c === "print" ? list.includes(c) : list.includes("web")));
 /** Where an approved article is published online. */
 export const publishedTo = (a: Pick<Article, "distributed" | "channels">): Channel[] => (a.distributed ?? a.channels).filter((c) => c !== "print");
 /** The day it goes online: its own online date when it is also printed, otherwise its publication date. */

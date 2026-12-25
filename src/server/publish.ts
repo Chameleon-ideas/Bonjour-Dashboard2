@@ -1,5 +1,5 @@
 import "server-only";
-import { isOnline, onlineDate, publishedTo, PUBLISHERS, type Article, type Channel } from "@/lib/newsroom";
+import { isOnline, onlineDate, publishedTo, PUBLISHERS, withApp, type Article, type Channel } from "@/lib/newsroom";
 import { ontarioToday, pagesDone, printPaper, type Issue } from "@/lib/print";
 import { connectedPapers, releaseArticle } from "./release";
 import { db, validId } from "./db";
@@ -78,7 +78,7 @@ export async function publishArticle(id: string, i: Record<string, unknown>) {
     if (a.stage !== "approved") throw new InputError("notApproved");
     if (i.rev !== a.rev) throw new InputError("conflict");
     const patch: Partial<Article> = {
-      distributed: want,
+      distributed: withApp(want),
       heldBack: false,
       rev: a.rev + 1,
       updatedAt: now(),

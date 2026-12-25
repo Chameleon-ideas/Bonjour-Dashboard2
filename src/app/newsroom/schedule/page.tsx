@@ -105,7 +105,7 @@ export default function Schedule() {
           {t.all}
         </Chip>
         <Chip on={channel === "web"} onClick={() => setChannel("web")}>
-          {t.channel.web}
+          {t.onlineBoth}
         </Chip>
         <Chip on={channel === "print"} onClick={() => setChannel("print")}>
           {t.channel.print}

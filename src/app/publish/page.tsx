@@ -6,7 +6,7 @@ import { useNews } from "@/components/Newsroom";
 import { longDay } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card } from "@/components/ui";
 import { SURFACES } from "@/lib/data";
-import { isOnline, type Channel, type Release } from "@/lib/newsroom";
+import { isOnline, ONLINE, type Channel, type Release } from "@/lib/newsroom";
 import { printPaper } from "@/lib/print";
 import { api } from "@/lib/store";
 
@@ -22,9 +22,9 @@ type Data = { toPublish: Row[]; published: Row[]; notOnline: Row[]; printOnly: R
 
 const T = {
   fr: {
-    title: "Diffusion", intro: "Un article est publié dès qu'il est approuvé. Ici, voyez ce qui est en ligne, changez-le ou retirez-le, et marquez les éditions imprimées comme envoyées.",
+    title: "Diffusion", intro: "Un article est publié dès qu'il est approuvé. Ici, voyez ce qui est en ligne, retirez-le ou republiez-le, et marquez les éditions imprimées comme envoyées.",
     toPublish: "À publier", published: "En ligne ou programmés", notOnline: "Pas en ligne", notOnlineHint: "Envoyés à la diffusion, mais les lecteurs ne les voient pas encore.", retry: "Réessayer", onlineOn: "En ligne le", printOnly: "Pour le journal imprimé seulement",
-    web: "Site web", app: "App", print: "Imprimé", asked: "Demandé par la rédaction", publish: "Publier", update: "Mettre à jour", unpublish: "Retirer du web et de l'app",
+    online: "Site web et app mobile", print: "Imprimé", asked: "Demandé par la rédaction", publish: "Publier sur le site et l'app", unpublish: "Retirer du web et de l'app",
     appNeedsWeb: "L'app lit les articles des sites web : cochez aussi le site.", notConnected: "site pas encore relié : rien ne partira", planned: "Parution",
     issues: "Éditions imprimées", issuesIntro: "Quand toutes les pages sont prêtes, exportez le PDF et envoyez-le vous-même à l'imprimeur. Marquez ensuite l'édition comme envoyée : ses pages sont alors verrouillées. Le Hub n'envoie pas le fichier.",
     pagesApproved: (a: number, n: number) => `${a} / ${n} pages approuvées`, notSaved: "pages pas encore enregistrées", openPages: "Voir les pages et le PDF",
@@ -34,9 +34,9 @@ const T = {
     err: { forbidden: "Vous n'avez pas accès à cette action.", conflict: "L'article a changé entre-temps : la liste est rechargée.", notApproved: "Cet article n'est plus approuvé.", appNeedsWeb: "L'app lit les articles des sites web : cochez aussi le site.", server: "Une erreur est survenue." } as Record<string, string>,
   },
   en: {
-    title: "Publishing", intro: "An article is published as soon as it is approved. Here, see what is online, change it or take it off, and mark print editions as sent.",
+    title: "Publishing", intro: "An article is published as soon as it is approved. Here, see what is online, take it off or publish it again, and mark print editions as sent.",
     toPublish: "To publish", published: "Online or scheduled", notOnline: "Not online", notOnlineHint: "Sent for publishing, but readers can't see them yet.", retry: "Try again", onlineOn: "Online on", printOnly: "For the printed paper only",
-    web: "Website", app: "App", print: "Print", asked: "Asked by the desk", publish: "Publish", update: "Update", unpublish: "Take off the web and the app",
+    online: "Website and mobile app", print: "Print", asked: "Asked by the desk", publish: "Publish on the website and app", unpublish: "Take off the web and the app",
     appNeedsWeb: "The app reads the websites' articles: tick the website too.", notConnected: "site not connected yet: nothing will go out", planned: "Publication",
     issues: "Print editions", issuesIntro: "When every page is ready, export the PDF and send it to the printer yourself. Then mark the edition as sent: its pages are locked. The Hub does not send the file.",
     pagesApproved: (a: number, n: number) => `${a} / ${n} pages approved`, notSaved: "pages not saved yet", openPages: "See the pages and the PDF",
@@ -53,7 +53,6 @@ export default function Publishing() {
   const { lang } = useNews();
   const t = T[lang];
   const [d, setD] = useState<Data | null>(null);
-  const [pick, setPick] = useState<Record<string, Channel[]>>({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -61,21 +60,11 @@ export default function Publishing() {
     const r = await api<Data>("GET", "/api/publish");
     if (r.error) return setMsg(t.err[r.error] ?? t.err.server);
     setD(r as Data);
-    // Start from what the desk asked (website, app), or from where it already is
-    setPick(Object.fromEntries([...r.toPublish, ...r.published, ...r.notOnline].map((a) => [a.id, a.published.length ? a.published : a.asked.filter((c) => c !== "print")])));
   }, [t]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
-
-  function toggle(id: string, c: Channel) {
-    const cur = pick[id] ?? [];
-    let next = cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c];
-    if (c === "app" && next.includes("app") && !next.includes("web")) next = [...next, "web"];
-    if (c === "web" && !next.includes("web")) next = next.filter((x) => x !== "app");
-    setPick({ ...pick, [id]: next });
-  }
 
   /** What really happened on the websites, never "Published" when nothing went out. */
   function outcome(releases: Record<string, Release>) {
@@ -103,8 +92,6 @@ export default function Publishing() {
   const when = (iso: string) => new Date(iso).toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "medium", timeStyle: "short" });
 
   const article = (a: Row, isOut: boolean) => {
-    const sel = pick[a.id] ?? [];
-    const same = sel.length === a.published.length && sel.every((c) => a.published.includes(c));
     // Sent, but on no website: worth another try once a site is connected
     const stuck = isOut && !isOnline(a);
     const sites = a.papers.filter((p) => SURFACES.some((s) => s.id === p && s.kind === "web"));
@@ -118,7 +105,7 @@ export default function Publishing() {
           </p>
           {a.summary && <p className="mt-1 line-clamp-2 text-sm">{a.summary}</p>}
           <p className="mt-1 text-xs text-secondary">
-            {t.asked}: {a.asked.map((c) => t[c]).join(", ") || "—"}
+            {t.asked}: {[a.asked.includes("web") && t.online, a.asked.includes("print") && t.print].filter(Boolean).join(", ") || "—"}
             {a.asked.includes("print") ? ` · ${t.print}: ${t.inIssue}` : ""}
           </p>
           {isOut && (
@@ -137,21 +124,19 @@ export default function Publishing() {
             </p>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
-            {(["web", "app"] as Channel[]).map((c) => (
-              <label key={c} className="flex items-center gap-1.5">
-                <input type="checkbox" checked={sel.includes(c)} onChange={() => toggle(a.id, c)} /> {t[c]}
-              </label>
-            ))}
-            <button className={btnPrimary} disabled={busy === a.id || !sel.length || (isOut && same && !a.heldBack && !(stuck && sites.some((p) => d!.connected.includes(p))))} onClick={() => void publish(a, sel)}>
-              {stuck && same ? t.retry : isOut ? t.update : t.publish}
-            </button>
+            {/* The website and the app always go together. Nothing to press once it is out */}
+            {(!isOut || a.heldBack || stuck) && (
+              <button className={btnPrimary} disabled={busy === a.id || (stuck && !a.heldBack && !sites.some((p) => d!.connected.includes(p)))} onClick={() => void publish(a, ONLINE)}>
+                {stuck && !a.heldBack ? t.retry : t.publish}
+              </button>
+            )}
             {isOut && (a.published.length > 0 || a.heldBack) && (
               <button className={btnGhost} disabled={busy === a.id} onClick={() => void publish(a, [])}>
                 {t.unpublish}
               </button>
             )}
           </div>
-          {sel.includes("web") && sites.some((p) => !d!.connected.includes(p)) && (
+          {sites.some((p) => !d!.connected.includes(p)) && (
             <p className="mt-1 text-xs text-secondary">
               {sites.filter((p) => !d!.connected.includes(p)).map(paperName).join(", ")} : {t.notConnected}
             </p>

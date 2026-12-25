@@ -8,7 +8,7 @@ import { changeCount, diffWords, type Part } from "@/lib/diff";
 import { StageTag, useNews } from "@/components/Newsroom";
 import { btnGhost, btnPrimary, Card, Chip, inputCls, Spinner } from "@/components/ui";
 import { surface, SURFACES, type PaperId } from "@/lib/data";
-import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, missing, movesFor, onlineDate, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canTakeOffline, canUse, CATEGORIES, countWords, lengthNotes, missing, movesFor, onlineDate, withApp, wordTarget, type Article, type Channel, type Move, type Release } from "@/lib/newsroom";
 import { longDay, today } from "@/components/printUi";
 import { printPaper, type Issue, shiftDate } from "@/lib/print";
 import { articlesDue, clock, DEFAULT_RULES, editionFrom, editionName, inEditionOf, isEditionDay, numberOf, ruleOf, soonestEdition, type Rules } from "@/lib/rules";
@@ -20,14 +20,6 @@ import { api } from "@/lib/store";
 const RANK: Record<Move, number> = { reject: 0, return: 1, withdraw: 2, restore: 3, reopen: 4, submit: 9, approve: 9 };
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
-
-/** The app reads from the website, so the two go together. */
-const flipChannel = (list: Channel[], c: Channel): Channel[] => {
-  const next = flip(list, c);
-  if (c === "app" && next.includes("app") && !next.includes("web")) return [...next, "web"];
-  if (c === "web" && !next.includes("web")) return next.filter((x) => x !== "app");
-  return next;
-};
 
 export default function ArticlePage() {
   const { id } = useParams<{ id: string }>();
@@ -192,8 +184,8 @@ export default function ArticlePage() {
         </div>
       </div>
   );
-  function toggle(c: Channel) {
-    const next = withChannels(a!, flipChannel(a!.channels, c));
+  function toggle(c: "web" | "print") {
+    const next = withChannels(a!, withApp(flip(a!.channels, c)));
     // Going in print: its date becomes the edition it goes in, online too
     const snap = c === "print" && next.channels!.includes("print") && a!.planned;
     set(snap ? { ...next, planned: soonestEdition(rules, a!.papers.filter((p) => printPaper(p)), a!.planned) } : next);
@@ -623,10 +615,9 @@ export default function ArticlePage() {
               {papersField}
               <div id="f-channels" className="space-y-2">
                 <p className="font-medium">{t.channels}</p>
-                {/* Website and app on one line, print under them */}
-                <div className="flex flex-wrap gap-x-6 gap-y-2">
-                  {([["web", t.channel.web], ["app", t.channel.app], ["print", t.channel.print]] as const).map(([c, label]) => (
-                    <label key={c} className={`flex items-center gap-2 ${c === "print" ? "w-full" : ""}`}>
+                <div className="grid gap-2">
+                  {([["web", t.onlineBoth], ["print", t.channel.print]] as const).map(([c, label]) => (
+                    <label key={c} className="flex items-center gap-2">
                       <input type="checkbox" name={c} disabled={!plan} checked={a.channels.includes(c)} onChange={() => toggle(c)} /> {label}
                     </label>
                   ))}

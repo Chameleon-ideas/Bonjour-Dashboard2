@@ -22,11 +22,11 @@ const T = {
   fr: {
     title: "Une seule réservation pour le site, l'app et le journal imprimé",
     who: "Annonceur", whoHint: "Choisissez dans la liste, ou écrivez un nouveau nom.", isNew: "Nouvel annonceur : il sera ajouté.",
-    papers: "Journaux", where: "Où la publier", web: "Site web", app: "App mobile", print: "Journal imprimé",
+    papers: "Journaux", where: "Où la publier", onlineBoth: "Site web et app mobile", web: "Site web", print: "Journal imprimé",
     noPrint: (n: string) => `${n} n'a pas de version imprimée.`,
     ad: "L'annonce", onlineAd: "Pour le site et l'app", printAd: "Pour l'impression",
     printFile: "PDF, JPG ou PNG de bonne qualité, 4 Mo au plus. Vous pouvez l'ajouter plus tard.", sameFile: "Une petite image du web serait floue une fois imprimée.",
-    codeNoApp: "L'app accepte seulement des images. Pour coller le code d'une agence, décochez App mobile.",
+    codeNoApp: "Le code d'une agence paraît sur les sites web seulement : l'app accepte seulement des images.",
     tooHeavy: "Image trop lourde : 10 Mo au plus.", badPicture: "Une image ne convient pas à son emplacement. Voyez le message sous l'image.",
     blurry: (w: number, h: number) => `Image trop petite pour ce format : elle serait floue une fois imprimée. Il faut au moins ${w} pixels de large ou ${h} de haut, ou un PDF.`,
     link: "Site ouvert par un clic", slotWeb: "Emplacement sur le site", slotApp: "Emplacement dans l'app",
@@ -41,11 +41,11 @@ const T = {
   en: {
     title: "One booking for the website, the app and the printed newspaper",
     who: "Advertiser", whoHint: "Choose from the list, or type a new name.", isNew: "New advertiser: it will be added.",
-    papers: "Newspapers", where: "Where to publish", web: "Website", app: "Mobile app", print: "Printed newspaper",
+    papers: "Newspapers", where: "Where to publish", onlineBoth: "Website and mobile app", web: "Website", print: "Printed newspaper",
     noPrint: (n: string) => `${n} has no printed paper.`,
     ad: "The ad", onlineAd: "For the website and app", printAd: "For print",
     printFile: "A good quality PDF, JPG or PNG, up to 4 MB. You can add it later.", sameFile: "A small web picture would be blurry once printed.",
-    codeNoApp: "The app accepts pictures only. To paste code from an ad agency, untick Mobile app.",
+    codeNoApp: "Agency code shows on the websites only: the app accepts pictures only.",
     tooHeavy: "Picture too heavy: 10 MB at most.", badPicture: "A picture doesn't suit its place. See the message under the picture.",
     blurry: (w: number, h: number) => `Picture too small for this size: it would be blurry once printed. It needs at least ${w} pixels across or ${h} down, or a PDF.`,
     link: "Website it opens when clicked", slotWeb: "Place on the website", slotApp: "Place in the app",
@@ -73,7 +73,7 @@ const isCode = (tag: string) => /<[a-z]/i.test(tag);
 const MAX_PRINT_FILE = 4 * 1024 * 1024; // as MAX_AD_FILE on the server
 const PRINT_TYPES = ".pdf,.jpg,.jpeg,.png,.tif,.tiff";
 const fileCls = "text-sm file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-solid file:border-ink file:bg-transparent file:px-3 file:py-1.5 file:text-xs file:font-semibold";
-type Place = "web" | "app" | "print";
+type Place = "online" | "print";
 type Online = "web" | "app";
 
 export default function PlaceAd() {
@@ -121,13 +121,14 @@ export default function PlaceAd() {
     if (m || q.get("on") === "print") setOn(["print"]);
   }, []);
 
-  const web = on.includes("web"), app = on.includes("app"), print = on.includes("print"), online = web || app;
+  // One choice for the website and the app. Agency code is the exception: the app takes pictures only
+  const online = on.includes("online"), print = on.includes("print"), web = online, app = online && !code;
   const printed = papers.filter((x) => printPaper(x));
-  const useCode = code && !app; // the app takes pictures only
+  const useCode = code;
   const known = advertisers.find((a) => a.name.trim().toLowerCase() === who.trim().toLowerCase());
 
   // Online: the ad's size, and where it goes
-  const srcOf = (kind: Online) => pics[kind] ?? (on.includes(kind === "web" ? "app" : "web") ? pics[kind === "web" ? "app" : "web"] : null);
+  const srcOf = (kind: Online) => pics[kind] ?? pics[kind === "web" ? "app" : "web"];
   const dim = useMemo(() => (useCode ? sizeFromTag(tag) : null), [useCode, tag]);
   const fits = (s: Slot) => !dim || (dim.w <= s.width && dim.h <= s.height);
   const slotFor = (kind: "web" | "app") => {
@@ -139,7 +140,7 @@ export default function PlaceAd() {
     const off = (s: Slot) => (s.width === pic!.w && s.height === pic!.h ? -1 : Math.abs(Math.log((s.width * pic!.h) / (s.height * pic!.w))));
     return pic ? [...all].sort((a, b) => off(a) - off(b))[0] : all[0];
   };
-  const places = (["web", "app"] as const).filter((k) => on.includes(k)).map((kind) => ({ kind, slot: slotFor(kind) }));
+  const places = (["web", "app"] as const).filter((k) => (k === "web" ? web : app)).map((kind) => ({ kind, slot: slotFor(kind) }));
   const misfit = dim ? places.find((x) => x.slot && !fits(x.slot)) : undefined;
   const webOut = useFitted(web && !useCode ? srcOf("web") : null, slotFor("web"), modes.web);
   const appOut = useFitted(app ? srcOf("app") : null, slotFor("app"), modes.app);
@@ -187,7 +188,7 @@ export default function PlaceAd() {
     if (web && !papers.length) return t.needPaper;
     if (print && !printed.length) return t.needPrintPaper;
     if (online && !half) {
-      if (!useCode && !(web && srcOf("web")) && !(app && srcOf("app"))) return errText(h, "file");
+      if (!useCode && !srcOf("web")) return errText(h, "file");
       if (!useCode && outs.some((x) => !x || typeof x === "string")) return t.badPicture;
       if (useCode && !dim) return errText(h, !tag.trim() ? "tag" : isCode(tag) ? "tagSize" : "notTag");
       if (useCode && !isCode(tag)) return errText(h, "notTag");
@@ -219,7 +220,7 @@ export default function PlaceAd() {
       f.set("name", name.trim() || `${advertiser!.name} · ${longDay(start, lang)}`);
       f.set("linkUrl", link.trim() && !/^https?:\/\//i.test(link.trim()) ? `https://${link.trim()}` : link.trim());
       f.set("creativeType", useCode ? "tag" : "image");
-      // The main picture is the website's (the app's when it is alone); the app's own travels beside it
+      // The main picture is the website's; the app's own travels beside it
       const ready = outs.filter((x) => !!x && typeof x === "object");
       const main = useCode ? dim! : ready[0];
       f.set("width", String(main.w));
@@ -320,11 +321,10 @@ export default function PlaceAd() {
 
           <div id="f-where" className="space-y-2">
             <p className={label}>{t.where}</p>
-            {/* Website and app on one line, print under them */}
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {(["web", "app", "print"] as const).map((c) => (
-                <label key={c} className={`flex items-center gap-2 ${c === "print" ? "w-full" : ""}`}>
-                  <input type="checkbox" name={c} disabled={!!half} checked={on.includes(c)} onChange={(e) => setOn((x) => (e.target.checked ? [...x, c] : x.filter((y) => y !== c)))} /> {t[c]}
+            <div className="grid gap-2">
+              {(["online", "print"] as const).map((c) => (
+                <label key={c} className="flex items-center gap-2">
+                  <input type="checkbox" name={c} disabled={!!half} checked={on.includes(c)} onChange={(e) => setOn((x) => (e.target.checked ? [...x, c] : x.filter((y) => y !== c)))} /> {c === "online" ? t.onlineBoth : t.print}
                 </label>
               ))}
             </div>
@@ -352,13 +352,10 @@ export default function PlaceAd() {
                       ))}
                     </div>
                   )}
-                  {app ? (
-                    <p className="text-xs text-secondary">{t.codeNoApp}</p>
-                  ) : (
-                    <button type="button" onClick={() => (setError(""), setCode(!code))} className="font-semibold underline">
-                      {code ? h.place.useImage : h.place.haveCode}
-                    </button>
-                  )}
+                  {code && <p className="text-xs text-secondary">{t.codeNoApp}</p>}
+                  <button type="button" onClick={() => (setError(""), setCode(!code))} className="font-semibold underline">
+                    {code ? h.place.useImage : h.place.haveCode}
+                  </button>
                   {useCode && dim && places.map(({ kind, slot }) => (
                     <div key={kind} className="grid gap-1">
                       {slotSelect(kind, slot)}
@@ -493,9 +490,9 @@ export default function PlaceAd() {
 
           <div className="space-y-3 border-t border-rule pt-5">
             {/* What will be booked, before it is */}
-            {on.length > 0 && papers.length + (app ? 1 : 0) > 0 && (
+            {on.length > 0 && papers.length > 0 && (
               <ul id="sum" className="space-y-1 rounded-lg bg-panel px-3 py-2 text-xs">
-                {online && !half && <li>{[web && papers.length > 0 && `${t.web} : ${SURFACES.filter((s) => papers.includes(s.id)).map((s) => s.name).join(", ")}`, app && t.app].filter(Boolean).join(" + ").replace(/ :/g, lang === "fr" ? " :" : ":")} · {t.days(longDay(start, lang), longDay(end, lang))}</li>}
+                {online && !half && <li>{`${app ? t.onlineBoth : t.web}${lang === "fr" ? " " : ""}: ${SURFACES.filter((s) => papers.includes(s.id)).map((s) => s.name).join(", ")}`} · {t.days(longDay(start, lang), longDay(end, lang))}</li>}
                 {print && printed.length > 0 && <li>{`${t.print}${lang === "fr" ? " " : ""}: ${printed.map((x) => printPaper(x)!.name).join(", ")} · ${p.sizeNames[size] ?? size} · ${dates.map((d) => longDay(d, lang)).join(" + ") || t.none}`}</li>}
               </ul>
             )}

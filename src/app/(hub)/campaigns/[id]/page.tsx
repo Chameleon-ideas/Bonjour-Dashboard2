@@ -65,6 +65,8 @@ function CampaignView({ c }: { c: Campaign }) {
   const slotFor = (kind: "web" | "app") => slotIds.find((x) => slots.find((s) => s.id === x)?.kind === kind) ?? "";
 
   async function save() {
+    // Without a newspaper the ad would stay in the app alone
+    if (c.surfaces.some((s) => s !== "app") && !surfaces.some((s) => s !== "app")) return setError("surfaces");
     setBusy(true);
     setError(null);
     const hasWeb = surfaces.some((s) => s !== "app");
@@ -171,13 +173,14 @@ function CampaignView({ c }: { c: Campaign }) {
               <div>
                 <h2 className="text-sm font-semibold">{t.place.papers}</h2>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {SURFACES.map((s) => (
-                    <Chip key={s.id} on={surfaces.includes(s.id)} color={s.accent} disabled={s.id === "app" && isTag} onClick={() => toggleSurface(s.id)}>
+                  {SURFACES.filter((s) => s.kind === "web").map((s) => (
+                    <Chip key={s.id} on={surfaces.includes(s.id)} color={s.accent} onClick={() => toggleSurface(s.id)}>
                       {s.name}
                     </Chip>
                   ))}
                 </div>
-                {isTag && <p className="mt-2 text-xs text-secondary">{t.place.appNeedsImage}</p>}
+                {/* The app goes with the websites; ads booked before for one of the two stay as they were */}
+                <p className="mt-2 text-xs text-secondary">{isTag ? t.campaign.tagWebOnly : c.surfaces.includes("app") ? t.campaign.appToo : t.campaign.webOnly}</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 {surfaces.some((s) => s !== "app") && (

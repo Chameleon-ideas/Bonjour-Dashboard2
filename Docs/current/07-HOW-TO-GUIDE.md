@@ -32,14 +32,14 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
 1. **Writer**: Newsroom → New article. Title, summary, text, category, newspapers, photos. **Submit to the desk**.
    Before an editor gives it a date, the writer can withdraw it to change it.
 2. **Editor**: opens it from **Waiting for you**, corrects it, ticks **Proofread, and facts checked**, picks the
-   newspapers and where to publish (website, mobile app, printed newspaper), then one of:
+   newspapers and where to publish (**Website and mobile app** is one choice; **Printed newspaper** is the other), then one of:
    - **Approve and publish**: a window says what goes online and when; confirm. It goes to the chosen websites and app right
      away, or at the publishing time (5 a.m.) on its date if that is later. For print only, the button reads **Approve**.
    - **Send back to the author**: write what to change; the writer fixes it and submits again.
    - **Reject the article**: write why; the writer sees the reason. **Back to the desk** undoes it.
    One editor is enough. An Admin or editor approves their own article straight from the draft; the history then reads "Approved by its writer".
-3. **After publishing**: Articles → **Publish** shows what is online and what is not. Change where an article is
-   and **Update**, **Try again**, or **Take off the web and the app**.
+3. **After publishing**: Articles → **Publish** shows what is online and what is not. **Publish on the website
+   and app**, **Try again**, or **Take off the web and the app**. The website and the app always go together.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for
    its publication date (Print → Editions). An editor places it on the pages.
    - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
@@ -171,9 +171,13 @@ The page editor works like a simple InDesign. Everything on a page can be select
 on the local test database, never on the live site. Live accounts are created by the admin on the Team page.
 
 ## Booking an ad (website, app, printed newspaper)
+Advertising → **All ads** shows every ad as a card with its picture, newspapers and dates. The boxes on top count the ads running
+now, coming up, ending soon and ended; click one to see only those. The same print ad in several newspapers is one card.
+
 Advertising → **Place an ad**. One form, in the order of an article; only what the ticked places need is shown.
-1. **Advertiser**: choose from the list, or type a new name (it is added). **Newspapers**, then **Where to publish**.
-2. **The ad**: a picture, or **I have code from an ad agency** (website only; untick Mobile app). The Hub picks the place
+1. **Advertiser**: choose from the list, or type a new name (it is added). **Newspapers**, then **Where to publish**:
+   **Website and mobile app** (one choice) and **Printed newspaper**.
+2. **The ad**: a picture, or **I have code from an ad agency** (shows on the websites only: the app takes pictures only). The Hub picks the place
    closest to its size. For print, a separate good quality file, now or later.
 3. **When**: online from and to; in print the next open edition is filled in, **Change** ticks other or several editions.
    Pictures: one for the website and one for the app, each adjusted to its space (**Whole picture**, or **Fill** with the

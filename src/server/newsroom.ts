@@ -7,7 +7,7 @@ import { SURFACES, type PaperId } from "@/lib/data";
 import { releaseArticle } from "./release";
 import { alertArticle } from "./email";
 import { after } from "next/server";
-import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, CHANNELS, countWords, missing, MOVES, movesFor, stageOf, target, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
+import { canDiscard, canEdit, canPlan, canRelease, canSee, canTakeOffline, canUse, CATEGORIES, countWords, missing, MOVES, movesFor, stageOf, target, withApp, type Article, type ArticleRow, type Channel, type Move, type Person } from "@/lib/newsroom";
 
 // articles/{id}, one document per article, changed only inside a transaction so
 // two people working on the same one cannot silently overwrite each other.
@@ -114,9 +114,9 @@ export function saveArticle(id: string, i: Record<string, unknown>) {
       }
       if (i.channels !== undefined) {
         if (!Array.isArray(i.channels)) throw new InputError("channels");
-        p.channels = CHANNELS.filter((c) => (i.channels as unknown[]).includes(c)) as Channel[];
         // The app reads its articles from the websites.
-        if (p.channels.includes("app") && !p.channels.includes("web")) throw new InputError("appNeedsWeb");
+        if (i.channels.includes("app") && !i.channels.includes("web")) throw new InputError("appNeedsWeb");
+        p.channels = withApp(i.channels as Channel[]);
       }
       if (i.proofread !== undefined) p.proofread = i.proofread === true;
       if (i.factChecked !== undefined) p.factChecked = i.factChecked === true;
@@ -147,7 +147,7 @@ export async function moveArticle(id: string, i: Record<string, unknown>) {
       history: log(a, me, move === "approve" && a.authorId === me.id ? "approveOwn" : move),
       ...(back ? { proofread: false, factChecked: false } : {}),
       // Approving publishes it where it was chosen (website, app); print takes it into its issue.
-      ...(move === "approve" ? { heldBack: false, distributed: a.channels.filter((c) => c !== "print") } : {}),
+      ...(move === "approve" ? { heldBack: false, distributed: withApp(a.channels).filter((c) => c !== "print") } : {}),
       ...(note ? { notes: [...a.notes, { by: me.name, at: now(), text: note }] } : {}),
       ...(move === "return" ? { lastReturn: { by: me.name, at: now(), text: note } } : {}),
       ...(move === "reject" ? { rejection: { by: me.name, at: now(), text: note } } : {}),

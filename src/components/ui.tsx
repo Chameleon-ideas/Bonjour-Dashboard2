@@ -75,7 +75,7 @@ export function Kpi({ label, value, note, className = "" }: { label: string; val
 export function StatusText({ s }: { s: Status }) {
   const { t } = useHub();
   const color = {
-    booked: "bg-panel text-secondary",
+    booked: "bg-[#e6edf6] text-[#1f4470]",
     live: "bg-ok-tint text-good",
     renewSoon: "bg-[#fff4d6] text-[#6a4d00]",
     ended: "bg-panel text-secondary",
