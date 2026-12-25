@@ -182,6 +182,8 @@ Advertising → **Place an ad**. One form, in the order of an article; only what
    **Website and mobile app** (one choice) and **Printed newspaper**.
 2. **The ad**: a picture, or **I have code from an ad agency** (shows on the websites only: the app takes pictures only). The Hub picks the place
    closest to its size. For print, a separate good quality file, now or later.
+   - **How the ad will look**, on the right (below the ad on a phone), shows it on a website page, in the app and on a printed
+     page, with your own picture. The pixels each space needs are written beside it; for print they change with the size.
 3. **When**: online from and to; in print the next open edition is filled in, **Change** ticks other or several editions.
    Pictures: one for the website and one for the app, each adjusted to its space (**Whole picture**, or **Fill** with the
    edges cut). With only one picture, the other place uses it, adjusted. Too small a picture, or a GIF of another size, is

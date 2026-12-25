@@ -35,11 +35,16 @@ export const AD_SIZE_NAMES = Object.keys(AD_SIZES);
 
 /** Under 150 dots per inch a picture prints blurry. One ad column is 1 in wide, an agate line 5.04 pt. */
 export const PRINT_DPI = 150;
+/** A size's space in inches, the fewest pixels that print sharp enough, and the best number (300 per inch). */
+export function printPixels(size: string) {
+  const [c, l] = AD_SIZES[size]?.[0] ?? [0, 0], inch = { w: c, h: (l * 5.04) / 72 };
+  const at = (dpi: number) => ({ w: Math.ceil(inch.w * dpi), h: Math.ceil(inch.h * dpi) });
+  return { inch, min: at(PRINT_DPI), best: at(PRINT_DPI * 2) };
+}
 /** The pixels a picture needs to be sharp at this size, or null when this one has enough. */
 export function printTooSmall(size: string, w: number, h: number) {
-  const s = AD_SIZES[size]?.[0];
-  if (!s) return null;
-  const need = { w: Math.ceil(s[0] * PRINT_DPI), h: Math.ceil(((s[1] * 5.04) / 72) * PRINT_DPI) };
+  if (!AD_SIZES[size]) return null;
+  const need = printPixels(size).min;
   return w >= need.w || h >= need.h ? null : need;
 }
 

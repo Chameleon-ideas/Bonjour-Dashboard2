@@ -8,7 +8,7 @@ import { SizePicture } from "@/components/SizePicture";
 import { btnGhost, btnPrimary, Card, inputCls, Spinner } from "@/components/ui";
 import { canUse } from "@/lib/newsroom";
 import { openPicture } from "@/lib/fitPicture";
-import { AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, shiftDate, printTooSmall, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
+import { AD_SIZE_NAMES, adArea, PRINT_PAPERS, printPaper, printPixels, shiftDate, printTooSmall, type Issue, type PrintAd, AD_POSITIONS, type AdPlace, type AdPosition } from "@/lib/print";
 import { deadlinesOf, DEFAULT_RULES, editionName, isEditionDay, numberOf, ruleOf, sharedEditions } from "@/lib/rules";
 import { api } from "@/lib/store";
 import { useRules } from "@/lib/useRules";
@@ -123,6 +123,10 @@ export default function PrintAds() {
     await load();
   }
 
+  const pixels = (size: string) => {
+    const n = printPixels(size), by = (x: { w: number; h: number }) => `${x.w} × ${x.h}`;
+    return t.pixelsHint(`${n.inch.w} × ${n.inch.h.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { maximumFractionDigits: 1 })}`, by(n.best), by(n.min));
+  };
   const sendFile = (id: string, rev: number, file: File): Promise<{ error?: string }> => {
     const body = new FormData();
     body.set("file", file);
@@ -229,7 +233,9 @@ export default function PrintAds() {
                     </option>
                   ))}
                 </select>
-                <span className="text-xs text-secondary">{t.sizeHint(Math.round(adArea(form.size) / 20))}</span>
+                <span className="text-xs text-secondary">
+                  {t.sizeHint(Math.round(adArea(form.size) / 20))} {pixels(form.size)}
+                </span>
               </label>
               <SizePicture size={form.size} />
             </div>
@@ -317,7 +323,7 @@ export default function PrintAds() {
                   <span className="rounded-full bg-warn-tint px-2.5 py-0.5 text-xs font-semibold text-warn">{t.fileMissing}</span>
                 )}
                 {rights.canFile && (
-                  <label className={`${btnGhost} inline-flex items-center gap-2 ${busy ? "cursor-wait opacity-50" : "cursor-pointer"} !px-3 !py-1.5 text-xs`} title={t.fileHint}>
+                  <label className={`${btnGhost} inline-flex items-center gap-2 ${busy ? "cursor-wait opacity-50" : "cursor-pointer"} !px-3 !py-1.5 text-xs`} title={`${t.fileHint} ${pixels(a.size)}`}>
                     {sending === a.id && <Spinner />}
                     {sending === a.id ? t.uploading : a.file ? t.replaceFile : t.uploadFile}
                     <input type="file" className="sr-only" accept={FILE_TYPES} disabled={busy} onChange={(e) => e.target.files?.[0] && void upload(a, e.target.files[0])} />

@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SizePicture } from "@/components/SizePicture";
+import { AdPreview } from "@/components/AdPreview";
+import { Follow } from "@/components/Follow";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { AdPicture, useFitted } from "@/components/AdPicture";
 import { btnPrimary, Card, Chip, inputCls, PageTitle, Spinner, useData } from "@/components/ui";
 import { addDays, slotName, SURFACES, type Slot, type SurfaceId } from "@/lib/data";
 import { MAX_ORIGINAL, openPicture, PICTURE_TYPES, type FitMode, type Picture } from "@/lib/fitPicture";
 import { errText } from "@/lib/i18n";
-import { AD_POSITIONS, AD_SIZE_NAMES, adArea, printPaper, printTooSmall, type AdPosition, type Issue } from "@/lib/print";
+import { AD_POSITIONS, AD_SIZE_NAMES, adArea, printPaper, printPixels, printTooSmall, type AdPosition, type Issue } from "@/lib/print";
 import { deadlinesOf, DEFAULT_RULES, editionName, numberOf, ruleOf, sharedEditions } from "@/lib/rules";
 import { api, useHub } from "@/lib/store";
 import { useRules } from "@/lib/useRules";
@@ -25,7 +26,8 @@ const T = {
     papers: "Journaux", where: "Où la publier", onlineBoth: "Site web et app mobile", web: "Site web", print: "Journal imprimé",
     noPrint: (n: string) => `${n} n'a pas de version imprimée.`,
     ad: "L'annonce", onlineAd: "Pour le site et l'app", printAd: "Pour l'impression",
-    printFile: "PDF, JPG ou PNG de bonne qualité, 4 Mo au plus. Vous pouvez l'ajouter plus tard.", sameFile: "Une petite image du web serait floue une fois imprimée.",
+    printFile: "PDF, JPG ou PNG, 4 Mo au plus. Vous pouvez l'ajouter plus tard.", look: "Aperçu de l'annonce",
+    sharp: (s: string) => `Votre image : ${s} pixels. Elle sera nette.`, fair: (s: string, b: string) => `Votre image : ${s} pixels. Suffisant ; ${b} serait plus net.`, gaps: (n: number) => `Forme différente de l'espace : ${n} % reste blanc. Une image faite aux bonnes mesures serait mieux.`, sameFile: "Une petite image du web serait floue une fois imprimée.",
     codeNoApp: "Le code d'une agence paraît sur les sites web seulement : l'app accepte seulement des images.",
     tooHeavy: "Image trop lourde : 10 Mo au plus.", badPicture: "Une image ne convient pas à son emplacement. Voyez le message sous l'image.",
     blurry: (w: number, h: number) => `Image trop petite pour ce format : elle serait floue une fois imprimée. Il faut au moins ${w} pixels de large ou ${h} de haut, ou un PDF.`,
@@ -44,7 +46,8 @@ const T = {
     papers: "Newspapers", where: "Where to publish", onlineBoth: "Website and mobile app", web: "Website", print: "Printed newspaper",
     noPrint: (n: string) => `${n} has no printed paper.`,
     ad: "The ad", onlineAd: "For the website and app", printAd: "For print",
-    printFile: "A good quality PDF, JPG or PNG, up to 4 MB. You can add it later.", sameFile: "A small web picture would be blurry once printed.",
+    printFile: "PDF, JPG or PNG, up to 4 MB. You can add it later.", look: "How the ad will look",
+    sharp: (s: string) => `Your picture: ${s} pixels. It will print sharp.`, fair: (s: string, b: string) => `Your picture: ${s} pixels. Good enough; ${b} would be sharper.`, gaps: (n: number) => `Different shape from the space: ${n}% stays white. A picture made to size would look better.`, sameFile: "A small web picture would be blurry once printed.",
     codeNoApp: "Agency code shows on the websites only: the app accepts pictures only.",
     tooHeavy: "Picture too heavy: 10 MB at most.", badPicture: "A picture doesn't suit its place. See the message under the picture.",
     blurry: (w: number, h: number) => `Picture too small for this size: it would be blurry once printed. It needs at least ${w} pixels across or ${h} down, or a PDF.`,
@@ -95,7 +98,7 @@ export default function PlaceAd() {
   const [slotOf, setSlotOf] = useState({ web: "", app: "" }); // chosen by hand; otherwise the closest to the ad
   const [start, setStart] = useState(addDays(hubToday, 1));
   const [end, setEnd] = useState(addDays(hubToday, 30));
-  const [printFile, setPrintFile] = useState<{ file: File; dim: { w: number; h: number } | null } | null>(null);
+  const [printFile, setPrintFile] = useState<{ file: File; dim: Picture | null } | null>(null);
   const [size, setSize] = useState("1/4 page");
   const [position, setPosition] = useState<AdPosition>("any");
   const [colour, setColour] = useState(false);
@@ -146,6 +149,23 @@ export default function PlaceAd() {
   const appOut = useFitted(app ? srcOf("app") : null, slotFor("app"), modes.app);
   const outs = [web && webOut, app && appOut].filter((x) => x !== false);
   const blurry = printFile?.dim ? printTooSmall(size, printFile.dim.w, printFile.dim.h) : null;
+  const need = printPixels(size), by = (x: { w: number; h: number }) => `${x.w} × ${x.h}`;
+  const inches = `${need.inch.w} × ${need.inch.h.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { maximumFractionDigits: 1 })}`;
+  const heavy = !!printFile && printFile.file.size > MAX_PRINT_FILE, pd = printFile?.dim;
+  // The share of the space left white by a picture of another shape (it is never cut or stretched)
+  const shape = pd ? (pd.w / pd.h) / (need.inch.w / need.inch.h) : 1, white = Math.round((1 - Math.min(shape, 1 / shape)) * 100);
+  const preview = () => (
+    <AdPreview
+      lang={lang}
+      papers={papers.filter((x) => online || printPaper(x))}
+      code={useCode}
+      online={half ? [] : places.flatMap(({ kind, slot }) => {
+        const out = kind === "web" ? webOut : appOut;
+        return slot ? [{ kind, slot: slot.id, name: slotName(slot, lang), w: slot.width, h: slot.height, url: !useCode && out && typeof out === "object" ? out.url : undefined }] : [];
+      })}
+      print={print ? { size, label: `${p.sizeNames[size] ?? size} · ${inches} ${lang === "fr" ? "po" : "in"}`, pixels: `${by(need.best)} pixels`, position, colour, url: pd?.url, file: printFile && !pd ? printFile.file.name.split(".").pop()!.toUpperCase() : undefined } : null}
+    />
+  );
   const slotSelect = (kind: Online, slot: Slot | undefined) => (
     <label className="grid gap-1">
       {kind === "web" ? t.slotWeb : t.slotApp}
@@ -295,7 +315,8 @@ export default function PlaceAd() {
   return (
     <>
       <PageTitle kicker={h.nav.place} title={t.title} />
-      <Card className="max-w-3xl">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,48rem)_minmax(18rem,26rem)]">
+      <Card>
         <form onSubmit={book} onChange={() => setError("")} className="space-y-6 text-sm" noValidate>
           <label className="block" id="f-who">
             <span className={label}>{t.who}</span>
@@ -377,16 +398,8 @@ export default function PlaceAd() {
               {print && (
                 <div className="space-y-3">
                   <p className={label}>{t.printAd}</p>
-                  <label className="grid gap-1">
-                    <input type="file" name="printFile" aria-label={t.printAd} className={fileCls} accept={PRINT_TYPES} onChange={(e) => void onPrintFile(e.target.files?.[0])} />
-                    {blurry && <span role="alert" className="text-xs text-warn">{t.blurry(blurry.w, blurry.h)}</span>}
-                    <span className="text-xs text-secondary">
-                      {t.printFile} {online && t.sameFile}
-                    </span>
-                  </label>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex items-start gap-4">
-                      <label className="grid min-w-0 flex-1 gap-1">
+                      <label className="grid content-start gap-1">
                         {p.size}
                         <select className={inputCls} value={size} onChange={(e) => setSize(e.target.value)}>
                           {AD_SIZE_NAMES.map((s) => (
@@ -397,8 +410,6 @@ export default function PlaceAd() {
                         </select>
                         <span className="text-xs text-secondary">{p.sizeHint(Math.round(adArea(size) / 20))}</span>
                       </label>
-                      <SizePicture size={size} />
-                    </div>
                     <label className="grid content-start gap-1">
                       {p.position}
                       <select className={inputCls} value={position} onChange={(e) => setPosition(e.target.value as AdPosition)}>
@@ -413,8 +424,31 @@ export default function PlaceAd() {
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={colour} onChange={(e) => setColour(e.target.checked)} /> {p.colour}
                   </label>
+                  <label className="grid gap-1">
+                    <span className="mb-1">{p.pixelsHint(inches, by(need.best), by(need.min))}</span>
+                    <input type="file" name="printFile" aria-label={t.printAd} className={fileCls} accept={PRINT_TYPES} onChange={(e) => void onPrintFile(e.target.files?.[0])} />
+                    {heavy ? (
+                      <span role="alert" className="text-xs text-warn">{perr(lang, "adFileSize")}</span>
+                    ) : blurry ? (
+                      <span role="alert" className="text-xs text-warn">{t.blurry(blurry.w, blurry.h)}</span>
+                    ) : (
+                      pd && <span className="text-xs text-good">✓ {pd.w >= need.best.w || pd.h >= need.best.h ? t.sharp(by(pd)) : t.fair(by(pd), by(need.best))}</span>
+                    )}
+                    {pd && !blurry && white > 15 && <span className="text-xs text-warn">{t.gaps(white)}</span>}
+                    <span className="text-xs text-secondary">
+                      {t.printFile} {online && t.sameFile}
+                    </span>
+                  </label>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* On a phone the preview follows the ad; on a wide screen it stands beside the form */}
+          {on.length > 0 && (
+            <div className="border-t border-rule pt-5 lg:hidden">
+              <p className="mb-4 text-base font-semibold">{t.look}</p>
+              {preview()}
             </div>
           )}
 
@@ -508,6 +542,15 @@ export default function PlaceAd() {
           </div>
         </form>
       </Card>
+      {on.length > 0 && (
+        <Follow className="hidden lg:block">
+          <Card>
+            <h2 className="mb-4 text-base font-semibold">{t.look}</h2>
+            {preview()}
+          </Card>
+        </Follow>
+      )}
+      </div>
     </>
   );
 }
