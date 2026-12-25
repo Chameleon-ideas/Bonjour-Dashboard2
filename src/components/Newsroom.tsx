@@ -79,7 +79,7 @@ export function SignIn({ lang, onDone }: { lang: Lang; onDone: (p: Person) => vo
   );
 }
 
-export function NewsroomFrame({ children }: { children: React.ReactNode }) {
+export function NewsroomFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   const [lang, setLang] = useState<Lang>("en");
   // undefined: not known yet. null: nobody signed in.
   const [me, setMe] = useState<Person | null | undefined>(undefined);
@@ -119,7 +119,7 @@ export function NewsroomFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="hub min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <Sidebar me={me ?? null} lang={lang} setLang={choose} />
-      <main className="w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-9 lg:pt-7">
+      <main className={`w-full ${wide ? "max-w-[1500px]" : "max-w-6xl"} px-4 py-6 sm:px-6 lg:px-9 lg:pt-7`}>
         {failed ? (
           <p className="py-16 text-center">
             {t.errors.network}{" "}

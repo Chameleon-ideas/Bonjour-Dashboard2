@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { surface, SURFACES, type Status, type SurfaceId } from "@/lib/data";
+import { SURFACES, type Status, type SurfaceId } from "@/lib/data";
 import { fmtDate } from "@/lib/i18n";
 import { useHub } from "@/lib/store";
+import { PaperLogo } from "@/components/PaperLogo";
 import { SizePicture } from "@/components/SizePicture";
 import { StatusText } from "@/components/ui";
 
@@ -32,10 +33,6 @@ export interface AdItem {
   end: string;
   status: Status;
 }
-
-const LOGO: Partial<Record<SurfaceId, string>> = {
-  laction: "laction", metropolitain: "lemetropolitan", regional: "leregional", rempart: "lerempart", bonjour: "bonjourontario",
-};
 
 const ICON: Record<AdSource, React.ReactNode> = {
   web: <path d="M1.5 3h13v10h-13zM1.5 6h13" />,
@@ -88,8 +85,7 @@ export function AdCard({ ad, today }: { ad: AdItem; today: string }) {
 
         <div className="mb-4 mt-3 flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2">
           {SURFACES.filter((s) => s.id !== "app" && ad.surfaces.includes(s.id)).map((s) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={s.id} src={`/logos/${LOGO[s.id]}.png`} alt={surface(s.id).name} title={surface(s.id).name} className={`w-auto ${s.id === "bonjour" ? "h-7" : "h-5"}`} />
+            <PaperLogo key={s.id} id={s.id} />
           ))}
         </div>
 
