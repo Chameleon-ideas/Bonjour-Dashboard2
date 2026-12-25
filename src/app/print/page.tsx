@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EditionDetails } from "@/components/EditionDetails";
 import { useNews } from "@/components/Newsroom";
+import { PaperLogo } from "@/components/PaperLogo";
 import { longDay, perr, pt, today } from "@/components/printUi";
 import { btnGhost, btnPrimary, Card, inputCls } from "@/components/ui";
 import { PAGE_COUNTS, PLANNERS, PRINT_PAPERS, printPaper, type Issue, type PagesDone } from "@/lib/print";
@@ -14,8 +15,6 @@ import { api } from "@/lib/store";
 type Waiting = { id: string; title: string; author: string; planned: string; paper: string; issueDate: string; exists: boolean; into: { id: string; date: string } | null };
 
 type Contents = Record<string, { no: number | null; pages: PagesDone | null; noFile: number; articles: { title: string; ready: boolean }[]; ads: string[] }>;
-/** Titles shown per edition in the list; the rest are counted. */
-const TITLES = 4;
 
 export default function Issues() {
   const { me, lang } = useNews();
@@ -32,12 +31,15 @@ export default function Issues() {
   const [busy, setBusy] = useState(false);
   const canPlan = PLANNERS.includes(me.role);
 
-  /** The edition open in the list, kept in the address so that coming back from its pages finds it open. */
+  /** The one edition on screen ("" = the list), kept in the address: the browser's Back and the page editor return to it. */
   const [open, setOpen] = useState("");
-  const show = (id: string, scroll = false) => {
+  const [adding, setAdding] = useState(false); // the "New edition" form
+  const show = (id: string) => {
     setOpen(id);
-    window.history.replaceState(null, "", id ? `/print?open=${encodeURIComponent(id)}` : "/print");
-    if (scroll) setTimeout(() => document.getElementById(`edition-${id}`)?.scrollIntoView({ block: "start" }), 100);
+    setAdding(false);
+    setMade(0);
+    window.history.pushState(null, "", id ? `/print?open=${encodeURIComponent(id)}` : "/print");
+    window.scrollTo(0, 0);
   };
 
   const load = useCallback(async () => {
@@ -51,14 +53,17 @@ export default function Issues() {
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load().then(() => {
-      const id = new URLSearchParams(window.location.search).get("open");
-      if (id) show(id, true);
-    });
+    void load();
+    const fromAddress = () => setOpen(new URLSearchParams(window.location.search).get("open") ?? "");
+    fromAddress();
     // Back from the page editor, the browser may show this page as it was: read it again
     const again = (e: PageTransitionEvent) => e.persisted && void load();
     window.addEventListener("pageshow", again);
-    return () => window.removeEventListener("pageshow", again);
+    window.addEventListener("popstate", fromAddress);
+    return () => {
+      window.removeEventListener("pageshow", again);
+      window.removeEventListener("popstate", fromAddress);
+    };
   }, [load]);
 
   const putIn = (w: Waiting, issue: string) => api("POST", `/api/print/issues/${encodeURIComponent(issue)}/articles`, { article: w.id, add: true });
@@ -85,7 +90,7 @@ export default function Issues() {
     }
     setBusy(false);
     await load();
-    show(`${list[0].paper}-${list[0].issueDate}`, true);
+    show(`${list[0].paper}-${list[0].issueDate}`);
   }
 
   async function addTo(w: Waiting, issue: string) {
@@ -94,7 +99,7 @@ export default function Issues() {
     setBusy(false);
     if (r.error) return setError(r.error);
     await load();
-    show(issue, true);
+    show(issue);
   }
 
   // Every issue the waiting articles need, in one go (an article for three papers needs three issues).
@@ -133,17 +138,74 @@ export default function Issues() {
     setF({ ...f, date: "", pages: 0 });
     setOtherDay(false);
     await load();
-    show(r.id, true);
+    show(r.id);
   }
 
   const now = today();
   const toCreate = waiting.filter((w) => !w.exists);
   // One line per edition to create, with all its articles, not one per article
   const editions = [...new Set(toCreate.map((w) => `${w.paper}-${w.issueDate}`))].map((k) => toCreate.filter((w) => `${w.paper}-${w.issueDate}` === k));
-  const groups = issues && [
-    { label: t.upcoming, list: issues.filter((i) => i.date >= now).sort((a, b) => a.date.localeCompare(b.date) || a.paper.localeCompare(b.paper)) },
-    { label: t.past, list: issues.filter((i) => i.date < now) },
-  ];
+  const upcoming = (issues ?? []).filter((i) => i.date >= now).sort((a, b) => a.date.localeCompare(b.date) || a.paper.localeCompare(b.paper));
+  const past = (issues ?? []).filter((i) => i.date < now);
+  const current = issues?.find((i) => i.id === open);
+  const failed = error && (
+    <p role="alert" className="mb-3 text-sm text-warn">
+      {perr(lang, error)}
+    </p>
+  );
+
+  // One edition at a time: its steps have the screen to themselves
+  if (open && !issues) return failed || null;
+  if (current)
+    return (
+      <>
+        <button type="button" onClick={() => show("")} className="mb-4 text-sm font-semibold underline">
+          ← {t.allEditions}
+        </button>
+        {failed}
+        <Card>
+          <PaperLogo id={current.paper} large />
+          <h1 className="mb-1 mt-3 font-display text-3xl">{longDay(current.date, lang)}</h1>
+          <EditionDetails key={current.id} id={current.id} onChange={() => void load()} />
+        </Card>
+      </>
+    );
+
+  const list = (all: Issue[]) =>
+    [...new Set(all.map((i) => i.date))].map((d) => {
+      const same = all.filter((i) => i.date === d), due = same[0].printerDeadline;
+      return (
+        <section key={d} className="mb-6">
+          <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+            <h2 className="text-lg font-semibold">{longDay(d, lang)}</h2>
+            {d >= now && same.every((i) => i.printerDeadline === due) && (
+              <span className="text-sm text-secondary">
+                {t.printerDeadline}{lang === "fr" ? " : " : ": "}{longDay(due, lang)}
+              </span>
+            )}
+          </div>
+          <ul className="divide-y divide-rule overflow-hidden rounded-xl bg-paper">
+            {same.map((i) => {
+              const c = contents[i.id];
+              return (
+                <li key={i.id}>
+                  <button type="button" onClick={() => show(i.id)} className="flex w-full flex-wrap items-center gap-x-6 gap-y-1 px-5 py-4 text-left text-sm hover:bg-panel">
+                    <span className="flex w-full items-center sm:w-40">
+                      <PaperLogo id={i.paper} />
+                    </span>
+                    <span className="w-full text-secondary sm:w-auto sm:flex-1">{c && (c.articles.length || c.ads.length ? t.counts(c.articles.length, c.ads.length) : t.emptyEdition)}</span>
+                    {i.released ? <span className="font-semibold text-good">✓ {t.sent}</span> : c?.pages && <span className="font-semibold">{t.steps[stepOf(c)]}</span>}
+                    <span aria-hidden="true" className="ml-auto text-secondary sm:ml-0">
+                      ›
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      );
+    });
 
   return (
     <>
@@ -152,12 +214,13 @@ export default function Issues() {
           <h1 className="font-display text-3xl">{t.issues}</h1>
           <p className="mt-1 text-sm text-secondary">{t.listHint}</p>
         </div>
+        {canPlan && (
+          <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)} className={btnGhost}>
+            {adding ? t.closeIt : `+ ${t.newIssue}`}
+          </button>
+        )}
       </div>
-      {error && (
-        <p role="alert" className="mb-3 text-sm text-warn">
-          {perr(lang, error)}
-        </p>
-      )}
+      {failed}
       {made > 0 && (
         <p role="status" className="mb-4 rounded-xl bg-ok-tint px-4 py-3 text-sm">
           {t.created(made)}
@@ -226,7 +289,7 @@ export default function Issues() {
           </ul>
         </Card>
       )}
-      {canPlan && (
+      {canPlan && adding && (
         <Card className="mb-5">
           <form onSubmit={create} className="flex flex-wrap items-end gap-3 text-sm">
             <h2 className="w-full font-semibold">{t.newIssue}</h2>
@@ -271,43 +334,14 @@ export default function Issues() {
         </Card>
       )}
       {issues && !issues.length && <p className="text-secondary">{canPlan ? t.noIssues : t.noIssuesView}</p>}
-      {groups?.map(
-        (g) =>
-          g.list.length > 0 && (
-            <section key={g.label} className="mb-6">
-              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-secondary">{g.label}</h2>
-              <Card>
-                <ul className="divide-y divide-rule text-sm">
-                  {g.list.map((i, k) => {
-                    const same = g.list.filter((x) => x.date === i.date), c = contents[i.id];
-                    return (
-                      <Fragment key={i.id}>
-                        {g.list[k - 1]?.date !== i.date && (
-                          <li className={`pb-2 ${k ? "pt-6" : "pt-1"}`}>
-                            <span className="text-base font-semibold">{longDay(i.date, lang)}</span>
-                            <span className="ml-3 text-secondary">{t.papersOut(same.length, same.filter((x) => x.released).length)}</span>
-                            {same.length > 1 && i.date >= now && <span className="block text-xs text-secondary">{t.eachPaper}</span>}
-                          </li>
-                        )}
-                        <li id={`edition-${i.id}`} className="scroll-mt-4">
-                          <button type="button" aria-expanded={open === i.id} onClick={() => show(open === i.id ? "" : i.id)} className="flex w-full flex-wrap items-center gap-x-6 gap-y-1 py-3 text-left hover:bg-panel">
-                            <span className="w-56 font-semibold">{[printPaper(i.paper)?.name, editionName(c?.no, lang)].filter(Boolean).join(" · ")}</span>
-                            <span className="text-secondary">
-                              {c?.pages ? t.pagesAt(c.pages.approved, c.pages.pages) : `${i.pages} ${t.pages.toLowerCase()}`} · {t.printerDeadline} {longDay(i.printerDeadline, lang)}
-                            </span>
-                            {i.released ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-xs font-semibold text-good">{t.sent}</span> : c?.pages && <span className="rounded-full bg-panel px-2.5 py-0.5 text-xs font-semibold">{t.nextStep}{lang === "fr" ? " : " : ": "}{t.steps[stepOf(c)]}</span>}
-                            <span className="ml-auto text-xs font-semibold underline">{open === i.id ? t.closeIt : t.openIt}</span>
-                            {open !== i.id && <Holds c={c} t={t} />}
-                          </button>
-                          {open === i.id && <EditionDetails id={i.id} onChange={() => void load()} />}
-                        </li>
-                      </Fragment>
-                    );
-                  })}
-                </ul>
-              </Card>
-            </section>
-          ),
+      {list(upcoming)}
+      {past.length > 0 && (
+        <details>
+          <summary className="mb-3 cursor-pointer text-sm font-semibold">
+            {t.past} ({past.length})
+          </summary>
+          {list(past)}
+        </details>
       )}
     </>
   );
@@ -316,28 +350,3 @@ export default function Issues() {
 /** The first thing still to do on an edition, in the order of its checklist. */
 const stepOf = (c: Contents[string]) =>
   !c.articles.length ? "articles" : c.articles.some((a) => !a.ready) ? "approve" : c.noFile ? "files" : !c.pages?.saved || c.pages.approved < c.pages.pages ? "pages" : "send";
-
-/** What an edition holds: how many articles and ads, then their names. */
-function Holds({ c, t }: { c?: Contents[string]; t: ReturnType<typeof pt> }) {
-  if (!c) return null;
-  if (!c.articles.length && !c.ads.length) return <span className="w-full text-secondary">{t.emptyEdition}</span>;
-  return (
-    <span className="w-full">
-      <b>{t.counts(c.articles.length, c.ads.length)}</b>
-      {c.articles.slice(0, TITLES).map((a, k) => (
-        <span key={k} className="block">
-          {a.title || t.untitled}
-          {!a.ready && <span className="text-[#6a4d00]"> ({t.notReady})</span>}
-        </span>
-      ))}
-      {c.articles.length > TITLES && <span className="block text-secondary">{t.moreItems(c.articles.length - TITLES)}</span>}
-      {c.ads.length > 0 && (
-        <span className="block text-secondary">
-          {t.ads}: {c.ads.slice(0, TITLES).join(", ")}
-          {c.ads.length > TITLES && ` ${t.moreItems(c.ads.length - TITLES)}`}
-          {c.noFile > 0 && <span className="text-[#6a4d00]"> ({t.filesMissing(c.noFile)})</span>}
-        </span>
-      )}
-    </span>
-  );
-}

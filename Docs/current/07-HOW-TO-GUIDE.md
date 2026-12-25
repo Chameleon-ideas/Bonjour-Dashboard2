@@ -43,8 +43,9 @@ Menu → **Publishing rules**. Every screen that offers a date follows them.
    and app**, **Try again**, or **Take off the web and the app**. The website and the app always go together.
 4. **Print**: an approved article marked for the printed paper goes by itself into its paper's issue for
    its publication date (Print → Editions). An editor places it on the pages.
-   - The **Editions** list shows the articles and ads in each edition. Open one and click **Read the article** to see
-     its text and photos.
+   - The **Editions** list has one line per newspaper, with what to do next. Click one: it opens alone, with its four
+     steps (articles, ads, pages, printer); **← All editions** goes back. Open **Articles** and click **Read the article** to
+     see its text and photos. **+ New edition** creates one by hand; past editions are folded at the bottom.
    - The next open edition is filled in by itself, on one line: "Edition 2 · Thu, Dec 31 · **Change**". One date for print and
      online. Too late for it: click the date offered. Online: **Same day as the edition** or **As soon as approved**.
      There is no calendar: only edition dates are offered (for Bonjour Ontario alone, which has no edition, the coming days).

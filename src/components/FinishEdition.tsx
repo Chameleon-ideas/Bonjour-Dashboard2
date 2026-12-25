@@ -95,7 +95,7 @@ export function FinishEdition({ issue, articles, articlesDue, ads, pagesDone: p,
               </button>
             ) : (
               !sure && (
-                <button type="button" className={ready ? btnPrimary : btnGhost} disabled={busy || !p.saved} onClick={() => void mark("release")}>
+                <button type="button" className={ready ? btnPrimary : "font-semibold underline disabled:opacity-40"} disabled={busy || !p.saved} onClick={() => void mark("release")}>
                   {t.mark}
                 </button>
               )
