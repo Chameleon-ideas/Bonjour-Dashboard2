@@ -603,7 +603,43 @@ window.BOEditor = (() => {
     return `<div class="sheet${pg.colour ? " colour" : ""}${preview ? " preview" : ""}" style="width:${K.PAGE_W}px;height:${K.PAGE_H}px;transform:scale(${zoom})">${h}</div>`;
   }
 
-  // Thumbnail via the production renderer
+  // ---------- The small pages on the left: the real pages, as printed, only smaller ----------
+  // Each is drawn once and kept: a change redraws only the pages it touches, a moment after the last one, so that
+  // working on the page on screen stays quick.
+  const thumbs = new Map(); // page number → { html, el }
+  let thumbTimer = 0;
+  /** The page as it prints, with nothing to click in it. */
+  function thumbHTML(pg) {
+    const keep = { zoom, preview, sel, pan };
+    zoom = 1; preview = true; sel = null; pan = null;
+    try { return pageHTML(pg).replace(/ data-[a-z]+="[^"]*"/g, "").replace(/<img /g, '<img loading="lazy" decoding="async" '); }
+    finally { ({ zoom, preview, sel, pan } = keep); }
+  }
+  function putThumb(box, el) {
+    if (box.firstChild !== el) box.replaceChildren(el);
+    el.style.transform = `scale(${box.clientWidth / K.PAGE_W})`;
+  }
+  /** Puts back what is already drawn at once, then draws what changed, page by page. */
+  function drawThumbs() {
+    clearTimeout(thumbTimer);
+    const boxes = () => (D && root ? [...root.querySelectorAll(".th-img[data-thumb]")] : []);
+    boxes().forEach(b => { const t = thumbs.get(+b.dataset.thumb); if (t) putThumb(b, t.el); });
+    const next = k => {
+      const b = boxes()[k], pg = b && D.pages[+b.dataset.thumb - 1];
+      if (!pg) return;
+      if (drag || typing) { thumbTimer = setTimeout(() => next(k), 400); return; }
+      const html = thumbHTML(pg), old = thumbs.get(pg.n);
+      if (!old || old.html !== html) {
+        const t = document.createElement("template"); t.innerHTML = html;
+        thumbs.set(pg.n, { html, el: t.content.firstElementChild });
+      }
+      putThumb(b, thumbs.get(pg.n).el);
+      thumbTimer = setTimeout(() => next(k + 1), 0);
+    };
+    thumbTimer = setTimeout(() => next(0), thumbs.size ? 250 : 0);
+  }
+
+  // A page as a simple drawing, for the overview of the edition
   function thumbPage(pg) {
     const items = [];
     pg.items.forEach(i => {
@@ -672,7 +708,7 @@ window.BOEditor = (() => {
     if (leftTab === "pages") {
       const list = D.pages.map(pg => {
         const n = pageIssues(pg).length;
-        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}">${thumbPage(pg)}</span><span class="th-n">${pg.n === 1 ? "Front · 1" : pg.n === D.pages.length ? `Back · ${pg.n}` : pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : ""}${n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
+        return `<button class="th${pg.n === pageN ? " on" : ""}" data-page="${pg.n}"><span class="th-img${pg.colour ? " c" : ""}" data-thumb="${pg.n}" aria-hidden="true"></span><span class="th-n">${pg.n === 1 ? "Front · 1" : pg.n === D.pages.length ? `Back · ${pg.n}` : pg.n}${pg.colour ? ' <i class="cdot"></i>' : ""}${pg.approved ? ' <i class="ok">✓</i>' : ""}${n ? ` <i class="n">${n}</i>` : ""}</span></button>`;
       });
       const spreads = [`<div class="spread single">${list[0]}</div>`];
       for (let k = 1; k < list.length - 1; k += 2) spreads.push(`<div class="spread">${list[k]}${list[k + 1] || ""}</div>`);
@@ -1034,7 +1070,8 @@ window.BOEditor = (() => {
     root = document.getElementById("ed"); if (!root) return;
     if (!zoom) { fitZoom(); rerender(); return; }
     sizeStage();
-    const sheet = root.querySelector(".sheet");
+    const sheet = root.querySelector("#ed-stage .sheet");
+    drawThumbs();
     sheet.addEventListener("pointerdown", onDown);
     sheet.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
     sheet.addEventListener("drop", onDrop);
@@ -1043,7 +1080,7 @@ window.BOEditor = (() => {
     root.addEventListener("input", onInput);
     root.addEventListener("change", onChange);
   }
-  const toPt = e => { const r = root.querySelector(".sheet").getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; };
+  const toPt = e => { const r = root.querySelector("#ed-stage .sheet").getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; };
   function onDown(e) {
     if (e.target.closest(".bx-edit, .ph-pick")) return; // typing in a box, or its photo button
     if (typing) typing.close();
@@ -1285,7 +1322,7 @@ window.BOEditor = (() => {
       if (drag.h.includes("n")) { cand.y = o.y + dr; cand.h = o.h - dr; }
     }
     const ok = cand.y >= K.HEADER_ROWS || drag.pg.n === 1 ? fits(drag.pg, cand, i.id) : false;
-    const el = root.querySelector(`[data-id="${i.id}"]`);
+    const el = root.querySelector(`#ed-stage [data-id="${i.id}"]`);
     if (Math.abs(dxp) + Math.abs(dyp) > 3) drag.moved = true;
     if (ok) { Object.assign(i, cand); drag.last = { ...cand }; }
     if (el) {
@@ -1648,7 +1685,8 @@ window.BOEditor = (() => {
     if (!e.target._c) { commit(); e.target._c = true; }
     pr.ph = +e.target.value; if (pr.pos && pr.pos.photo) pr.pos.photo.h = pr.ph;
     const stage = document.getElementById("ed-stage"); stage.innerHTML = pageHTML(page());
-    root.querySelector(".sheet").addEventListener("pointerdown", onDown);
+    root.querySelector("#ed-stage .sheet").addEventListener("pointerdown", onDown);
+    drawThumbs();
     const f = fitStory(i.sid), fl = root.querySelector(".fitline");
     if (fl) { fl.className = "fitline " + f.fit; fl.firstChild.nodeValue = f.fit === "fits" ? "Fits" : f.fit === "over" ? `${f.diff} words over` : `${-f.diff} words short`; }
   }
